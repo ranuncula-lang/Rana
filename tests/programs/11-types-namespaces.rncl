@@ -1,0 +1,24 @@
+; user types, namespaces and an explicit Main
+project { entry: Main.main, },
+
+Geo: {
+  type Shape:
+    | Rect Num Num
+    | Circle Num
+    | Dot
+    derive inspect,
+  area: \s. case s
+    | Rect w h -> * w h
+    | Circle r -> * 3 (* r r)
+    | Dot -> 0,
+  unit: Rect 1 1,
+},
+
+Main: {
+  shapes: [(Geo.Rect 2 3) (Geo.Circle 1/2) Geo.Dot Geo.unit],
+  main: do {
+    Io.println (inspect (map Geo.area shapes)),
+    Io.println (inspect shapes),
+    Io.println (inspect (fold + 0 (map Geo.area shapes))),
+  },
+},

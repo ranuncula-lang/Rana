@@ -1,0 +1,16 @@
+; non-tail recursion one million deep, and a long lazy list
+project { entry: Main.main, },
+
+sum-to: \n. case n
+  | 0 -> 0
+  | n -> + n (sum-to (- n 1)),
+
+build: \n. case n
+  | 0 -> []
+  | n -> Cons n (build (- n 1)),
+
+main: do {
+  Io.println (inspect (sum-to 1000000)),
+  Io.println (inspect (length (build 1000000))),
+  Io.println (inspect (fold + 0 (map (\x. * x x) [1 ..= 1000000]))),
+},

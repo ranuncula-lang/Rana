@@ -1,0 +1,15 @@
+; resume may be used at most once: the second use is a runtime failure
+project { entry: Main.main, },
+
+effect Ask { ask: Unit -> Num, },
+
+main: do {
+  Io.println "before",
+  r <- handle (Ask.ask Unit)
+    | Ask.ask _ -> do {
+      a <- resume 1,
+      b <- resume 2,
+      pure (+ a b),
+    },
+  Io.println "not reached \(r)",
+},

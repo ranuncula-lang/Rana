@@ -1,0 +1,32 @@
+; nested handlers, operations passed outward, Fail, and Io inside handlers
+project { entry: Main.main, },
+
+effect Ask { ask: Unit -> Num, },
+effect Log { log: Text -> Unit, },
+
+prog: do {
+  x <- Ask.ask Unit,
+  Log.log "got \(x)",
+  y <- Ask.ask Unit,
+  Log.log "got \(y)",
+  pure (* x y),
+},
+
+safe-div: \a b. case b
+  | 0 -> Fail.fail "division by zero"
+  | b -> pure (/ a b),
+
+main: do {
+  r <- handle (handle prog
+      | Ask.ask _ -> resume 6)
+    | Log.log msg -> do {
+      Io.println "log: \(msg)",
+      resume Unit,
+    },
+  Io.println "result: \(r)",
+  ok <- Fail.to-result (safe-div 1 4),
+  bad <- Fail.to-result (safe-div 1 0),
+  Io.println (inspect [ok bad]),
+  c <- Fail.catch (\e. -1) (safe-div 3 0),
+  Io.println (inspect c),
+},

@@ -1,0 +1,22 @@
+; values that refer to themselves, and mutual recursion
+project { entry: Main.main, },
+
+ones: Cons 1 ones,
+nats: Cons 0 (map (\x. + x 1) nats),
+fibs: Cons 0 (Cons 1 (List.zip-with + fibs (List.drop 1 fibs))),
+
+even?: \n. case n
+  | 0 -> True
+  | n -> odd? (- n 1),
+odd?: \n. case n
+  | 0 -> False
+  | n -> even? (- n 1),
+
+main: do {
+  Io.println (inspect (List.take 5 ones)),
+  Io.println (inspect (List.take 10 nats)),
+  Io.println (inspect (List.take 15 fibs)),
+  Io.println (inspect (List.take 1 (List.drop 90 fibs))),
+  Io.println (inspect [(even? 10) (odd? 7) (even? 3)]),
+  Io.println (inspect (List.take 3 (List.iterate (\x. * x 3) 1))),
+},

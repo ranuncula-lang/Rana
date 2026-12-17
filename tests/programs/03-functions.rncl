@@ -1,0 +1,24 @@
+; bindings, lambdas, partial application, blocks, |>
+project { entry: Main.main, },
+
+add: \x y. + x y,
+inc: add 1,
+twice: \f x. f (f x),
+compose: \f g x. g (f x),
+const: \x _. x,
+
+hyp: \a b. {
+  aa: * a a,
+  bb: * b b,
+  + aa bb,
+},
+
+main: do {
+  Io.println (inspect (inc 41)),
+  Io.println (inspect (twice (twice inc) 0)),
+  Io.println (inspect (compose inc (* 10) 4)),
+  Io.println (inspect (const "kept" (/ 1 0))),
+  Io.println (inspect (hyp 3 4)),
+  Io.println (inspect ([1 2 3 4] |> map (\x. * x x) |> fold + 0)),
+  Io.println (inspect { a: 1, b: + a 1, c: * b 10, c, }),
+},

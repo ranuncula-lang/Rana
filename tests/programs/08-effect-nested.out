@@ -1,0 +1,5 @@
+log: got 6
+log: got 6
+result: 36
+[(Ok 0.25) (Err "division by zero")]
+-1

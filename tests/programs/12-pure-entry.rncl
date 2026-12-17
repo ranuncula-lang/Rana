@@ -1,0 +1,8 @@
+; an entry that is not Eff is evaluated and shown with inspect
+project { entry: Main.main, },
+
+fact: \n. case n
+  | 0 -> 1
+  | n -> * n (fact (- n 1)),
+
+main: (Pair (fact 30) (Some ["a\tb" "x"])),

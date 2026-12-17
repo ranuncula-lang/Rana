@@ -1,0 +1,5 @@
+["zero" "small" "small" "negative" "other"]
+["empty" "one: 1" "two: 1 2, rest 2"]
+[105 1 0]
+[True False False False True]
+"a1"

@@ -1,0 +1,25 @@
+; a user effect, handle and resume
+project { entry: Main.main, },
+
+effect Ask { ask: Unit -> Num, },
+
+sum3: do {
+  a <- Ask.ask Unit,
+  b <- Ask.ask Unit,
+  c <- Ask.ask Unit,
+  pure (+ a (+ b c)),
+},
+
+main: do {
+  r <- handle sum3
+    | Ask.ask _ -> resume 10,
+  Io.println "sum: \(r)",
+  s <- handle sum3
+    | Ask.ask _ -> resume 2
+    | pure x -> * x 100,
+  Io.println "scaled: \(s)",
+  t <- handle sum3
+    | Ask.ask _ -> 7,
+  Io.println "aborted: \(t)",
+  Io.println "run: \(Eff.run (handle sum3 | Ask.ask _ -> resume 1))",
+},

@@ -1,0 +1,17 @@
+#!/bin/bash
+# Run tests/programs/*.rncl on the JVM build and the browser build (Node.js); compare stdout and the exit code
+# with the expected files (made with the OCaml rana 0.10.0).
+set -u
+cd "$(dirname "$0")/.."
+JVM="${RANA_JVM:-tools/rana-jvm}"
+fail=0
+for f in tests/programs/*.rncl; do
+  b="${f%.rncl}"
+  for target in jvm node; do
+    if [ $target = jvm ]; then out=$($JVM run "$f" 2>/tmp/rana-test-err); code=$?
+    else out=$(node tools/rana-node.mjs "$f" 2>/tmp/rana-test-err); code=$?; fi
+    if [ "$out" == "$(cat "$b.out")" ] && [ "$code" == "$(cat "$b.exit")" ]; then echo "ok   $target $(basename "$f")"
+    else echo "FAIL $target $(basename "$f") (exit $code)"; cat /tmp/rana-test-err; fail=1; fi
+  done
+done
+exit $fail

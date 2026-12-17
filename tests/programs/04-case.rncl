@@ -1,0 +1,31 @@
+; case on Bool, Maybe and List, guards, alternatives, literal and nested patterns
+project { entry: Main.main, },
+
+describe: \n. case n
+  | 0 -> "zero"
+  | 1 | 2 -> "small"
+  | n if (< n 0) -> "negative"
+  | _ -> "other",
+
+first-two: \xs. case xs
+  | [] -> "empty"
+  | [x] -> "one: \(x)"
+  | [a b ..rest] -> "two: \(a) \(b), rest \(length rest)",
+
+nested: \m. case m
+  | Some (Some x) -> + x 100
+  | Some None -> 1
+  | None -> 0,
+
+word: \t. case t
+  | "yes" -> True
+  | _ -> False,
+
+main: do {
+  Io.println (inspect (map describe [0 1 2 -5 7])),
+  Io.println (inspect (map first-two [[] [1] [1 2 3 4]])),
+  Io.println (inspect [(nested (Some (Some 5))) (nested (Some None)) (nested None)]),
+  Io.println (inspect [(word "yes") (word "no") (not True) (and True False) (or False True)]),
+  Io.println (inspect (case Pair 1 "a"
+    | Pair n s -> "\(s)\(n)")),
+},

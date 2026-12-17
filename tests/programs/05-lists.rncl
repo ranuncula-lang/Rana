@@ -1,0 +1,22 @@
+; list literals, ranges and the common names
+project { entry: Main.main, },
+
+xs: [5 3 8 1],
+
+main: do {
+  Io.println (inspect [1 ..= 5]),
+  Io.println (inspect [1 .. 5]),
+  Io.println (inspect [3 .. 3]),
+  Io.println (inspect (map (\x. * x 2) xs)),
+  Io.println (inspect (filter (\x. > x 2) xs)),
+  Io.println (inspect (fold + 0 xs)),
+  Io.println (inspect (length xs)),
+  Io.println (inspect (List.reverse xs)),
+  Io.println (inspect (List.take 2 xs)),
+  Io.println (inspect (List.drop 2 xs)),
+  Io.println (inspect (List.append xs [0])),
+  Io.println (inspect (map inspect [(Some 1) None])),
+  Io.println (inspect [[1 2] [] [3]]),
+  Io.println (inspect (= [1 2 3] [1 2 3])),
+  Io.println (inspect (= [1 2 3] [1 2])),
+},

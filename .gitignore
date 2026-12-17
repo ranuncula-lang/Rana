@@ -1,0 +1,9 @@
+target/
+.bsp/
+.metals/
+.bloop/
+out/
+dist/
+node_modules/
+*.jsa
+*.aot
