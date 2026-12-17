@@ -1,0 +1,5 @@
+;; expect: 3
+project { entry: Main.main, },
+type B: | B !Num Num,
+main: case B 3 (/ 1 0)
+  | B a _ -> a,

@@ -1,0 +1,5 @@
+;; error: E0119
+project { entry: Main.main, },
+a: 1
+b: 2,
+main: a,

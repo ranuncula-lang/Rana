@@ -1,0 +1,4 @@
+;; error: E0518
+project { entry: Main.main, },
+type S: | A (x Num) (y Num) | B (x Num),
+main: #copy(A (A 1 2) (y 3)),

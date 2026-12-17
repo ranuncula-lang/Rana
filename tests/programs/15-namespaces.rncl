@@ -1,0 +1,44 @@
+; namespaces, aliases, private names, a type merged with a namespace of the same name, do and handle
+project { entry: Main.main, },
+
+Geo: {
+  type Point: | Point (x Num) (y Num),
+  Point: {
+    origin: (Point 0 0),
+    norm1: \p. + (abs (Point.x p)) (abs (Point.y p)),
+  },
+  abs: \n. case < n 0
+    | True -> ~ n
+    | False -> n,
+  _secret: 42,
+  reveal: _secret,
+  Inner: {
+    twice: \n. * 2 n,
+    deep: twice reveal,
+  },
+},
+
+G: Geo,
+I: Geo.Inner,
+
+effect Count {
+  tick: Unit -> Num,
+},
+
+counter: \n. \c. handle c
+  | Count.tick _ -> resume n
+  | pure v -> Pair n v,
+
+main: do {
+  Io.println (inspect (Geo.Point.norm1 (Geo.Point 3 -4))),
+  Io.println (inspect (G.Point.norm1 G.Point.origin)),
+  Io.println (inspect [I.deep (I.twice 5) G.reveal]),
+  r <- counter 7 (do {
+    a <- Count.tick Unit,
+    b <- Count.tick Unit,
+    pure (+ a b),
+  }),
+  Io.println (inspect r),
+  x: "\(Geo.Point.x (Geo.Point 1 2)) and \([1 2] |> map (\v. * v 10))",
+  Io.println x,
+},

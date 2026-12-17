@@ -1,0 +1,6 @@
+Geo: {
+  type Shape: | Square Num | Disc Num,
+  area: \s. case s
+    | Square a -> * a a
+    | Disc r -> * 3 (* r r),
+},

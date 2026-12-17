@@ -1,0 +1,6 @@
+;; expect: [(Pair [1 2] 5) (Pair [] 0)]
+project { entry: Main.main, },
+f: \xs. case xs
+  | [..i y z] -> Pair i (+ y z)
+  | _ -> Pair [] 0,
+main: [(f [1 2 2 3]) (f [1])],

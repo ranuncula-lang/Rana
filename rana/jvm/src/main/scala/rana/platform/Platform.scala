@@ -55,3 +55,20 @@ object Platform:
   def wasmLoad(bytes: Array[Byte]): WasmInstance = new ChicoryInstance(bytes)
 
   def readFile(path: String): String = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path)), "UTF-8")
+  def readBytes(path: String): Array[Byte] = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path))
+
+  /** the folder a path is in ("." for a bare name) */
+  def dirOf(path: String): String = Option(java.nio.file.Paths.get(path).getParent).map(_.toString).getOrElse(".")
+  def isDir(path: String): Boolean = java.nio.file.Files.isDirectory(java.nio.file.Paths.get(path))
+  def join(dir: String, rel: String): String =
+    val r = java.nio.file.Paths.get(rel)
+    if r.isAbsolute then rel else java.nio.file.Paths.get(dir).resolve(r).normalize.toString
+  def realPath(path: String): String =
+    try java.nio.file.Paths.get(path).toRealPath().toString catch case _: java.io.IOException => path
+
+  /** the .rncl files directly in a folder, except those starting with `_`, sorted by name */
+  def rnclFiles(dir: String): List[String] =
+    val d = java.io.File(dir)
+    Option(d.listFiles()).map(_.toList).getOrElse(Nil)
+      .filter(f => f.isFile && f.getName.endsWith(".rncl") && !f.getName.startsWith("_"))
+      .map(_.getName).sorted.map(n => join(dir, n))

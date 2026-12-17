@@ -1,194 +1,259 @@
 package rana.syntax
 
-import rana.Diag
+import rana.{Cp, Diag, Pos, Source}
+import rana.eval.Num
+import rana.text.{Grapheme, UnicodeData}
 import scala.collection.mutable.ArrayBuffer
 
-/** Position in a source file (1-based line and column, counted in code points). */
-final case class Pos(file: String, line: Int, col: Int):
-  override def toString = s"$file:$line:$col"
-
+/** Lexical analysis (reference "Lexical rules" and "Separating items").
+  *
+  *   - `;` starts a comment up to the end of the line. Whitespace is space, tab and line break (LF or CRLF).
+  *   - Blocks are { } and the file itself. A `,` directly inside a block ends an item (a Comma token). Inside
+  *     ( ) [ ] %{ } #record( #copy( #re( a `,` is an error.
+  *   - Strings may contain `\( expression )`: the code inside is lexed up to the matching `)` (Interp parts). */
 enum Tok:
-  case Lower(name: String)                        // value names: x, fold-left, even?
-  case Upper(name: String)                        // type, constructor, namespace and effect names
-  case Qual(path: List[String], name: String)     // List.take, Ask.ask, Geo.Shapes.area, List.Inner
-  case Sym(name: String)                          // + - * / = < <= |> ...
-  case Prim(name: String)                         // #name: internal names, prelude only
-  case Num(text: String)                          // 12, 1/3, 0.25, -3
-  case Str(parts: List[StrPart])                  // string literal with \( ) interpolation
-  case Kw(word: String)                           // reserved words
-  case Punct(p: String)                           // ( ) [ ] { } , : \ . -> <- | .. ..= !
+  case Name(s: String)                   // lowercase, uppercase, symbol and full names; `_` alone
+  case Kw(s: String)                     // reserved words
+  case Sym(s: String)                    // \ . -> <- | .. ..= @ : ! ( ) { } [ ] %{ #record( #copy( #re(
+  case NumT(v: Num)
+  case FloatT(v: Double)
+  case Str(s: String)
+  case Interp(parts: List[Part])
+  case Comma
   case Eof
 
-enum StrPart:
-  case Chunk(text: String)
-  case Embed(tokens: Vector[Token])
+enum Part:
+  case PText(s: String)
+  case PCode(toks: Vector[Token], off: Int)  // tokens of the code and the offset of `\(`
 
-final case class Token(tok: Tok, pos: Pos)
+final case class Token(tok: Tok, pos: Pos, lineStart: Boolean, stop: Int)
 
 object Lexer:
-  val keywords: Set[String] = Set(
-    "type", "alias", "case", "if", "where", "has", "derive", "deprecated",
-    "do", "project", "extern", "effect", "handle", "resume")
+  val keywords: Set[String] =
+    Set("type", "alias", "case", "if", "where", "has", "derive", "deprecated", "do", "project", "extern", "effect", "handle", "resume")
 
-  private val symChars = "+-*/=<>^~|&%?!"
+  def isKeyword(w: String): Boolean = keywords.contains(w)
 
-  def lex(file: String, src: String): Vector[Token] =
-    val cps = rana.Cp.array(src)
-    new Lexer(file, cps, 0, cps.length, 1, 1).run()
+  def err(p: Pos, code: String, msg: String): Nothing = Diag.syntax(p, code, msg)
 
-private final class Lexer(file: String, cps: Array[Int], start: Int, end: Int, line0: Int, col0: Int):
-  private var i = start
-  private var line = line0
-  private var col = col0
-  private val out = ArrayBuffer[Token]()
+  private def isSpace(c: Int) = c == ' ' || c == '\t' || c == '\n' || c == '\r'
+  private def isDigit(c: Char) = c >= '0' && c <= '9'
 
-  private def peek(k: Int = 0): Int = if i + k < end then cps(i + k) else -1
-  private def adv(): Int =
-    val c = cps(i)
-    i += 1
-    if c == '\n' then { line += 1; col = 1 } else col += 1
-    c
-  private def pos = Pos(file, line, col)
-  private def err(p: Pos, msg: String): Nothing = throw Diag.Error(p, "syntax error", msg)
+  def unicodeSpace(c: Int): Boolean =
+    c == 0x0b || c == 0x0c || c == 0x85 || c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
+      c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000
 
-  private def isLowerStart(c: Int) = (c >= 'a' && c <= 'z') || c > 127 || c == '_'
-  private def isUpperStart(c: Int) = c >= 'A' && c <= 'Z'
-  private def isNameChar(c: Int) =
-    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '?' || c == '_' || c > 127
-  private def isDigit(c: Int) = c >= '0' && c <= '9'
-  private def isSym(c: Int) = c >= 0 && c < 128 && Lexer.symChars.indexOf(c) >= 0
+  private def isInvisible(c: Int) = Grapheme.inRanges(UnicodeData.invisible, c)
+  private def isTag(c: Int) = c >= 0xe0020 && c <= 0xe007e
 
-  private def name(): String =
-    val sb = new java.lang.StringBuilder
-    while i < end && isNameChar(peek()) do
-      // a trailing '-' or '?' run is part of the name only when followed by a name character or '?' (fold-left, even?)
-      sb.appendCodePoint(adv())
-    sb.toString
+  /** offset and code point of a disallowed invisible character in cps(a until b). Only parts of emoji sequences are
+    * allowed: U+200D between emoji, U+FE0F right after Extended_Pictographic, and the tag sequence after U+1F3F4. */
+  def invisibleIn(cps: Array[Int], a: Int, b: Int): Option[(Int, Int)] =
+    def cp(k: Int) = if k >= a && k < b then cps(k) else -1
+    def allowed(k: Int): Boolean = cp(k) match
+      case 0x200d =>
+        var p = cp(k - 1)
+        if p == 0xfe0f || (p >= 0x1f3fb && p <= 0x1f3ff) then p = cp(k - 2)
+        p >= 0 && Grapheme.isExtPict(p) && cp(k + 1) >= 0 && Grapheme.isExtPict(cp(k + 1))
+      case 0xfe0f => cp(k - 1) >= 0 && Grapheme.isExtPict(cp(k - 1))
+      case c if isTag(c) || c == 0xe007f =>
+        var j = k - 1
+        while j >= a && isTag(cp(j)) do j -= 1
+        cp(j) == 0x1f3f4
+      case _ => false
+    var k = a
+    while k < b do
+      val c = cps(k)
+      if (c <= 0x20 || c >= 0x7f) && isInvisible(c) && !allowed(k) then return Some((k, c))
+      k += 1
+    None
 
-  def run(): Vector[Token] =
-    if i == start && start == 0 then
-      if peek() == 0xfeff then adv()
-      if peek() == '#' && peek(1) == '!' then while i < end && peek() != '\n' do adv()
-    while i < end do
-      val c = peek()
-      val p = pos
-      if c == ' ' || c == '\t' || c == '\n' then adv()
-      else if c == '\r' then
-        if peek(1) == '\n' then adv() else err(p, "a CR without a following LF")
-      else if c == ';' then while i < end && peek() != '\n' do adv()
-      else if c == '"' then out += Token(Tok.Str(string()), p)
-      else if isDigit(c) || (c == '-' && isDigit(peek(1)) && prevAllowsNegative) then out += Token(Tok.Num(number()), p)
-      else if isUpperStart(c) then out += Token(qualified(), p)
-      else if isLowerStart(c) then
-        val n = name()
-        out += Token(if Lexer.keywords(n) then Tok.Kw(n) else Tok.Lower(n), p)
-      else if c == '#' then
-        adv()
-        if !isNameChar(peek()) && !isSym(peek()) then err(p, "expected a name after `#`")
-        val sb = new java.lang.StringBuilder
-        while i < end && (isNameChar(peek()) || isSym(peek()) || (peek() == '.' && i + 1 < end && isNameChar(peek(1)))) do sb.appendCodePoint(adv())
-        out += Token(Tok.Prim(sb.toString), p)
-      else c match
-        case '(' | ')' | '[' | ']' | '{' | '}' | ',' | ':' | '\\' => adv(); out += Token(Tok.Punct(new String(Character.toChars(c))), p)
-        case '.' =>
-          adv()
-          if peek() == '.' then
-            adv()
-            if peek() == '=' then { adv(); out += Token(Tok.Punct("..="), p) }
-            else out += Token(Tok.Punct(".."), p)
-          else out += Token(Tok.Punct("."), p)
-        case _ if isSym(c) =>
-          val sb = new java.lang.StringBuilder
-          while i < end && isSym(peek()) do sb.appendCodePoint(adv())
-          val s = sb.toString
-          s match
-            case "->" | "<-" | "|" | "!" => out += Token(Tok.Punct(s), p)
-            case ">>" => err(p, "`>>` was removed in Ranuncula 0.10 (write `|>` or a lambda: `\\x. x |> f |> g`)")
-            case _ => out += Token(Tok.Sym(s), p)
-        case 0x3000 | 0xa0 => err(p, f"the character U+${c}%04X is not a space in Ranuncula (use U+0020)")
-        case _ => err(p, f"unexpected character U+${c}%04X")
-    out += Token(Tok.Eof, pos)
-    out.toVector
+  val removedSugars: Map[String, String] = Map(
+    "#ns" -> "Name: { }", "#sum" -> "type", "#case" -> "case", "#list" -> "[ ]", "#array" -> "Array.of [ ]", "#map" -> "%{ }",
+    "#set" -> "Set.of [ ]", "#bytes" -> "Bytes.of [ ]", "#fmt" -> "\"... \\(x) ...\"", "#pipe" -> "|>", "#pipef" -> "|>",
+    "#then" -> "do { }", "#io" -> "do { }", "#as" -> "Alias: Full.Name", "#new" -> "#record( )", "#derive" -> "a `derive` line",
+    "#deprecated" -> "a `deprecated` line", "#extern" -> "extern", "#project" -> "project { }")
 
-  /** A `-` directly followed by a digit is a negative literal unless it follows something that ends an expression
-    * without a space (so that `(- x 1)` stays a function application). */
-  private def prevAllowsNegative: Boolean =
-    i == start || { val b = cps(i - 1); b == ' ' || b == '\t' || b == '\n' || b == '(' || b == '[' || b == '{' }
+  /** where reading starts: after a BOM and a `#!` line */
+  def startOffset(cps: Array[Int]): Int =
+    val b = if cps.length > 0 && cps(0) == 0xfeff then 1 else 0
+    if cps.length >= b + 2 && cps(b) == '#' && cps(b + 1) == '!' then
+      var k = b
+      while k < cps.length && cps(k) != '\n' do k += 1
+      k
+    else b
 
-  private def qualified(): Tok =
-    val parts = ArrayBuffer[String]()
-    parts += name()
-    while peek() == '.' && (isUpperStart(peek(1)) || isLowerStart(peek(1)) || isSym(peek(1))) do
-      adv()
-      if isUpperStart(peek()) then parts += name()
-      else if isSym(peek()) then
-        val sb = new java.lang.StringBuilder
-        while i < end && isSym(peek()) do sb.appendCodePoint(adv())
-        return Tok.Qual(parts.toList, sb.toString)
+  def tokenize(src: Source, internal: Boolean = false): Vector[Token] =
+    new Lexer(src, internal).lex(interp = false, startOffset(src.cps))._1
+
+  def tokText(t: Tok): String = t match
+    case Tok.Name(s) => s
+    case Tok.Kw(s) => s
+    case Tok.Sym(s) => s
+    case Tok.NumT(q) => Num.show(q)
+    case Tok.FloatT(f) => f.toString
+    case Tok.Str(_) | Tok.Interp(_) => "string"
+    case Tok.Comma => ","
+    case Tok.Eof => "end of input"
+
+private final class Lexer(src: Source, internal: Boolean):
+  import Lexer.*
+  private val t = src.cps
+  private val n = t.length
+
+  private def isDelim(i: Int): Boolean =
+    val c = t(i)
+    c match
+      case ' ' | '\t' | '\n' | '\r' | '(' | ')' | '[' | ']' | '{' | '}' | '"' | ';' | ',' | ':' | '\\' | '@' => true
+      case _ => unicodeSpace(c)
+
+  private def at(off: Int) = Pos(src, off)
+
+  /** lex from start; with interp, stop at the `)` that closes the `\(` and return its offset */
+  def lex(interp: Boolean, start: Int): (Vector[Token], Int) =
+    val toks = ArrayBuffer[Token]()
+    var stack: List[Boolean] = List(!interp) // true: a block, where `,` ends an item
+    var lineHasTok = false
+    def push(tok: Tok, off: Int, stop: Int): Unit =
+      toks += Token(tok, at(off), !lineHasTok, stop)
+      lineHasTok = true
+    def open(brace: Boolean): Unit = stack = brace :: stack
+    def close(): Unit = stack match
+      case _ :: (r @ (_ :: _)) => stack = r
+      case _ => ()
+    var i = start
+    var finished = -1
+
+    def upperStart(s: String) = s.nonEmpty && ((s(0) >= 'A' && s(0) <= 'Z') || (s.length > 1 && s(0) == '_' && s(1) >= 'A' && s(1) <= 'Z'))
+
+    // w is the word, off its offset in code points; ASCII-only parts are sliced by chars, so work on code points
+    def word(w: Array[Int], off: Int): Unit =
+      val len = w.length
+      val s = Cp.slice(w, 0, len)
+      def sub(a: Int) = w.slice(a, len)
+      def ch(k: Int): Char = if k < len && w(k) < 0x10000 then w(k).toChar else '\u0000'
+      def digitAt(k: Int) = k < len && w(k) >= '0' && w(k) <= '9'
+      val dotIdx = w.indexOf('.')
+      if s == "->" || s == "<-" || s == "|" || s == ".." || s == "..=" || s == "." then push(Tok.Sym(s), off, off + len)
+      else if len > 3 && s.startsWith("..=") then { push(Tok.Sym("..="), off, off + 3); word(sub(3), off + 3) }
+      else if len > 2 && s.startsWith("..") then { push(Tok.Sym(".."), off, off + 2); word(sub(2), off + 2) }
+      else if (digitAt(0) || (ch(0) == '-' && digitAt(1))) && dotIdx >= 0 && dotIdx + 1 < len && w(dotIdx + 1) == '.' then
+        word(w.slice(0, dotIdx), off)
+        word(sub(dotIdx), off + dotIdx)
+      else if w(len - 1) == '.' && len > 1 && ch(0) != '#' && !(digitAt(0) || ch(0) == '-') then
+        word(w.slice(0, len - 1), off)
+        push(Tok.Sym("."), off + len - 1, off + len)
+      else if ch(0) == '.' then { push(Tok.Sym("."), off, off + 1); word(sub(1), off + 1) }
+      else if ch(0) == '!' && (len == 1 || !"+-*/=<>!&|^%~?.".contains(ch(1))) then
+        push(Tok.Sym("!"), off, off + 1)
+        if len > 1 then word(sub(1), off + 1)
+      else if !digitAt(0) && ch(0) != '-' && ch(0) != '#' && dotIdx >= 0 && !upperStart(s) then
+        word(w.slice(0, dotIdx), off)
+        word(sub(dotIdx), off + dotIdx)
+      else if len > 1 && ch(0) == '~' then { push(Tok.Name("~"), off, off + 1); word(sub(1), off + 1) }
+      else if digitAt(0) && { val l = s.split("\\.", -1); l.length == 3 && l.forall(x => x.nonEmpty && x.forall(isDigit)) } then
+        push(Tok.Name(s), off, off + len)
+      else if digitAt(0) || (ch(0) == '-' && digitAt(1)) then
+        val p = at(off)
+        NumLit.parse(s) match
+          case NumLit.Result.N(q) => push(Tok.NumT(q), off, off + len)
+          case NumLit.Result.F(f) => push(Tok.FloatT(f), off, off + len)
+          case NumLit.Result.ZeroDenominator => err(p, "E0106", s"number literal `$s`: the denominator of the fraction is 0")
+          case NumLit.Result.TooBig =>
+            err(p, "E0107", s"implementation limit: the exponent of the number literal `$s` is too large (the exponent of a Num literal must be at most ${NumLit.maxExponent} in absolute value)")
+          case NumLit.Result.Bad => err(p, "E0108", s"malformed number literal `$s`")
+      else if isKeyword(s) then push(Tok.Kw(s), off, off + len)
       else
-        val n = name()
-        return Tok.Qual(parts.toList, n)
-    if parts.size == 1 then Tok.Upper(parts.head) else Tok.Qual(parts.init.toList, parts.last)
+        val p = at(off)
+        invisibleIn(w, 0, len).foreach { (k, c) => err(at(off + k), "E0101", f"the invisible character U+$c%04X cannot be used in an identifier") }
+        if s == ">>" then err(p, "E0127", "`>>` is not part of Ranuncula 0.11: write `|>` or a lambda (`f >> g` is `\\x. x |> f |> g`)")
+        if ch(0) == '%' && !internal then err(p, "E0114", s"`$s`: positional references `%n` are not part of Ranuncula 0.11 (name the parameters)")
+        if ch(0) == '#' && !internal then
+          removedSugars.get(s) match
+            case Some(repl) => err(p, "E0110", s"`$s` is not part of Ranuncula 0.11 (use $repl)")
+            case None => err(p, "E0111", s"`$s`: `#` can only start `#record(`, `#copy(` and `#re(`")
+        if dotIdx >= 0 && ch(0) != '#' && s.split("\\.", -1).exists(_.isEmpty) then
+          err(p, "E0112", s"malformed full name `$s` (write names joined by single `.`)")
+        push(Tok.Name(s), off, off + len)
 
-  private def number(): String =
-    val sb = new java.lang.StringBuilder
-    if peek() == '-' then sb.appendCodePoint(adv())
-    def digits(): Unit = while i < end && (isDigit(peek()) || peek() == '_') do { val c = adv(); if c != '_' then sb.appendCodePoint(c) }
-    digits()
-    if peek() == '.' && isDigit(peek(1)) then { sb.appendCodePoint(adv()); digits() }
-    else if peek() == '/' && isDigit(peek(1)) then { sb.appendCodePoint(adv()); digits() }
-    if isNameChar(peek()) && !(peek() == '-' || peek() == '?') then err(pos, "unexpected character after a number")
-    sb.toString
+    while finished < 0 && i < n do
+      val c = t(i)
+      if c == '\n' then { lineHasTok = false; i += 1 }
+      else if c == '\r' && !(i + 1 < n && t(i + 1) == '\n') then
+        err(at(i), "E0120", "a carriage return (U+000D) must be followed by a line feed (whitespace is only space, tab and line break)")
+      else if isSpace(c) then i += 1
+      else if c == ',' then
+        if stack.head then push(Tok.Comma, i, i + 1)
+        else err(at(i), "E0117", "`,` cannot be used inside brackets (separate elements with spaces, and wrap applications in parentheses)")
+        i += 1
+      else if unicodeSpace(c) then
+        err(at(i), "E0105", f"U+$c%04X cannot be used as whitespace (whitespace is only space, tab and line break)")
+      else if c == ';' then
+        while i < n && t(i) != '\n' do i += 1
+      else if c == '"' then
+        val (j, tok) = readString(i)
+        push(tok, i, j)
+        i = j
+      else if c == '(' || c == '[' then { push(Tok.Sym(Cp.str(c)), i, i + 1); open(false); i += 1 }
+      else if c == '{' then { push(Tok.Sym("{"), i, i + 1); open(true); i += 1 }
+      else if c == ')' && interp && stack.length == 1 then finished = i
+      else if c == ')' || c == ']' || c == '}' then { push(Tok.Sym(Cp.str(c)), i, i + 1); close(); i += 1 }
+      else if c == ':' || c == '\\' || c == '@' then { push(Tok.Sym(Cp.str(c)), i, i + 1); i += 1 }
+      else
+        var j = i
+        while j < n && !isDelim(j) do j += 1
+        val w = t.slice(i, j)
+        val ws = Cp.slice(w, 0, w.length)
+        if ws == "%" && j < n && t(j) == '{' then { push(Tok.Sym("%{"), i, j + 1); open(false); i = j + 1 }
+        else if (ws == "#record" || ws == "#copy" || ws == "#re") && j < n && t(j) == '(' then
+          push(Tok.Sym(ws + "("), i, j + 1); open(false); i = j + 1
+        else { word(w, i); i = j }
+    if interp && finished < 0 then err(at(start - 2), "E0122", "unclosed `\\(` in a string (write a literal `\\(` as `\\\\(`)")
+    if interp && toks.isEmpty then err(at(start - 2), "E0121", "`\\()` in a string is empty (write an expression inside)")
+    val stop = if finished >= 0 then finished else n
+    push(Tok.Eof, stop, stop)
+    (toks.toVector, stop)
 
-  private def string(): List[StrPart] =
-    val open = pos
-    adv()
-    val parts = ArrayBuffer[StrPart]()
-    val sb = new java.lang.StringBuilder
+  private def readString(start: Int): (Int, Tok) =
+    val b = new java.lang.StringBuilder
+    val parts = ArrayBuffer[Part]()
+    def flush(): Unit = if b.length > 0 then { parts += Part.PText(b.toString); b.setLength(0) }
+    var i = start + 1
     var done = false
     while !done do
-      if i >= end then err(open, "unterminated string literal")
-      val c = adv()
-      c match
-        case '"' => done = true
-        case '\r' => if peek() == '\n' then () else err(pos, "a CR without a following LF")
+      if i >= n then err(at(start), "E0102", "unterminated string literal")
+      t(i) match
+        case '"' => i += 1; done = true
+        case '\\' if i + 1 < n && t(i + 1) == '(' =>
+          flush()
+          val (toks, close) =
+            try new Lexer(src, internal).lex(interp = true, i + 2)
+            catch case e: Diag.Error if e.code == "E0102" => err(at(i), "E0122", "unclosed `\\(` in a string (write a literal `\\(` as `\\\\(`)")
+          parts += Part.PCode(toks, i)
+          i = close + 1
         case '\\' =>
-          val p = pos
-          if i >= end then err(open, "unterminated string literal")
-          adv() match
-            case 'n' => sb.append('\n')
-            case 't' => sb.append('\t')
-            case 'r' => sb.append('\r')
-            case '"' => sb.append('"')
-            case '\\' => sb.append('\\')
-            case 'u' =>
-              if peek() != '{' then err(p, "expected `{` after `\\u`")
-              adv()
-              val h = new java.lang.StringBuilder
-              while i < end && peek() != '}' do h.appendCodePoint(adv())
-              if i >= end then err(p, "unterminated `\\u{`")
-              adv()
-              val cp = try Integer.parseInt(h.toString, 16) catch case _: NumberFormatException => err(p, "invalid `\\u{...}` escape")
-              if cp < 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) then err(p, "`\\u{...}` is not a Unicode scalar value")
-              sb.appendCodePoint(cp)
-            case '(' =>
-              // embedded expression up to the matching `)`
-              val from = i
-              val (l, cc) = (line, col)
-              var depth = 1
-              var inStr = false
-              while depth > 0 do
-                if i >= end then err(p, "unterminated `\\(` in a string")
-                val d = adv()
-                if inStr then { if d == '\\' then adv() else if d == '"' then inStr = false }
-                else if d == '"' then inStr = true
-                else if d == '(' then depth += 1
-                else if d == ')' then depth -= 1
-              val toks = new Lexer(file, cps, from, i - 1, l, cc).run()
-              if toks.size == 1 then err(p, "empty `\\()` in a string")
-              if sb.length > 0 then { parts += StrPart.Chunk(sb.toString); sb.setLength(0) }
-              parts += StrPart.Embed(toks)
-            case other => err(p, s"unknown escape `\\${new String(Character.toChars(other))}`")
-        case _ => sb.appendCodePoint(c)
-    if sb.length > 0 || parts.isEmpty then parts += StrPart.Chunk(sb.toString)
-    parts.toList
+          def bad(): Nothing = err(at(i), "E0103", "invalid escape sequence (allowed: \\n \\t \\r \\\" \\\\ \\u{XXXX}, and \\( for an interpolation)")
+          if i + 1 >= n then bad()
+          t(i + 1) match
+            case 'n' => b.append('\n'); i += 2
+            case 't' => b.append('\t'); i += 2
+            case 'r' => b.append('\r'); i += 2
+            case '"' => b.append('"'); i += 2
+            case '\\' => b.append('\\'); i += 2
+            case 'u' if i + 2 < n && t(i + 2) == '{' =>
+              var k = i + 3
+              while k < n && t(k) != '}' do k += 1
+              if k >= n || k - (i + 3) < 1 || k - (i + 3) > 6 then bad()
+              val hex = Cp.slice(t, i + 3, k)
+              if !hex.forall(c => Character.digit(c, 16) >= 0) then bad()
+              val cp = Integer.parseInt(hex, 16)
+              if cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) then bad()
+              b.appendCodePoint(cp)
+              i = k + 1
+            case _ => bad()
+        case '\r' if i + 1 < n && t(i + 1) == '\n' => b.append('\n'); i += 2
+        case '\r' => err(at(i), "E0120", "a carriage return (U+000D) must be followed by a line feed (whitespace is only space, tab and line break)")
+        case c => b.appendCodePoint(c); i += 1
+    flush()
+    if parts.forall(_.isInstanceOf[Part.PText]) then (i, Tok.Str(parts.collect { case Part.PText(s) => s }.mkString))
+    else (i, Tok.Interp(parts.toList))

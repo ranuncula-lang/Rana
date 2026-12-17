@@ -1,0 +1,4 @@
+;; error: E0616
+project { entry: Main.main, },
+a: 1,
+Main: { b: 2, },

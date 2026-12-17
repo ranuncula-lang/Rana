@@ -1,3 +1,3 @@
 [6 0.75 0 1]
-[(Rect 2 3) (Circle 0.5) Dot (Rect 1 1)]
+[(Geo.Rect 2 3) (Geo.Circle 0.5) Geo.Dot (Geo.Rect 1 1)]
 7.75

@@ -6,6 +6,7 @@ import rana.Diag
 object Show:
   def kind(v: Value): String = v match
     case _: Num => "a number"
+    case _: FloatV => "a Float"
     case _: Text => "a text"
     case k: Con => s"the value `${k.info.name}`"
     case _: Clo | _: PrimV => "a function"
@@ -49,6 +50,15 @@ object Show:
         write(m, m.force(cell.fields(0)), sb, nested = true)
         cur = m.force(cell.fields(1))
       sb.append(']')
+    case f: FloatV => sb.append(FloatV.show(f.v))
+    case k: Con if k.fields.length > 0 && k.info.fields.isDefined =>
+      sb.append("#record(").append(k.info.name)
+      k.info.fields.get.zip(k.fields).foreach { (n, f) =>
+        sb.append(" (").append(n).append(' ')
+        write(m, m.force(f), sb, nested = false)
+        sb.append(')')
+      }
+      sb.append(')')
     case k: Con =>
       if k.fields.length == 0 then sb.append(k.info.name)
       else

@@ -1,4 +1,4 @@
-; text literals, escapes, embedding with \( ), + on Text, inspect and display
+; text literals, escapes, embedding with \( ), cat on Text, inspect and display
 project { entry: Main.main, },
 
 name: "Ranuncula",
@@ -8,7 +8,7 @@ main: do {
   Io.println "hello, \(name)!",
   Io.println "tab:\there, quote: \" backslash: \\ brace: {x}",
   Io.println (inspect "line\nbreak \"q\" \u{1F600}"),
-  Io.println (+ "con" "cat"),
+  Io.println (cat "con" "cat"),
   Io.println "n + 1 = \(+ n 1), list = \([1 2 3])",
   Io.println (display "plain"),
   Io.println (inspect (length "e\u{301}\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}x")),

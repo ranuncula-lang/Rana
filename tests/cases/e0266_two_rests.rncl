@@ -1,0 +1,4 @@
+;; error: E0266
+main: \xs. case xs
+  | [..a ..b] -> a
+  | _ -> [],

@@ -1,0 +1,8 @@
+#record(Main.User (name "rei") (age 41))
+rei
+#record(Main.User (name "rei") (age 42))
+["circle 2" "rect 3x4"]
+["a" "b"]
+[#record(Main.Circle (r 2) (tag "z")) #record(Main.Rect (w 3) (h 4) (tag "z"))]
+rei is 41
+7

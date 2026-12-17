@@ -1,0 +1,13 @@
+; a project folder: two files, and a library folder named in `libs`
+project {
+  entry: App.main,
+  spec: 0.11,
+  libs: ["../geo-lib"],
+},
+
+App: {
+  main: do {
+    Io.println (inspect (Geo.area (Geo.Square 3))),
+    Io.println (Util.shout "done"),
+  },
+},

@@ -1,0 +1,34 @@
+; list patterns from both ends, alternatives, guards, literal forms, lambdas with patterns
+project { entry: Main.main, },
+
+ends: \xs. case xs
+  | [] -> "empty"
+  | [x] -> "one \(x)"
+  | [a ..mid z] -> "from \(a) to \(z), \(length mid) between",
+
+last-two: \xs. case xs
+  | [.._ y z] -> Some (Pair y z)
+  | _ -> None,
+
+kind: \n. case n
+  | 0 | 1 -> "tiny"
+  | -1 -> "minus one"
+  | k if (< k 0) -> "negative"
+  | 0xff | 0b101 -> "special"
+  | _ -> "other",
+
+greet: \w. case w
+  | "hi" | "hello" -> "greeting"
+  | _ -> "word",
+
+main: do {
+  Io.println (inspect (map ends [[] [1] [1 2] [1 2 3 4 5]])),
+  Io.println (inspect (last-two [1 2 3])),
+  Io.println (inspect (last-two [1])),
+  Io.println (inspect (map kind [0 1 -1 -5 255 5 6])),
+  Io.println (inspect (map greet ["hi" "hello" "bye"])),
+  Io.println (inspect [1_000_000 0x1F 0b1010 1.5e3 25e-2 3/4 -7]),
+  Io.println (inspect (map (\(Pair a b). + a b) [(Pair 1 2) (Pair 3 4)])),
+  { (Pair p q): (Pair 10 20), Io.println (inspect (* p q)), },
+  Io.println (inspect [1 ..= 3]),
+},

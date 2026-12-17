@@ -5,19 +5,19 @@ import rana.core.*
 import rana.eval.*
 
 /** Core to intermediate code: variables become (frame, slot) references, patterns become Switch/IfLit chains. */
-final class Compile(prog: Program, prims: Map[String, PrimDef], ctors: Map[String, CtorInfo]):
+final class Compile(prog: Program, prims: Map[String, PrimDef]):
   /** one thunk per global, created first so that code can point at them directly */
   val globals: Map[String, Thunk] = prog.defs.map((k, _) => k -> new Thunk(null, null, null)).toMap
 
-  private val trueTag = ctors("True").tag
+  private val trueTag = prog.preludeCtors("True").tag
 
   def run(): Map[String, Thunk] =
     prog.defs.foreach { (k, d) =>
       val t = globals(k)
       d match
-        case GlobalDef.Value(body, _, _) => t.code = expr(body, Scope.top)
+        case GlobalDef.Value(body, _) => t.code = expr(body, Scope.top)
         case GlobalDef.Ctor(info) => t.value = ctorValue(info)
-        case GlobalDef.EffOp(key, arity, _) =>
+        case GlobalDef.EffOp(key, arity) =>
           t.value =
             if arity == 0 then new IoOp(key, Machine.NoArgs)
             else new PrimV(new PrimDef(key, arity, 0, (_, a) => new IoOp(key, a)), Machine.NoArgs)
@@ -44,9 +44,8 @@ final class Compile(prog: Program, prims: Map[String, PrimDef], ctors: Map[Strin
     case Core.Local(id, p) => sc.ref(sc.vars.getOrElse(id, Diag.internal(s"unbound local at $p")))
     case Core.Global(name, p) => new Glob(name, globals.getOrElse(name, Diag.internal(s"no global $name at $p")))
     case Core.Prim(name, p) =>
-      new Lit(new PrimV(prims.getOrElse(name, throw Diag.Error(p, "error", s"unknown built-in `#$name`")), Machine.NoArgs))
-    case Core.NumLit(t, _) => new Lit(Num.parse(t))
-    case Core.TextLit(t) => new Lit(new Text(t))
+      new Lit(new PrimV(prims.getOrElse(name, Diag.typeErr(p, "E0447", s"the name `#$name` is not defined")), Machine.NoArgs))
+    case Core.Lit(v) => new Lit(v)
     case Core.Con(info, _) => new Lit(ctorValue(info))
     case Core.App(Core.Con(info, _), args, _) if args.size == info.arity => new MkCon(info, args.map(expr(_, sc)).toArray)
     case Core.App(f, args, _) => new App(expr(f, sc), args.map(expr(_, sc)).toArray)
@@ -65,8 +64,9 @@ final class Compile(prog: Program, prims: Map[String, PrimDef], ctors: Map[Strin
 
   private def tests(p: CPat): Int = p match
     case CPat.Var(_) | CPat.Wild => 0
-    case CPat.NumLit(_) | CPat.TextLit(_) => 1
+    case CPat.Lit(_) => 1
     case CPat.Con(_, args) => 1 + args.map(tests).sum
+    case CPat.View(_, q) => tests(q)
 
   /** The arms in order. When an arm can fail at more than one place, the remaining arms are bound once as a thunk
     * (in tail position, so the jump costs no stack) instead of being compiled at every place. */
@@ -90,8 +90,11 @@ final class Compile(prog: Program, prims: Map[String, PrimDef], ctors: Map[Strin
   private def matchPat(subj: Loc, p: CPat, sc: Scope, fail: Scope => Code, ok: Scope => Code): Code = p match
     case CPat.Var(id) => ok(sc.alias(id, subj))
     case CPat.Wild => ok(sc)
-    case CPat.NumLit(t) => new IfLit(sc.ref(subj), Num.parse(t), ok(sc), fail(sc))
-    case CPat.TextLit(t) => new IfLit(sc.ref(subj), new Text(t), ok(sc), fail(sc))
+    case CPat.Lit(v) => new IfLit(sc.ref(subj), v, ok(sc), fail(sc))
+    case CPat.View(fn, q) =>
+      val inner = sc.frame(Seq(-1))
+      new Let(Array(new App(expr(fn, inner), Array(inner.ref(subj)))),
+        matchPat(Loc(inner.level, 0), q, inner, fail, ok))
     case CPat.Con(info, args) =>
       if info.arity == 0 then new Switch(sc.ref(subj), info.tag, 0, ok(sc), fail(sc))
       else

@@ -1,15 +1,15 @@
 package rana.core
 
-import rana.syntax.{Pos, TypeExpr}
+import rana.Pos
+import rana.eval.Value
 
-/** The core language: names are resolved, `do`, string embedding, list literals and ranges are gone.
-  * Local variables have unique ids. This is the input of the (future) type checker and of the IR compiler. */
+/** The resolved core: every name is a local (unique id), a global (key) or a built-in. This is what the IR compiler
+  * reads. (Until the type checker exists, rana.core.Resolve makes it from the desugared items.) */
 enum Core:
   case Local(id: Int, pos: Pos)
-  case Global(name: String, pos: Pos)              // fully qualified (Main.main, List.take, +)
+  case Global(key: String, pos: Pos)
   case Prim(name: String, pos: Pos)                // built-in (#Num.add)
-  case NumLit(text: String, pos: Pos)
-  case TextLit(text: String)
+  case Lit(v: Value)                               // Num, Float or Text
   case Con(ctor: CtorInfo, pos: Pos)               // a constructor as a value (function or constant)
   case Lam(params: List[Int], body: Core)
   case App(f: Core, args: List[Core], pos: Pos)
@@ -22,20 +22,24 @@ final case class CArm(pat: CPat, guard: Option[Core], body: Core)
 enum CPat:
   case Var(id: Int)
   case Wild
-  case NumLit(text: String)
-  case TextLit(text: String)
+  case Lit(v: Value)
   case Con(ctor: CtorInfo, args: List[CPat])
+  /** apply fn to the value and match the result */
+  case View(fn: Core, pat: CPat)
 
-/** A constructor: its type, its position among the type's constructors (the tag) and its number of fields. */
-final case class CtorInfo(name: String, typeName: String, tag: Int, arity: Int):
+/** A constructor: its display name (the full name from the root; the short name in the prelude), its type, its
+  * position among the type's constructors (the tag), its number of fields, the field names, and its strict fields. */
+final case class CtorInfo(name: String, typeName: String, tag: Int, arity: Int,
+                          fields: Option[List[String]] = None, strict: List[Boolean] = Nil):
   /** filled in by the IR compiler: the constant value of a constructor without fields, shared */
   @volatile var constant: AnyRef = null
+  val anyStrict: Boolean = strict.contains(true)
 
-/** What a fully qualified name stands for. */
+/** What a global key stands for. */
 enum GlobalDef:
-  case Value(body: Core, annot: Option[TypeExpr], pos: Pos)
+  case Value(body: Core, pos: Pos)
   case Ctor(info: CtorInfo)
-  case EffOp(key: String, arity: Int, ty: TypeExpr)
+  case EffOp(key: String, arity: Int)
 
-/** A whole program after desugaring: definitions in source order (prelude first). */
-final case class Program(defs: Vector[(String, GlobalDef)], entry: Option[(String, Pos)], annots: Map[String, TypeExpr])
+/** A whole program: definitions (prelude first), the entry, and the prelude constructors by short name. */
+final case class Program(defs: Vector[(String, GlobalDef)], entry: Option[(String, Pos)], preludeCtors: Map[String, CtorInfo])

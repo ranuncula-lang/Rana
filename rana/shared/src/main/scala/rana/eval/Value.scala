@@ -67,3 +67,40 @@ final class Thunk(var code: Code, var env: Env, var value: Value):
 
 object Thunk:
   inline def done(v: Value): Thunk = new Thunk(null, null, v)
+
+/** A Float (IEEE 754 binary64). */
+final class FloatV(val v: Double) extends Value
+
+object FloatV:
+  /** the fewest digits that read back as x, in decimal form, or exponent form at 1e21 and above or below 1e-7
+    * (reference "inspect format") */
+  def repr(x0: Double): String =
+    if x0.isNaN then "nan"
+    else if x0.isInfinite then (if x0 > 0 then "inf" else "-inf")
+    else if x0 < 0 || (x0 == 0 && 1 / x0 < 0) then "-" + repr(-x0)
+    else if x0 == 0 then "0.0"
+    else
+      // the host's shortest form: Java "1.0E21" / "0.001" or JS "1e+21" / "0.001"
+      val s = x0.toString
+      val (mant, exp0) = s.indexWhere(c => c == 'e' || c == 'E') match
+        case -1 => (s, 0)
+        case k => (s.substring(0, k), s.substring(k + 1).stripPrefix("+").toInt)
+      val dot = mant.indexOf('.')
+      val (ip, fp) = if dot < 0 then (mant, "") else (mant.substring(0, dot), mant.substring(dot + 1))
+      var digits = (ip + fp).dropWhile(_ == '0')
+      val lead = (ip + fp).length - digits.length
+      var exp = exp0 + ip.length - 1 - lead // exponent of the first significant digit
+      digits = digits.reverse.dropWhile(_ == '0').reverse
+      if digits.isEmpty then digits = "0"
+      if x0 >= 1e21 || x0 < 1e-7 then
+        val m = if digits.length == 1 then digits + ".0" else digits.head.toString + "." + digits.tail
+        m + "e" + exp
+      else if exp >= 0 then
+        val intPart = if digits.length > exp + 1 then digits.substring(0, exp + 1) else digits + "0" * (exp + 1 - digits.length)
+        val frac = if digits.length > exp + 1 then digits.substring(exp + 1) else "0"
+        intPart + "." + frac
+      else "0." + "0" * (-exp - 1) + digits
+
+  def show(x: Double): String =
+    if x.isNaN then "Float.nan" else if x == Double.PositiveInfinity then "Float.inf"
+    else if x == Double.NegativeInfinity then "(~ Float.inf)" else repr(x) + "f"

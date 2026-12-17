@@ -252,6 +252,7 @@ final class Machine(val rt: Runtime):
     val eq = (x, s.lit) match
       case (a: Num, b: Num) => Num.equal(a, b)
       case (a: Text, b: Text) => a.s == b.s
+      case (a: FloatV, b: FloatV) => a.v == b.v
       case _ => Diag.runtime(s"`case` compared ${Show.kind(x)} with a literal")
     c = if eq then s.onMatch else s.onFail
     e = env

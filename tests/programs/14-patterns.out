@@ -1,0 +1,9 @@
+["empty" "one 1" "from 1 to 2, 0 between" "from 1 to 5, 3 between"]
+Some (Pair 2 3)
+None
+["tiny" "tiny" "minus one" "negative" "special" "special" "other"]
+["greeting" "greeting" "word"]
+[1000000 31 10 1500 0.25 0.75 -7]
+[3 7]
+200
+[1 2 3]

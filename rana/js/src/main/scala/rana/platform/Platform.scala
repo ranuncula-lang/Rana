@@ -79,3 +79,11 @@ object Platform:
       val pos = i32(r)
       val len = i32(r + 4)
       Array.tabulate(len)(k => m(pos + k).toByte)
+
+  // the browser build has no files: a program is the sources given to it
+  def readBytes(path: String): Array[Byte] = throw new java.io.IOException(s"cannot read $path in the browser")
+  def dirOf(path: String): String = "."
+  def isDir(path: String): Boolean = false
+  def join(dir: String, rel: String): String = rel
+  def realPath(path: String): String = path
+  def rnclFiles(dir: String): List[String] = Nil

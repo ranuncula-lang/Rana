@@ -27,6 +27,7 @@ final class Runtime(val ctors: Map[String, CtorInfo], val output: Output):
   def bool(b: Boolean): Con = if b then trueV else falseV
   def cons(h: Thunk, t: Thunk): Con = new Con(ctor("Cons"), Array(h, t))
   def some(x: Thunk): Con = new Con(ctor("Some"), Array(x))
+  def pair(a: Thunk, b: Thunk): Con = new Con(ctor("Pair"), Array(a, b))
   def ok(x: Value): Con = new Con(ctor("Ok"), Array(Thunk.done(x)))
   def errV(x: Value): Con = new Con(ctor("Err"), Array(Thunk.done(x)))
   def ioError(msg: String): Con = new Con(ctor("IoError"), Array(Thunk.done(new Text(msg))))

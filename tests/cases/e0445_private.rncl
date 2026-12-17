@@ -1,0 +1,4 @@
+;; error: E0445
+project { entry: Main.main, },
+Lib: { _hidden: 1, },
+main: Lib._hidden,

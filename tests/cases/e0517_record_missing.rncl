@@ -1,0 +1,4 @@
+;; error: E0517
+project { entry: Main.main, },
+type P: | P (x Num) (y Num),
+main: #record(P (x 1)),

@@ -1,0 +1,35 @@
+; named fields, accessors, #record( and #copy(, field patterns, strict fields, derive
+project { entry: Main.main, },
+
+type User:
+  | User (name Text) (age Num)
+  derive = inspect,
+
+type Shape:
+  | Circle (r Num) (tag Text)
+  | Rect (w Num) (h Num) (tag Text)
+  derive inspect,
+
+type Box: | Box !Num Num,
+
+describe: \s. case s
+  | Circle (r x) -> "circle \(x)"
+  | Rect (w a) (h b) -> "rect \(a)x\(b)",
+
+older: \u. #copy(User u (age (+ (User.age u) 1))),
+
+main: do {
+  u: #record(User (age 41) (name "rei")),
+  Io.println (inspect u),
+  Io.println (User.name u),
+  Io.println (inspect (older u)),
+  shapes: [#record(Circle (r 2) (tag "a")) #record(Rect (w 3) (h 4) (tag "b"))],
+  Io.println (inspect (map describe shapes)),
+  Io.println (inspect (map Shape.tag shapes)),
+  Io.println (inspect (map (\s. #copy(Circle s (tag "z"))) shapes)),
+  (User n a): u,
+  Io.println "\(n) is \(a)",
+  ; the first field of Box is strict: the second is never evaluated
+  (Box k _): Box 7 (/ 1 0),
+  Io.println (inspect k),
+},

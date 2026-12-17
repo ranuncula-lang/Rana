@@ -83,6 +83,23 @@ length: \x. case #kind x
   | 0 -> List.length x
   | 5 -> #Text.length x
   | _ -> #error "length: not a List or Text",
+cat: \a b. case #kind a
+  | 5 -> #Text.concat a b
+  | 0 -> List.append a b
+  | _ -> #error "cat: not a List or Text",
+reverse: \x. case #kind x
+  | 0 -> List.reverse x
+  | _ -> #error "reverse: not a List",
+empty?: \x. case #kind x
+  | 0 -> (case x
+    | [] -> True
+    | _ -> False)
+  | 5 -> = x ""
+  | 1 -> (case x
+    | None -> True
+    | _ -> False)
+  | _ -> #error "empty?: not a List, Text or Maybe",
+#List.concat: \xss. List.concat xss,
 to-list: \m. case #kind m
   | 0 -> m
   | 1 -> (case m
@@ -165,6 +182,9 @@ List: {
   append: \xs ys. case xs
     | [] -> ys
     | [x ..r] -> Cons x (List.append r ys),
+  concat: \xss. case xss
+    | [] -> []
+    | [xs ..r] -> List.append xs (List.concat r),
   concat-map: \f xs. case xs
     | [] -> []
     | [x ..r] -> List.append (f x) (List.concat-map f r),

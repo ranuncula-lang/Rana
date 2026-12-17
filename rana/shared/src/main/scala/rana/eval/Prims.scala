@@ -30,6 +30,7 @@ object Prims:
       (a(0).value, a(1).value) match
         case (x: Num, y: Num) => rt.bool(ok(Num.compare(x, y)))
         case (x: Text, y: Text) => rt.bool(ok(x.s.compareTo(y.s)))
+        case (x: FloatV, y: FloatV) => rt.bool(ok(java.lang.Double.compare(x.v, y.v)))
         case (x, _) => Diag.runtime(s"`$name` cannot compare ${Show.kind(x)}")
     }
     def action(name: String, arity: Int, fails: Boolean = false)(run: (Machine, Array[Thunk]) => AnyRef) =
@@ -40,6 +41,7 @@ object Prims:
       p("add", 2, S01) { (m, a) =>
         (a(0).value, a(1).value) match
           case (x: Num, y: Num) => Num.add(x, y)
+          case (x: FloatV, y: FloatV) => new FloatV(x.v + y.v)
           case (x: Text, y: Text) => new Text(x.s + y.s)
           case (x, _) => Diag.runtime(s"`+` cannot add ${Show.kind(x)}")
       },
@@ -68,6 +70,34 @@ object Prims:
           case _: Text => 5
           case _ => 9)
       },
+      // until the type checker chooses implementations: the key of a value's type
+      p("type-key", 1, S0) { (_, a) =>
+        new Text(a(0).value match
+          case k: Con => k.info.typeName
+          case _: Num => "Num"
+          case _: FloatV => "Float"
+          case _: Text => "Text"
+          case _: Io => "Eff"
+          case _: Clo | _: PrimV => "->"
+          case _ => "?")
+      },
+      // [front.. ..rest back..]: Some (Pair init last-k) when the list has at least k elements
+      p("List.back-split", 2, S0) { (m, a) =>
+        val k = num(m, a(0), "List.back-split") match
+          case s: Small => s.v.toInt
+          case _ => 0
+        val xs = scala.collection.mutable.ArrayBuffer[Thunk]()
+        var cur = m.force(a(1))
+        while cur.asInstanceOf[Con].info.name == "Cons" do
+          val c = cur.asInstanceOf[Con]
+          xs += c.fields(0)
+          cur = m.force(c.fields(1))
+        if xs.length < k then rt.none
+        else
+          def lst(ts: Iterable[Thunk]): Value = ts.toSeq.reverseIterator.foldLeft(rt.nil: Value)((t, h) => rt.cons(h, Thunk.done(t)))
+          rt.some(Thunk.done(rt.pair(Thunk.done(lst(xs.take(xs.length - k))), Thunk.done(lst(xs.drop(xs.length - k))))))
+      },
+      p("extern", 3, 0)((_, a) => Diag.runtime("`extern` is not supported by this prototype yet")),
       p("seq", 2, S0)((m, a) => m.tailForce(a(1))),
       p("error", 1, S0)((_, a) => Diag.runtime(text(a(0), "error"))),
       p("Eff.then", 2, 0)((_, a) => new IoThen(a(0), a(1))),
@@ -100,6 +130,7 @@ object Prims:
       (x, y) match
         case (a: Num, b: Num) => if !Num.equal(a, b) then return false
         case (a: Text, b: Text) => if a.s != b.s then return false
+        case (a: FloatV, b: FloatV) => if a.v != b.v then return false
         case (a: Con, b: Con) =>
           if a.info ne b.info then
             if a.info.typeName != b.info.typeName then Diag.runtime(s"`=` compared values of different types")

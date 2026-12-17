@@ -58,7 +58,7 @@ object Grapheme:
     else if inRanges(UnicodeData.incbExtend, cp) then IExtend
     else INone
 
-  private def isExtPict(cp: Int): Boolean = cp >= 0xa9 && inRanges(UnicodeData.extendedPictographic, cp)
+  def isExtPict(cp: Int): Boolean = cp >= 0xa9 && inRanges(UnicodeData.extendedPictographic, cp)
 
   /** start offsets (UTF-16 indices) of the clusters, followed by s.length */
   def bounds(s: String): Array[Int] =

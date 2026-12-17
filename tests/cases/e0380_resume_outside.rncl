@@ -1,0 +1,2 @@
+;; error: E0380
+main: resume 1,

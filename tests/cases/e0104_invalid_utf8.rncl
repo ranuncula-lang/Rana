@@ -1,0 +1,2 @@
+;; error: E0104
+main: "aÿb",
