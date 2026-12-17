@@ -35,6 +35,9 @@ layout as the OCaml rana. There is no type checker yet (stage 3).
 
 - `tools/test-programs.sh` — `tests/programs/*.rncl` on the JVM and on Node.js; the expected
   output was made with the OCaml rana 0.11.0.
+- `tools/test-cases.sh [PREFIX]` — the cases of the OCaml rana, from the `ranuncula` submodule
+  (ranuncula-lang/Ranuncula, pinned at the commit of Ranuncula 0.11 / rana 0.11.0; its
+  `docs/reference.typ` is the authority). After cloning: `git submodule update --init`.
 - `rana.CaseRunner DIR` — cases in the format of the OCaml `tests/cases` (`;; expect:`, `;; error:`,
   `;; out:`, `;; warning:` …):
   `java -Xss64m -cp $(cat rana/jvm/target/classpath.txt) rana.CaseRunner tests/cases`

@@ -1,0 +1,4 @@
+[submodule "ranuncula"]
+	path = ranuncula
+	url = https://github.com/ranuncula-lang/Ranuncula
+	branch = claude/bold-carson-okkga6
