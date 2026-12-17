@@ -1,8 +1,8 @@
 package rana
 
-import rana.platform.Platform
+import rana.text.Grapheme
 
-/** Checks the platform's grapheme splitting against Unicode's GraphemeBreakTest.txt
+/** Checks the grapheme splitting (rana.text.Grapheme) against Unicode's GraphemeBreakTest.txt
   * (the same data as the OCaml build's tests/grapheme_test.ml). Returns (passed, total, first failures). */
 object GraphemeCheck:
   def run(data: String): (Int, Int, List[String]) =
@@ -25,7 +25,7 @@ object GraphemeCheck:
         }
         if cur.length > 0 then want += cur.toString
         val w = want.result()
-        val got = Platform.graphemes(w.mkString).toList
+        val got = Grapheme.clusters(w.mkString).toList
         if got != w then
           failed += 1
           if failed <= 20 then fails += s"line ${ln + 1}: ${line.trim}"

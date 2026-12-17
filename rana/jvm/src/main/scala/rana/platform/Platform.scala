@@ -32,19 +32,6 @@ object Platform:
   def stderr(s: String): Unit = { out.flush(); System.err.print(s); System.err.flush() }
   def flush(): Unit = out.flush()
 
-  /** grapheme clusters (java.text.BreakIterator) */
-  def graphemes(s: String): Array[String] =
-    val it = java.text.BreakIterator.getCharacterInstance(java.util.Locale.ROOT)
-    it.setText(s)
-    val out = scala.collection.mutable.ArrayBuffer[String]()
-    var start = it.first()
-    var end = it.next()
-    while end != java.text.BreakIterator.DONE do
-      out += s.substring(start, end)
-      start = end
-      end = it.next()
-    out.toArray
-
   private lazy val client = java.net.http.HttpClient.newBuilder()
     .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
     .connectTimeout(java.time.Duration.ofSeconds(20))

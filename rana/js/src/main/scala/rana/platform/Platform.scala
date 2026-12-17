@@ -42,14 +42,6 @@ object Platform:
   def stderr(s: String): Unit = errFn(s)
   def flush(): Unit = ()
 
-  private lazy val segmenter = js.Dynamic.newInstance(js.Dynamic.global.Intl.Segmenter)("und", js.Dynamic.literal(granularity = "grapheme"))
-
-  /** grapheme clusters (Intl.Segmenter) */
-  def graphemes(s: String): Array[String] =
-    val it = segmenter.segment(s)
-    val arr = js.Dynamic.global.Array.from(it).asInstanceOf[js.Array[js.Dynamic]]
-    arr.map(_.segment.asInstanceOf[String]).toArray
-
   private def fromPromise[A](p: js.Promise[A]): Async[A] = new Async[A]:
     def now = None
     def onDone(ok: A => Unit, fail: String => Unit): Unit =

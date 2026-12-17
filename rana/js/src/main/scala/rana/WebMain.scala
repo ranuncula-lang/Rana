@@ -1,7 +1,6 @@
 package rana
 
 import rana.eval.Output
-import rana.platform.Platform
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
 
@@ -32,4 +31,4 @@ object WebMain:
     js.Array(ok, total, js.Array(fails*))
 
   @JSExportTopLevel("graphemes")
-  def graphemes(s: String): js.Array[String] = js.Array(Platform.graphemes(s)*)
+  def graphemes(s: String): js.Array[String] = js.Array(rana.text.Grapheme.clusters(s)*)

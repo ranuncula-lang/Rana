@@ -9,7 +9,7 @@ object PlatformCheck:
     val ok = args.toList match
       case List("graphemes", file) =>
         val (pass, total, fails) = GraphemeCheck.run(Platform.readFile(file))
-        println(s"GraphemeBreakTest (java.text.BreakIterator, Java ${System.getProperty("java.version")}): $pass/$total passed")
+        println(s"GraphemeBreakTest (rana.text.Grapheme, Unicode ${rana.text.UnicodeData.unicodeVersion}, Java ${System.getProperty("java.version")}): $pass/$total passed")
         fails.take(10).foreach(f => println("  FAIL " + f))
         pass == total
       case List("regex", file) => regex(file, compiled = true)

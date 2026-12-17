@@ -38,6 +38,6 @@ const r = await runIn("fetch.rncl", readFileSync(root + "tests/async/fetch.rncl"
 console.log(r.out + r.err + `exit ${r.code}`);
 const seg = await page.evaluate(async (data) => (await import("/main.js")).graphemeCheck(data),
   readFileSync(process.argv[2] || root + "tests/unicode/GraphemeBreakTest.txt", "utf8"));
-console.log(`GraphemeBreakTest (Intl.Segmenter): ${seg[0]}/${seg[1]} passed`);
+console.log(`GraphemeBreakTest (rana.text.Grapheme in WebAssembly): ${seg[0]}/${seg[1]} passed`);
 await browser.close(); srv.close();
 process.exitCode = fail;

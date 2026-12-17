@@ -3,6 +3,7 @@ package rana.eval
 import rana.Diag
 import rana.core.CtorInfo
 import rana.platform.Platform
+import rana.text.Grapheme
 
 /** Built-ins named `#name` in the prelude. */
 object Prims:
@@ -50,8 +51,8 @@ object Prims:
       compare("lt", _ < 0), compare("le", _ <= 0), compare("gt", _ > 0), compare("ge", _ >= 0),
       p("eq", 2, S01)((m, a) => rt.bool(equal(m, a(0).value, a(1).value))),
       p("Text.concat", 2, S01)((_, a) => new Text(text(a(0), "+") + text(a(1), "+"))),
-      p("Text.length", 1, S0)((_, a) => Num.small(Platform.graphemes(text(a(0), "length")).length)),
-      p("Text.graphemes", 1, S0)((_, a) => rt.list(Platform.graphemes(text(a(0), "Text.graphemes")).map(new Text(_)))),
+      p("Text.length", 1, S0)((_, a) => Num.small(Grapheme.length(text(a(0), "length")))),
+      p("Text.graphemes", 1, S0)((_, a) => rt.list(Grapheme.clusters(text(a(0), "Text.graphemes")).map(new Text(_)))),
       p("inspect", 1, S0)((m, a) => new Text(Show.inspect(m, a(0).value))),
       p("display", 1, S0)((m, a) => new Text(Show.display(m, a(0).value))),
       // for choosing per-type implementations at run time until the type checker does it
