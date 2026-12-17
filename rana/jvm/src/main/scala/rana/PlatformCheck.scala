@@ -14,6 +14,7 @@ object PlatformCheck:
         pass == total
       case List("regex", file) => regex(file, compiled = true)
       case List("regex-interp", file) => regex(file, compiled = false)
+      case List("regex-profile", file) => profile(file); true
       case List("https", url) =>
         Platform.httpGet(url).now match
           case Some(Right(Right(body))) => println(s"GET $url: ${body.length} chars, starts with ${body.take(40).replace("\n", " ")}"); true
@@ -36,7 +37,7 @@ object PlatformCheck:
 
   private def regex(file: String, compiled: Boolean): Boolean =
     val t0 = System.nanoTime()
-    val w = new ChicoryInstance(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(file)), compiled)
+    val w = new ChicoryInstance(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(file)), compiled, fresh = false)
     val t1 = System.nanoTime()
     println(f"loaded $file with Chicory (${if compiled then "compiled to bytecode" else "interpreter"}) in ${(t1 - t0) / 1e6}%.0f ms; exports: ${w.exports.filterNot(_.startsWith("__")).mkString(" ")}")
     val compiledOk = Reader(w.call("compile", texts("[a-z]+[0-9]"))).u32() == 0
@@ -53,3 +54,26 @@ object PlatformCheck:
     while k < 1000 do { w.call("matches", texts("^[a-z]+@[a-z]+\\.[a-z]+$", "user@example.org")); k += 1 }
     println(f"1000 calls of matches: ${(System.nanoTime() - t2) / 1e6}%.0f ms")
     compiledOk && !m2 && m1 && all == List("1", "22", "333", "4444") && rep == "example at rei"
+
+  /** where the time of one call goes: the passing of bytes, the call itself, and the work inside the module */
+  private def profile(file: String): Unit =
+    val bytes = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(file))
+    for compiled <- List(true, false); fresh <- List(false, true) do
+      val t0 = System.nanoTime()
+      val w = new ChicoryInstance(bytes, compiled, fresh)
+      println(f"${if compiled then "compiled" else "interpreted"}, ${if fresh then "a fresh instance per call" else "one instance kept"}: loading ${(System.nanoTime() - t0) / 1e6}%.0f ms")
+      def time(label: String, n: Int)(f: => Unit): Unit =
+        var k = 0
+        while k < n / 5 do { f; k += 1 } // warm-up
+        val t = System.nanoTime()
+        k = 0
+        while k < n do { f; k += 1 }
+        println(f"  $label%-58s ${(System.nanoTime() - t) / 1e3 / n}%9.1f us/call")
+      time("ranuncula_abi_version (a call with no work)", 2000)(w.rawCall("ranuncula_abi_version"))
+      time("alloc 64 bytes + write them (passing arguments)", 2000)(w.allocWrite(new Array[Byte](64)))
+      time("compile \"a\" (regex compiled inside the module)", 500)(w.call("compile", texts("a")))
+      time("compile email pattern", 200)(w.call("compile", texts("^[a-z]+@[a-z]+\\.[a-z]+$")))
+      time("matches \"a\" on \"a\"", 500)(w.call("matches", texts("^a$", "a")))
+      time("matches email pattern (compiles the pattern each call)", 200)(w.call("matches", texts("^[a-z]+@[a-z]+\\.[a-z]+$", "user@example.org")))
+      time("matches email pattern on a 10 KB text", 100)(w.call("matches", texts("^[a-z]+@[a-z]+\\.[a-z]+$", "u" * 10000)))
+
