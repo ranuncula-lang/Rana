@@ -1,0 +1,7 @@
+project { entry: Main.main, },
+
+fib: \n. case < n 2
+  | True -> n
+  | False -> + (fib (- n 1)) (fib (- n 2)),
+
+main: Io.println (display (fib 25)),

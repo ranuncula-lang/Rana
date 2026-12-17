@@ -1,0 +1,3 @@
+project { entry: Main.main, },
+
+main: Io.println (display (fold + 0 [1 ..= 1000000])),

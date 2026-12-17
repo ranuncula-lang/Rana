@@ -1,0 +1,3 @@
+project { entry: Main.main, },
+
+main: Io.println "hello",

@@ -22,6 +22,15 @@ object Main:
       catch case e: java.io.IOException =>
         System.err.println(s"error: cannot read $file: ${e.getMessage}")
         return 2
-    Driver.start(List((file, src)), StdOutput)._2 match
+    // RANA_REPEAT=n: run n-1 times with output discarded first (to measure after the JIT has warmed up)
+    val repeat = Option(System.getenv("RANA_REPEAT")).map(_.toInt).getOrElse(1)
+    for _ <- 1 until repeat do
+      Driver.start(List((file, src)), new rana.eval.Output { def out(s: String) = (); def err(s: String) = () })
+    val t0 = System.nanoTime()
+    val st = Driver.start(List((file, src)), StdOutput)._2
+    if System.getenv("RANA_TIME") != null then
+      Platform.flush()
+      System.err.println(f"rana: load and run ${(System.nanoTime() - t0) / 1e6}%.1f ms")
+    st match
       case Driver.Status.Finished(c) => c
       case Driver.Status.Waiting(_) => rana.Diag.internal("the JVM build does not wait for operations")

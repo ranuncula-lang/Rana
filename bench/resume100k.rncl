@@ -1,0 +1,16 @@
+project { entry: Main.main, },
+
+effect Ask { ask: Unit -> Num, },
+
+loop: \n acc. case n
+  | 0 -> pure acc
+  | n -> do {
+    x <- Ask.ask Unit,
+    loop (- n 1) (+ acc x),
+  },
+
+main: do {
+  r <- handle (loop 100000 0)
+    | Ask.ask _ -> resume 1,
+  Io.println (display r),
+},
