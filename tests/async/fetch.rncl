@@ -1,0 +1,29 @@
+; an operation that finishes later: the machine stops, JavaScript waits for the Promise, then the run continues
+project { entry: Main.main, },
+
+effect Ask { ask: Unit -> Num, },
+
+count: \n. case n
+  | 0 -> pure 0
+  | n -> do {
+    x <- Ask.ask Unit,
+    rest <- count (- n 1),
+    pure (+ x rest),
+  },
+
+main: do {
+  Io.println "start",
+  Io.sleep 20,
+  body <- Io.fetch "http://127.0.0.1:8765/data.txt",
+  Io.println "fetched: \(body)",
+  ; waiting inside a handler, with a captured continuation still on the stack
+  r <- handle (count 3)
+    | Ask.ask _ -> do {
+      t <- Io.fetch "http://127.0.0.1:8765/n.txt",
+      Io.sleep 5,
+      resume (length t),
+    },
+  Io.println "handled: \(r)",
+  bad <- Fail.to-result (Io.fetch "http://127.0.0.1:8765/missing"),
+  Io.println (inspect bad),
+},

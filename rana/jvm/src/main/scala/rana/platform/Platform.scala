@@ -48,6 +48,7 @@ object Platform:
   private lazy val client = java.net.http.HttpClient.newBuilder()
     .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
     .connectTimeout(java.time.Duration.ofSeconds(20))
+    .proxy(java.net.ProxySelector.getDefault()) // https.proxyHost etc., or none
     .build()
 
   /** HTTP(S) GET; the body as text. Certificates are verified by the JDK's trust store. */

@@ -6,9 +6,13 @@ import com.dylibso.chicory.wasm.Parser as WasmParser
 /** A wasm extension module instantiated with Chicory, called in the passing format version 2:
   * argument bytes go to memory obtained with `alloc`, the function returns the offset of (offset, length) of the
   * result bytes; `dealloc`, if exported, releases both areas. */
-final class ChicoryInstance(bytes: Array[Byte]) extends WasmInstance:
+final class ChicoryInstance(bytes: Array[Byte], compiled: Boolean = true) extends WasmInstance:
   private val module = WasmParser.parse(bytes)
-  private val inst: Instance = Instance.builder(module).build()
+  // compiled: Chicory translates the module to JVM bytecode when loading (the JIT then compiles it);
+  // otherwise Chicory interprets it
+  private val inst: Instance =
+    val b = Instance.builder(module)
+    if compiled then b.withMachineFactory(com.dylibso.chicory.compiler.MachineFactoryCompiler.compile(_)).build() else b.build()
 
   private val version: Int =
     try inst.`export`("ranuncula_abi_version").apply()(0).toInt
