@@ -113,35 +113,52 @@ object Platform:
   def readBytes(path: String): Array[Byte] = throw new java.io.IOException(s"cannot read $path in the browser")
   def dirOf(path: String): String = "."
   def isDir(path: String): Boolean = false
-  def join(dir: String, rel: String): String = rel
+  /** as OCaml's Filename.concat (paths of `extern` start from ".", as in the OCaml browser build) */
+  def join(dir: String, rel: String): String =
+    if rel.startsWith("/") then rel else if dir.endsWith("/") then dir + rel else dir + "/" + rel
+
+  /** module files given by the host (`provide`): the browser build reads no files */
+  val provided = scala.collection.mutable.HashMap[String, Array[Byte]]()
+  def readModule(path: String): Either[SysErr, Array[Byte]] =
+    provided.get(path).toRight(SysErr.Other(s"$path: the browser version cannot read files"))
   def realPath(path: String): String = path
   def rnclFiles(dir: String): List[String] = Nil
 
   // ---- host operations of Io: the browser build has no files, processes or standard input ----
-  private def none[A]: Either[SysErr, A] = Left(SysErr.Other("not available in the browser version"))
+  private def none[A](path: String): Either[SysErr, A] = Left(SysErr.Other(s"$path: not available in the browser version"))
   def readLine(): Option[Array[Byte]] = None
   def readAllBytes(): Array[Byte] = new Array[Byte](0)
-  def readFileBytes(path: String): Either[SysErr, Array[Byte]] = none
-  def writeFileBytes(path: String, b: Array[Byte]): Either[SysErr, Unit] = none
-  def listDir(path: String): Either[SysErr, List[String]] = none
-  def removeFile(path: String): Either[SysErr, Unit] = none
-  def makeDir(path: String): Either[SysErr, Unit] = none
+  def readFileBytes(path: String): Either[SysErr, Array[Byte]] = none(path)
+  def writeFileBytes(path: String, b: Array[Byte]): Either[SysErr, Unit] = none(path)
+  def listDir(path: String): Either[SysErr, List[String]] = none(path)
+  def removeFile(path: String): Either[SysErr, Unit] = none(path)
+  def makeDir(path: String): Either[SysErr, Unit] = none(path)
   def exists(path: String): Boolean = false
   def isFile(path: String): Boolean = false
   def isLink(path: String): Boolean = false
   def currentDir(): String = "/"
-  def realPathOf(path: String): Either[SysErr, String] = none
+  def realPathOf(path: String): Either[SysErr, String] = none(path)
   def getenv(name: String): Option[String] = None
   def environment(): List[(String, String)] = Nil
-  /** bytes of the heap in use: unknown in the browser */
-  def heapUsed(): Long = -1L
+  /** bytes of the JS heap in use (WasmGC objects are on it): process.memoryUsage().heapUsed on Node.js,
+    * performance.memory.usedJSHeapSize on Chrome's main thread, -1 where neither exists (a Worker) */
+  def heapUsed(): Long = heapFn().asInstanceOf[Double].toLong
+  private lazy val heapFn = js.eval("""(function () {
+  const p = globalThis.process;
+  if (p && p.memoryUsage) return p.memoryUsage().heapUsed;
+  const m = globalThis.performance && globalThis.performance.memory;
+  if (m && m.usedJSHeapSize) return m.usedJSHeapSize;
+  return -1;
+})""").asInstanceOf[js.Function0[Any]]
+  /** the heap cannot be collected on request: the limit must be exceeded several checks in a row */
+  val canCollect = false
   def collect(): Unit = ()
   def defaultMaxMemory(): Long = 0L
   def nowMs(): Double = js.Date.now()
   def monotonicNs(): Long = (js.Dynamic.global.performance.now().asInstanceOf[Double] * 1e6).toLong
   def randomBytes(n: Int): Array[Byte] = Array.fill(n)((math.random() * 256).toInt.toByte)
   def globSupported: Boolean = false
-  def runProgram(prog: String, args: List[String], input: String): Either[SysErr, (Int, String, String)] = none
+  def runProgram(prog: String, args: List[String], input: String): Either[SysErr, (Int, String, String)] = none(prog)
 
 /** The JS side of wasm extensions (as the OCaml browser build's wasm.ml): positions and lengths are computed in JS. */
 private object WasmJs:

@@ -347,8 +347,9 @@ object Driver:
 
     /** run the tests: the lines `ok   name` / `FAIL name: reason` and the summary; whether all passed, and whether a
       * runtime failure happened */
-    def runTests(tests: List[(String, String)]): (String, Boolean, Boolean) =
-      val rs = testResults(tests)
+    def runTests(tests: List[(String, String)]): (String, Boolean, Boolean) = formatTests(testResults(tests))
+
+    def formatTests(rs: List[(String, Boolean, String, Boolean)]): (String, Boolean, Boolean) =
       val lines = rs.map { (name, ok, m, _) => if ok then s"ok   $name" else if m.isEmpty then s"FAIL $name" else s"FAIL $name: $m" }
       val passed = rs.count(_._2)
       ((lines :+ s";; tests: ${lines.length}, passed: $passed").mkString("\n"), passed == lines.length, rs.exists(_._4))
@@ -377,21 +378,37 @@ object Driver:
 
   /** Load and run sources as the OCaml rana's run_sources does (the REPL, `-e`, the browser functions). Throws
     * Diag.Error (check stage), Diag.Runtime, ExitCode */
+  /** the warnings of the last runSources (also when it ended with an exception after loading) */
+  var lastWarnings: List[Diag.Warn] = Nil
+  /** the test results of the last runSources in Test mode: (name, passed, reason, runtime failure) */
+  var lastTestResults: List[(String, Boolean, String, Boolean)] = Nil
+  /** the browser build: the memory limit counts from the heap in use when evaluation starts (the heap holds what
+    * the check left, which is not collected on request) */
+  var memoryFromEvalStart = false
+
   def runSources(sources: List[(String, String)], output: Output, baseDir: String = ".", mode: Mode = Mode.Run,
-                 args: List[String] = Nil, maxMemory: Long = 0): RunOut =
+                 args: List[String] = Nil, maxMemory: Long = 0, setup: Runtime => Unit = _ => ()): RunOut =
+    lastWarnings = Nil
+    lastTestResults = Nil
     val l = load(sources, baseDir, mode)
+    lastWarnings = l.warnings
+    def session() =
+      val s = Session(l.program, output)
+      s.runtime.args = args
+      setup(s.runtime)
+      val base = if memoryFromEvalStart && maxMemory > 0 then math.max(0L, Platform.heapUsed()) else 0L
+      s.runtime.maxMemory = if maxMemory > 0 then maxMemory + base else 0
+      s
     mode match
       case Mode.Check => RunOut(l.report.map((n, d) => s"$n: $d").mkString("\n"), false, l.warnings)
       case Mode.Test =>
-        val s = Session(l.program, output)
-        s.runtime.args = args
-        s.runtime.maxMemory = maxMemory
-        val (text, all, rt) = s.runTests(l.tests)
+        val s = session()
+        val rs = s.testResults(l.tests)
+        lastTestResults = rs
+        val (text, all, rt) = s.formatTests(rs)
         RunOut(text, false, l.warnings, !all, rt)
       case Mode.Run =>
-        val s = Session(l.program, output)
-        s.runtime.args = args
-        s.runtime.maxMemory = maxMemory
+        val s = session()
         l.program.entry match
           case None => RunOut("", false, l.warnings)
           case Some((key, _)) =>

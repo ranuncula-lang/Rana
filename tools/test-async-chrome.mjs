@@ -7,11 +7,28 @@ const { chromium } = require("playwright");
 const root = new URL("..", import.meta.url).pathname;
 const dist = root + "rana/js/target/scala-3.10.1/rana-opt/";
 const types = { js: "text/javascript", wasm: "application/wasm", html: "text/html", rncl: "text/plain", txt: "text/plain" };
+// the playground contract (web/rana.js) in a Worker, where the heap cannot be measured: the memory limit falls back
+// to the stack depth estimate
+const workerSrc = `
+import rana from "/rana.js";
+const head = "project {\\n  entry: Main.main,\\n},\\n";
+const out = [];
+const r1 = rana.run(head + "main: Io.println \\"hi\\",");
+out.push("run: " + JSON.stringify(r1.events) + " exit " + r1.exitCode);
+const r2 = rana.check(head + "main: nothing,");
+out.push("check: " + r2.diagnostics.map((d) => d.code + " " + d.from + "-" + d.to).join(" "));
+out.push("tokenize: " + rana.tokenize("main: + 1 2,").map((t) => t.kind).join(" "));
+const r3 = rana.run(head + "f: \\\\(n Num). + 1 (f (+ n 1)),\\nmain: f 0,", { maxMemoryBytes: 64 * 1024 * 1024 });
+out.push("deep recursion with 64MB: exit " + r3.exitCode + " " + r3.diagnostics.map((d) => d.code).join(" "));
+out.push("version: " + rana.version + " / " + rana.languageVersion);
+postMessage(out.join("\\n"));
+`;
 const srv = createServer((req, res) => {
   const u = req.url.split("?")[0];
   const data = { "/data.txt": "hello from the server", "/n.txt": "abcd" };
   if (data[u]) return setTimeout(() => res.end(data[u]), 30);
-  let path = u === "/" ? null : u.startsWith("/tests/") ? root + u.slice(1) : dist + u.slice(1);
+  if (u === "/worker.js") { res.setHeader("content-type", "text/javascript"); return res.end(workerSrc); }
+  let path = u === "/" ? null : u === "/rana.js" ? root + "web/rana.js" : u.startsWith("/tests/") ? root + u.slice(1) : dist + u.slice(1);
   if (u === "/") { res.setHeader("content-type", "text/html"); return res.end("<!doctype html><title>rana</title>"); }
   try { const b = readFileSync(path); res.setHeader("content-type", types[u.split(".").pop()] || "application/octet-stream"); res.end(b); }
   catch { res.statusCode = 404; res.end("no"); }
@@ -39,5 +56,11 @@ console.log(r.out + r.err + `exit ${r.code}`);
 const seg = await page.evaluate(async (data) => (await import("/main.js")).graphemeCheck(data),
   readFileSync(process.argv[2] || root + "tests/unicode/GraphemeBreakTest.txt", "utf8"));
 console.log(`GraphemeBreakTest (rana.text.Grapheme in WebAssembly): ${seg[0]}/${seg[1]} passed`);
+const w = await page.evaluate(() => new Promise((resolve) => {
+  const wk = new Worker("/worker.js", { type: "module" });
+  wk.onmessage = (e) => resolve(e.data);
+  wk.onerror = (e) => resolve("worker error: " + e.message);
+}));
+console.log("contract in a Worker:\n" + w);
 await browser.close(); srv.close();
 process.exitCode = fail;

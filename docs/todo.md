@@ -37,7 +37,10 @@ instance before each call instead of instantiating again.
 
 - `--max-memory` and `RANA_MAX_MEMORY`: on the JVM the machine compares the used heap with the
   limit every 2^20 steps (after a collection when it is over), and `Num.pow` and `Text.repeat`
-  check their result size first. The browser build has no limit (no heap measure).
+  check their result size first. The browser build follows the OCaml browser build: `maxMemoryBytes`
+  (default 256 MB) is added to the JS heap in use when evaluation starts, and a run stops when the
+  heap is over it at 8 checks in a row (every 65536 steps); in a Worker, where the heap cannot be
+  measured, the use is estimated from the machine's stack depth (512 bytes a frame).
 - `tools/rana-jvm` under an address-space limit (`ulimit -v` below 8 GiB) starts the JVM with a heap
   of a sixth of the limit, small code and class spaces and the C1 compiler alone.
 - `rana lsp` reports types in the order of the last check; after an error it keeps the types of the

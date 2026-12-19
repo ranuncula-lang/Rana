@@ -75,6 +75,7 @@ object Platform:
     val r = java.nio.file.Paths.get(rel)
     // as OCaml's Filename.concat: no normalization, so `..` stays in the names shown
     if r.isAbsolute then rel else if dir.endsWith("/") then dir + rel else dir + "/" + rel
+  def readModule(path: String): Either[SysErr, Array[Byte]] = readFileBytes(path)
   def realPath(path: String): String =
     try java.nio.file.Paths.get(path).toRealPath().toString catch case _: java.io.IOException => path
 
@@ -172,6 +173,7 @@ object Platform:
   def environment(): List[(String, String)] = env
   /** bytes of the heap in use (-1 if unknown) */
   def heapUsed(): Long = { val r = java.lang.Runtime.getRuntime; r.totalMemory() - r.freeMemory() }
+  val canCollect = true
   def collect(): Unit = System.gc()
   /** half of the physical memory (the default memory limit, as the OCaml rana) */
   def defaultMaxMemory(): Long =

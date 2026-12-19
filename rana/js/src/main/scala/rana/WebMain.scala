@@ -1,8 +1,12 @@
 package rana
 
-import rana.eval.Output
+import rana.eval.{ExitCode, Output}
+import rana.platform.Platform
+import rana.tools.Highlight
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExportTopLevel
+import scala.scalajs.js.typedarray.Uint8Array
+import scala.util.control.NonFatal
 
 /** Entry points of the browser build (an ES module; the code itself is WebAssembly). */
 object WebMain:
@@ -35,3 +39,181 @@ object WebMain:
 
   @JSExportTopLevel("graphemes")
   def graphemes(s: String): js.Array[String] = js.Array(rana.text.Grapheme.clusters(s)*)
+
+  // ---- the contract with the playground (the OCaml rana's browser/rana_web.ml): run, check, test, tokenize,
+  // provide, version, languageVersion, nestingLimit. tools/rana.js wraps them as the OCaml build's rana.js does.
+  // Positions are UTF-16 code units from the start of the source. ----
+
+  private val sourceName = "main.rncl"
+
+  @JSExportTopLevel("languageVersion")
+  val languageVersion: String = Driver.languageLabel
+
+  /** the UTF-16 offset of each code point offset of the source */
+  private final class U16(cps: Array[Int]):
+    private val tbl =
+      val a = new Array[Int](cps.length + 1)
+      var u = 0
+      for i <- cps.indices do { a(i) = u; u += (if cps(i) >= 0x10000 then 2 else 1) }
+      a(cps.length) = u
+      a
+    def apply(off: Int): Int = tbl(math.max(0, math.min(cps.length, off)))
+
+  private def lit(kv: (String, js.Any)*): js.Dynamic = js.Dynamic.literal(kv*)
+
+  private def diag(text: String, severity: String, code: String, message: String, pos: Option[Pos]): js.Dynamic =
+    val (from, to) = pos match
+      case Some(p) if p.src.name == sourceName =>
+        val cps = p.src.cps
+        val u = new U16(cps)
+        (u(p.off), u(Highlight.tokenEnd(cps, p.off)))
+      case _ => (0, 0)
+    lit("severity" -> severity, "message" -> message, "from" -> from, "to" -> to, "code" -> code)
+
+  private def warningDiags(text: String, ws: List[Diag.Warn]): List[js.Dynamic] =
+    ws.map(w => diag(text, "warning", w.code, s"${Diag.Kind.Warning.text} [${w.code}]: ${Diag.safe(w.msg, keepTab = false)}", Some(w.pos)))
+
+  private def errorDiag(text: String, kind: Diag.Kind, code: String, msg: String, pos: Option[Pos],
+                        related: List[(Pos, String)] = Nil): js.Dynamic =
+    val d = diag(text, "error", code, s"${kind.text} [$code]: ${Diag.safe(msg, keepTab = false)}", pos)
+    val rel = related.filter(_._1.src.name == sourceName)
+    if rel.nonEmpty then
+      d.related = js.Array(rel.map { (q, note) =>
+        val u = new U16(q.src.cps)
+        lit("from" -> u(q.off), "to" -> u(Highlight.tokenEnd(q.src.cps, q.off)), "message" -> Diag.safe(note, keepTab = false))
+      }*)
+    d
+
+  /** failures from outside the checker and the machine during a run */
+  private def otherError(text: String, e: Throwable): js.Dynamic = e match
+    case _: StackOverflowError | _: OutOfMemoryError => errorDiag(text, Diag.Kind.Run, "R0001", "out of memory", None)
+    case js.JavaScriptException(je) if js.typeOf(je) == "object" && (je.asInstanceOf[js.Dynamic].name: Any) == "RangeError" =>
+      errorDiag(text, Diag.Kind.Run, "R0003", s"out of memory (${je.asInstanceOf[js.Dynamic].message})", None)
+    case e => errorDiag(text, Diag.Kind.Run, "R0999", s"internal error: $e", None)
+
+  /** an unpaired surrogate in the source is the error E0607 at its place (reference "Source encoding", N43) */
+  private def loneSurrogate(s: String): Option[js.Dynamic] =
+    var i = 0
+    var found = -1
+    while found < 0 && i < s.length do
+      val c = s.charAt(i)
+      if Character.isHighSurrogate(c) then
+        if i + 1 < s.length && Character.isLowSurrogate(s.charAt(i + 1)) then i += 2 else found = i
+      else if Character.isLowSurrogate(c) then found = i
+      else i += 1
+    if found < 0 then None
+    else
+      val c = s.charAt(found).toInt
+      val msg = f"the source contains an unpaired surrogate (U+$c%04X)"
+      Some(lit("severity" -> "error", "message" -> s"${Diag.Kind.Syntax.text} [E0607]: $msg", "from" -> found,
+        "to" -> (found + 1), "code" -> "E0607"))
+
+  private final class Events extends Output:
+    val list = js.Array[js.Dynamic]()
+    def out(s: String): Unit = list.push(lit("stream" -> "out", "text" -> s))
+    def err(s: String): Unit = list.push(lit("stream" -> "err", "text" -> s))
+
+  private def field(opts: js.UndefOr[js.Dynamic], k: String): Option[js.Dynamic] =
+    opts.toOption.filter(o => o != null).flatMap { o =>
+      val v = o.selectDynamic(k)
+      if js.isUndefined(v) || v == null then None else Some(v)
+    }
+
+  /** standard input from a string: lines (with their `\n`) and the rest as UTF-8 bytes */
+  private def stdinOf(rt: rana.eval.Runtime, input: String): Unit =
+    val bytes = input.getBytes(java.nio.charset.StandardCharsets.UTF_8)
+    var pos = 0
+    rt.readLine = () =>
+      if pos >= bytes.length then None
+      else
+        var e = pos
+        while e < bytes.length && bytes(e) != '\n' do e += 1
+        val end = math.min(bytes.length, e + 1)
+        val line = java.util.Arrays.copyOfRange(bytes, pos, end)
+        pos = end
+        Some(line)
+    rt.readAll = () => { val r = java.util.Arrays.copyOfRange(bytes, pos, bytes.length); pos = bytes.length; r }
+
+  private def prepare(): Unit =
+    Driver.internalNames = false
+    Driver.memoryFromEvalStart = true
+
+  @JSExportTopLevel("apiRun")
+  def apiRun(source: String, opts: js.UndefOr[js.Dynamic]): js.Dynamic =
+    loneSurrogate(source) match
+      case Some(d) => lit("events" -> js.Array(), "exitCode" -> 2, "value" -> null, "diagnostics" -> js.Array(d))
+      case None =>
+        prepare()
+        val text = source
+        val events = new Events
+        val stdin = field(opts, "stdin").map(_.asInstanceOf[String]).getOrElse("")
+        val args = field(opts, "args").map(_.asInstanceOf[js.Array[String]].toList).getOrElse(Nil)
+        val maxBytes = field(opts, "maxMemoryBytes").map(_.asInstanceOf[Double]).getOrElse(268435456.0)
+        def finish(code: Int, value: Option[String], diags: List[js.Dynamic]) =
+          lit("events" -> events.list, "exitCode" -> code, "value" -> value.orNull, "diagnostics" -> js.Array(diags*))
+        try
+          val r = Driver.runSources(List((sourceName, text)), events, ".", Driver.Mode.Run, args,
+            if maxBytes <= 0 then 0L else maxBytes.toLong, rt => stdinOf(rt, stdin))
+          finish(0, if r.ioRan then None else Some(r.text), warningDiags(text, r.warnings))
+        catch
+          case e: ExitCode => finish(e.code, None, warningDiags(text, Driver.lastWarnings))
+          case e: Diag.Error =>
+            finish(2, None, warningDiags(text, e.warnings) :+ errorDiag(text, e.kind, e.code, e.msg, e.pos, e.related))
+          case e: Diag.Runtime =>
+            finish(3, None, warningDiags(text, Driver.lastWarnings) :+ errorDiag(text, Diag.Kind.Run, e.code, e.msg, None))
+          case e @ (NonFatal(_) | _: StackOverflowError | _: OutOfMemoryError) =>
+            finish(3, None, warningDiags(text, Driver.lastWarnings) :+ otherError(text, e))
+
+  @JSExportTopLevel("apiCheck")
+  def apiCheck(source: String): js.Dynamic =
+    loneSurrogate(source) match
+      case Some(d) => lit("diagnostics" -> js.Array(d))
+      case None =>
+        prepare()
+        val text = source
+        val diags =
+          try warningDiags(text, Driver.runSources(List((sourceName, text)), new Events, ".", Driver.Mode.Check).warnings)
+          catch
+            case e: Diag.Error => warningDiags(text, e.warnings) :+ errorDiag(text, e.kind, e.code, e.msg, e.pos, e.related)
+            case e @ (NonFatal(_) | _: StackOverflowError | _: OutOfMemoryError) => warningDiags(text, Driver.lastWarnings) :+ otherError(text, e)
+        lit("diagnostics" -> js.Array(diags*))
+
+  @JSExportTopLevel("apiTest")
+  def apiTest(source: String): js.Dynamic =
+    loneSurrogate(source) match
+      case Some(d) => lit("results" -> js.Array(), "exitCode" -> 2, "diagnostics" -> js.Array(d))
+      case None =>
+        prepare()
+        val text = source
+        // exit codes (D57): 0 all passed, 1 a test failed, 2 an error of the check stage, 3 a runtime failure
+        val (code, diags) =
+          try
+            val r = Driver.runSources(List((sourceName, text)), new Events, ".", Driver.Mode.Test, Nil, 268435456L,
+              rt => stdinOf(rt, ""))
+            ((if r.testsRuntimeFailed then 3 else if r.testsFailed then 1 else 0), warningDiags(text, r.warnings))
+          catch
+            case e: ExitCode => (e.code, warningDiags(text, Driver.lastWarnings))
+            case e: Diag.Error =>
+              (2, warningDiags(text, e.warnings) :+ errorDiag(text, e.kind, e.code, e.msg, e.pos, e.related))
+            case e: Diag.Runtime => (3, warningDiags(text, Driver.lastWarnings) :+ errorDiag(text, Diag.Kind.Run, e.code, e.msg, None))
+            case e @ (NonFatal(_) | _: StackOverflowError | _: OutOfMemoryError) => (3, warningDiags(text, Driver.lastWarnings) :+ otherError(text, e))
+        val results = Driver.lastTestResults.map((n, ok, m, _) => lit("name" -> n, "pass" -> ok, "message" -> m))
+        lit("results" -> js.Array(results*), "exitCode" -> code, "diagnostics" -> js.Array(diags*))
+
+  @JSExportTopLevel("apiTokenize")
+  def apiTokenize(source: String): js.Array[js.Dynamic] =
+    val cps = Cp.array(source)
+    val u = new U16(cps)
+    js.Array(Highlight.tokenizeCps(cps).map((a, b, k) => lit("from" -> u(a), "to" -> u(b), "kind" -> k))*)
+
+  /** the diagnostic for an expression nested too deeply (rana.js gives it when the wasm stack overflows) */
+  @JSExportTopLevel("nestingLimit")
+  def nestingLimit(): js.Dynamic =
+    lit("severity" -> "error", "message" -> s"${Diag.Kind.Syntax.text} [E0601]: ${Driver.nestingLimitMsg}", "from" -> 0, "to" -> 0,
+      "code" -> "E0601")
+
+  /** module files for `extern` (the browser build reads no files) */
+  @JSExportTopLevel("provide")
+  def provide(path: String, bytes: Uint8Array): Unit =
+    Platform.provided(path) = Array.tabulate(bytes.length)(k => bytes(k).toByte)
+

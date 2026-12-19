@@ -163,7 +163,7 @@ final class Machine(val rt: Runtime):
 
   private def evalStep(): Unit =
     rt.steps += 1
-    if (rt.steps & 0xfffff) == 0 then rt.checkMemory()
+    if (rt.steps & 0xffff) == 0 then rt.checkMemory(sp)
     c match
       case r: Ref => th = lookup(r.depth, r.idx); mode = FORCE
       case a: App =>
@@ -406,7 +406,7 @@ final class Machine(val rt: Runtime):
 
   private def execStep(): Unit =
     rt.steps += 1
-    if (rt.steps & 0xfffff) == 0 then rt.checkMemory()
+    if (rt.steps & 0xffff) == 0 then rt.checkMemory(sp)
     io match
       case p: IoPure => th = p.v; mode = EFFRET
       case t: IoThen =>

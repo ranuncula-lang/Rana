@@ -43,6 +43,11 @@ The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` s
     tools/rana-jvm lsp                             # the language server (standard input and output)
     node tools/rana-node.mjs tests/programs/07-effect-ask.rncl   # Node.js 24 or later (js-string builtins)
 
+The browser build is used through `web/rana.js`, an ES module with the contract of the OCaml rana's
+`browser/rana.js` (the playground's): the default export has `run`, `check`, `test`, `tokenize`,
+`version` and `languageVersion`; diagnostics are `{ severity, message, from, to, code }` with UTF-16
+positions. Put it next to the Scala.js output (`main.js`, `main.wasm`, `__loader.js`).
+
 `tools/dist-jvm.sh` builds `dist/jvm` (jars and launcher, with a JDK AOT cache) and
 `dist/jvm-jlink` (the same with a runtime made by jlink).
 
@@ -57,12 +62,16 @@ The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` s
 - `tools/test-ocaml-tools.sh [cli|lsp|adversarial]` — the OCaml rana's harnesses `tests/cli_test.ml`,
   `tests/lsp_test.ml` and `tests/adversarial_test.ml`, compiled as they are with OCaml (ocamlfind and
   the unix library) and run against `tools/rana-jvm`. All pass: 170, 56 and 20.
+- `tools/test-browser.sh` — the OCaml rana's browser tests (`browser/test/*.mjs`) on Node.js against
+  `web/rana.js`: the cases through run, check and test (969 of 969, 13 skipped as in the OCaml
+  build), large inputs, tokenize, exit codes, the diagnostics contract and the appendix sample.
 - `tools/test-fmt.sh` — a port of the OCaml `tests/fmt_test.ml` (`rana.FmtTest`): 1854 of 1854, the
   same count as the OCaml rana.
 - `rana.CaseRunner DIR` — cases in the format of the OCaml `tests/cases` (`;; expect:`, `;; error:`,
   `;; out:`, `;; warning:` …):
   `java -Xss64m -cp $(cat rana/jvm/target/classpath.txt) rana.CaseRunner tests/cases`
-- `tools/test-async-chrome.mjs` — the same programs, the fetch test and GraphemeBreakTest in Chromium (Playwright).
+- `tools/test-async-chrome.mjs` — the same programs, the fetch test and GraphemeBreakTest in Chromium
+  (Playwright), and the contract of `web/rana.js` in a Worker.
 - `tools/test-async-node.mjs` — operations that finish later (fetch, timers) in the browser build.
 - `tools/grapheme-node.mjs`, `rana.PlatformCheck graphemes|regex|https` — checks of the platform layers.
 - `tools/bench.py` with `bench/*.rncl` — timings.

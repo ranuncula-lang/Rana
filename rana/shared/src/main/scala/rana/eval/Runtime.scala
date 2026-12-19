@@ -27,12 +27,21 @@ final class Runtime(val ctors: Map[String, CtorInfo], var output: Output):
   def checkAlloc(bytes: Double): Unit =
     if maxMemory > 0 && bytes > maxMemory.toDouble then Diag.runtimeCode("R0001", "out of memory")
 
-  /** called now and then by the machine: the heap in use over the limit (after a collection) fails with R0001 */
-  def checkMemory(): Unit =
+  /** called every 65536 steps by the machine (depth: its stack depth). Over the limit: on the JVM after a collection;
+    * in the browser 8 checks in a row (the heap cannot be collected on request). Where the heap cannot be measured
+    * (a browser Worker), the use is estimated from the stack depth (512 bytes a frame), as in the OCaml browser build */
+  def checkMemory(depth: Int): Unit =
     if maxMemory > 0 then
       val used = Platform.heapUsed()
-      if used > maxMemory && { Platform.collect(); Platform.heapUsed() > maxMemory } then
-        Diag.runtimeCode("R0001", "out of memory")
+      val over = if used < 0 then depth.toLong * 512 > maxMemory else used > maxMemory
+      if !over then overCount = 0
+      else if Platform.canCollect then
+        Platform.collect()
+        if Platform.heapUsed() > maxMemory then Diag.runtimeCode("R0001", "out of memory")
+      else
+        overCount += 1
+        if overCount >= 8 then Diag.runtimeCode("R0001", "out of memory")
+  private var overCount = 0
   /** one line of standard input including its \n, or None at the end */
   var readLine: () => Option[Array[Byte]] = () => Platform.readLine()
   var readAll: () => Array[Byte] = () => Platform.readAllBytes()

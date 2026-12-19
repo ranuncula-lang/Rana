@@ -194,7 +194,7 @@ object Extern:
     modules.get(path) match
       case Some(w) => Right(w)
       case None =>
-        Platform.readFileBytes(path) match
+        Platform.readModule(path) match
           case Left(_) => Left(("E0704", s"cannot read the module file `$shown`"))
           case Right(bytes) =>
             Platform.wasmLoad(bytes) match
