@@ -1,3 +1,20 @@
-# Cases of the ranuncula submodule that are known to fail here, one file name and the reason per line.
-# tools/test-cases.sh exits with 0 when every failing case is listed here.
-f05_spec_effect_decl.rncl  rana check lists the operations of an effect in declaration order (decided after P4); the OCaml rana 0.11.0 lists them in hash order, and 0.11.1 follows
+# Tests that are known to fail here: suite | the name the harness prints after FAIL | the reason.
+# The expected results are those of the OCaml rana 0.11.0 (tests/UPSTREAM.md). tools/known-failures.sh checks
+# that the failures of a run are exactly the ones listed for its suite.
+cases | f05_spec_effect_decl.rncl | rana check lists the operations of an effect in declaration order (decided after P4); the OCaml rana 0.11.0 lists them in hash order, and 0.11.1 follows
+# expect the running Rana to be 0.11: W0010 compares the project spec with Major.Patch of the running Rana
+cases | b01_project_spec_draft | expects Rana 0.11 (W0010)
+cases | f04_spec_project.rncl | expects Rana 0.11 (W0010)
+cases | s2_project_spec.rncl | expects Rana 0.11 (W0010)
+cases | v13_project_spec_warn | expects Rana 0.11 (W0010)
+cases | v21_project_spec_patch | expects Rana 0.11 (W0010)
+cases | v21_project_spec_same | expects Rana 0.11 (W0010)
+browser | b01_project_spec_draft/main.rncl | expects Rana 0.11 (W0010)
+browser | f04_spec_project.rncl | expects Rana 0.11 (W0010)
+browser | s2_project_spec.rncl | expects Rana 0.11 (W0010)
+browser | v13_project_spec_warn/main.rncl | expects Rana 0.11 (W0010)
+browser | v21_project_spec_patch/main.rncl | expects Rana 0.11 (W0010)
+browser | v21_project_spec_same/main.rncl | expects Rana 0.11 (W0010)
+# expect the version strings of rana 0.11.0
+cli | --version | expects rana 0.11.0 (Ranuncula 0.11 Beta)
+browser | version and languageVersion | expects 0.11.0 and Ranuncula 0.11 Beta

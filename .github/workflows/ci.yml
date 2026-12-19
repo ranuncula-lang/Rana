@@ -1,5 +1,6 @@
 # Tests on every push; on a tag v<version> (the version of Driver.scala), also the bundles for Linux (x86_64,
-# aarch64) and macOS (aarch64), and a GitHub release of the tag with the bundles and the browser files.
+# aarch64) and macOS (aarch64), and a GitHub release of the tag with the bundles, the browser files, LICENSE and
+# THIRD-PARTY-NOTICES.txt. A tag with a pre-release part (v0.12.0-rc.1) makes a pre-release.
 # The browser files have the names of the OCaml rana's release (rana.js, rana_web.js, code-*.wasm, regex.wasm),
 # so the playground fetches them unchanged. Tags that do not start with v (draft/...) make no release.
 name: ci
@@ -117,9 +118,12 @@ jobs:
       - name: Attach to release
         uses: softprops/action-gh-release@v2
         with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
             assets/rana-*.tar.gz
             assets/rana.js
             assets/rana_web.js
             assets/code-*.wasm
             assets/regex.wasm
+            assets/LICENSE
+            assets/THIRD-PARTY-NOTICES.txt

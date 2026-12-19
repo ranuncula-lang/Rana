@@ -26,6 +26,11 @@ for t in ${@:-cli lsp adversarial}; do
   if [ "$t" = lsp ]; then srcs="ranuncula.ml json.ml lsp_test.ml"; else srcs="${t}_test.ml"; fi
   (cd "$work/build" && ocamlfind ocamlopt -package unix -linkpkg $srcs -o "${t}_test" 2>&1 | grep -v "^Warning\|^File\|^ *[0-9]* |\|^ *\^" || true)
   echo "== $t"
-  (cd "$work/tests" && "$work/build/${t}_test") || status=1
+  rc=0
+  (cd "$work/tests" && "$work/build/${t}_test") > "$work/$t.log" 2>&1 || rc=$?
+  cat "$work/$t.log"
+  # failures listed in tests/known-failures.txt are expected; a run that stops without a count fails
+  if [ $rc != 0 ] && ! grep -q " passed" "$work/$t.log"; then status=1; fi
+  "$root/tools/known-failures.sh" "$t" "$work/$t.log" || status=1
 done
 exit $status

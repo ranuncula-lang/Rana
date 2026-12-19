@@ -12,13 +12,13 @@ import scala.collection.mutable
 /** The stages: lexing and parsing (syntax), desugaring (front), name resolution (core; the type checker will take its
   * place), intermediate code (ir), evaluation (eval). Shared by the JVM command line and the browser build. */
 object Driver:
-  val version = "0.11.0"
+  val version = "0.12.0-rc.1"
+  /** Major.Patch.Fix of the version, without a pre-release part such as `-rc.1` */
+  val versionCore: String = version.takeWhile(_ != '-')
   /** Major.Patch of the running Rana; the `spec` item of `project { }` is compared with it */
-  val versionMP: String = version.split('.').take(2).mkString(".")
+  val versionMP: String = versionCore.split('.').take(2).mkString(".")
   /** the label of the language version, for display (rana --version, the REPL, the browser build) */
   val languageLabel: String = s"Ranuncula $versionMP Beta"
-  /** this implementation: the Scala prototype (shown by the browser build and the README, not by --version) */
-  val versionLabel = "0.2.0-proto (Ranuncula 0.11, Scala)"
 
   val nestingLimitMsg =
     "implementation limit: the expression is nested too deeply to check (split deeply nested parentheses, long `|>` chains or `do` blocks, or `case` with many arms)"
@@ -91,7 +91,7 @@ object Driver:
     }
     p.entries.filter(_.key == "spec").flatMap { e =>
       val v = e.value.split('.').map(_.toInt)
-      val r = version.split('.').map(_.toInt)
+      val r = versionCore.split('.').map(_.toInt)
       val differs = if r(0) >= 1 then v(0) != r(0) else v(0) != r(0) || v(1) != r(1)
       if differs then List(Diag.Warn(e.vpos, "W0010", s"the project spec ${e.value} differs from the version ${r(0)}.${r(1)} of the running Rana")) else Nil
     }

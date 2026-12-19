@@ -3,7 +3,7 @@
 #   tests/cases        the cases of the OCaml rana 0.11.0 (ranuncula 0fae57a), with its expected results
 #   tests/scala-cases  this implementation's own cases (only when no PREFIX is given)
 # Usage: tools/test-cases.sh [PREFIX]
-# The exit code is 0 when every failing case is listed in tests/known-failures.txt.
+# The exit code is 0 when the failing cases are the ones listed in tests/known-failures.txt.
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 cp="$(cat "$root/rana/jvm/target/classpath.txt")"
@@ -23,14 +23,12 @@ log=$(mktemp)
 status=0
 java -Xss64m -cp "$cp" rana.CaseRunner cases "$@" | tee "$log"
 rm -rf cases/glob_fixture/loop bad_utf8_link bad_utf8_dir
-known="$root/tests/known-failures.txt"
-for f in $(sed -n 's/^FAIL \([^ ]*\).*/\1/p' "$log"); do
-  if grep -q "^$f " "$known"; then echo "known failure: $f"; else status=1; fi
-done
-grep -q "passed$" "$log" || status=1
-rm -f "$log"
+grep -q " passed$" "$log" || status=1
 if [ $# = 0 ]; then
   echo "== scala-cases"
-  java -Xss64m -cp "$cp" rana.CaseRunner scala-cases || status=1
+  java -Xss64m -cp "$cp" rana.CaseRunner scala-cases | tee -a "$log"
+  [ "$(grep -c " passed$" "$log")" = 2 ] || status=1
 fi
+"$root/tools/known-failures.sh" cases "$log" || status=1
+rm -f "$log"
 exit $status

@@ -13,9 +13,17 @@ dist="$root/target/browser-dist"
 "$root/tools/dist-browser.sh" "$dist" > /dev/null || exit 1
 cd "$root"
 status=0
+log="$root/target/browser-test.log"
+: > "$log"
 for t in "run_tests.mjs $dist tests/cases" "large.mjs $dist" "tokenize.mjs $dist" "exit_codes.mjs $dist" \
          "diagnostics.mjs $dist" "sample.mjs $dist examples/sample"; do
   echo "== ${t%% *}"
-  node --stack-size=${RANA_NODE_STACK:-984} browser/test/$t || status=1
+  node --stack-size=${RANA_NODE_STACK:-984} browser/test/$t > "$log.one" 2>&1; rc=$?
+  cat "$log.one"; cat "$log.one" >> "$log"
+  # a failing run must have printed its count (its failures are then checked below)
+  if [ $rc != 0 ] && ! grep -q " passed" "$log.one"; then status=1; fi
 done
+rm -f "$log.one"
+# the failures must be the ones listed for the suite "browser" in tests/known-failures.txt
+"$root/tools/known-failures.sh" browser "$log" || status=1
 exit $status
