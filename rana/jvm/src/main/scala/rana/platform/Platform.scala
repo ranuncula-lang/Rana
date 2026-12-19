@@ -133,17 +133,26 @@ object Platform:
 
   def readFileBytes(path: String): Either[SysErr, Array[Byte]] = attempt(java.nio.file.Files.readAllBytes(p(path)))
   def writeFileBytes(path: String, b: Array[Byte]): Either[SysErr, Unit] = attempt { java.nio.file.Files.write(p(path), b); () }
-  def listDir(path: String): Either[SysErr, List[String]] =
+  /** the names in a folder, and whether each is valid UTF-8 */
+  private def namesIn(path: String): Either[SysErr, List[(String, Boolean)]] =
     if exists(path) && !isDirP(path) then Left(SysErr.Other(path + ": not a folder"))
     else attempt {
       val s = java.nio.file.Files.list(p(path))
       try s.toArray.toList.map(x => x.asInstanceOf[java.nio.file.Path].getFileName.toString) finally s.close()
-    }.flatMap { names =>
+    }.map { names =>
       // the JVM decodes names lossily: a name that is not valid UTF-8 does not name the file once encoded again
       val nofollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
-      if names.forall(n => java.nio.file.Files.exists(p(path).resolve(n), nofollow)) then Right(names)
-      else Left(SysErr.Other(path + ": contains a name that is not valid UTF-8"))
+      names.map { n =>
+        val ok = try java.nio.file.Files.exists(p(path).resolve(n), nofollow) catch case _: java.nio.file.InvalidPathException => false
+        (n, ok)
+      }
     }
+  def listDir(path: String): Either[SysErr, List[String]] =
+    namesIn(path).flatMap { ns =>
+      if ns.forall(_._2) then Right(ns.map(_._1)) else Left(SysErr.Other(path + ": contains a name that is not valid UTF-8"))
+    }
+  /** for Io.glob: the names that are valid UTF-8 (the others are left out, as in the OCaml rana) */
+  def globNames(path: String): Option[List[String]] = namesIn(path).toOption.map(_.collect { case (n, true) => n })
   def removeFile(path: String): Either[SysErr, Unit] =
     if isDirP(path) then Left(SysErr.Other(path + ": is a folder (io.remove-file only removes files)"))
     else attempt(java.nio.file.Files.delete(p(path)))
@@ -165,7 +174,7 @@ object Platform:
     }
   /** environment variables whose name and value are valid UTF-8. The JVM decodes the environment lossily, so on
     * Linux the raw bytes are read from /proc/self/environ (the JVM cannot change its environment) */
-  private lazy val env: List[(String, String)] =
+  private def rawEnv: List[(String, String)] =
     val raw =
       try Some(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/self/environ")))
       catch case _: Exception => None
@@ -188,6 +197,17 @@ object Platform:
       case None =>
         import scala.jdk.CollectionConverters.*
         System.getenv().asScala.toList
+  /** the launcher starts the JVM with LC_ALL=C.UTF-8 when the locale is not UTF-8 (the JVM would decode file names
+    * as ASCII), and keeps the value LC_ALL had in RANA_SAVED_LC_ALL ("" if unset, "=value" if set). The program,
+    * its child processes and extensions see the environment as it was. */
+  private val savedLcAll = "RANA_SAVED_LC_ALL"
+  private def restore(kvs: List[(String, String)]): List[(String, String)] =
+    kvs.find(_._1 == savedLcAll) match
+      case None => kvs
+      case Some((_, saved)) =>
+        val rest = kvs.filter(kv => kv._1 != savedLcAll && kv._1 != "LC_ALL")
+        if saved.startsWith("=") then rest :+ ("LC_ALL" -> saved.substring(1)) else rest
+  private lazy val env: List[(String, String)] = restore(rawEnv)
   def getenv(name: String): Option[String] = env.find(_._1 == name).map(_._2)
   def environment(): List[(String, String)] = env
   /** bytes of the heap in use (-1 if unknown) */
@@ -208,6 +228,11 @@ object Platform:
   def runProgram(prog: String, args: List[String], input: String): Either[SysErr, (Int, String, String)] =
     attempt {
       val pb = new ProcessBuilder((prog :: args)*)
+      Option(System.getenv(savedLcAll)).foreach { saved =>
+        val e = pb.environment()
+        e.remove(savedLcAll)
+        if saved.startsWith("=") then e.put("LC_ALL", saved.substring(1)) else e.remove("LC_ALL")
+      }
       val pr = pb.start()
       val in = pr.getOutputStream
       val outF = java.util.concurrent.CompletableFuture.supplyAsync(() => pr.getInputStream.readAllBytes())

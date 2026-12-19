@@ -1,0 +1,5 @@
+Ok ["d/café.txt" "d/ok.txt" "d/sub"]
+Ok ["d" "d/café.txt" "d/ok.txt" "d/sub" "d/sub/a.txt"]
+Ok ["d/sub/a.txt"]
+Err (FileNotFound "nothing")
+list-dir: error

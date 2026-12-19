@@ -89,6 +89,8 @@ positions. Put it next to the Scala.js output (`main.js`, `main.wasm`, `__loader
 - `tools/test-wasi.sh` — WASI 0.1: `tests/wasi/*.rncl` call a test extension that uses files, folders, links,
   clocks, random numbers, standard input and output and proc_exit; the output is compared with the OCaml rana's
   (wasmtime), recorded in `tests/wasi/expected` (`RANA_OCAML=path` records it again).
+- `tools/test-platform.sh` — `Io.glob` and `Io.list-dir` with names that are not valid UTF-8, and the
+  locale passed on by the launcher, under several `LC_ALL` settings, against output recorded from the OCaml rana.
 - `tools/test-async-chrome.mjs` — the same programs, the fetch test and GraphemeBreakTest in Chromium
   (Playwright), and the contract of `web/rana.js` in a Worker.
 - `tools/test-async-node.mjs` — operations that finish later (fetch, timers) in the browser build.

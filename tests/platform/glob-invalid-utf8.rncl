@@ -1,0 +1,14 @@
+;; Io.glob leaves out names that are not valid UTF-8 (as the OCaml rana); Io.list-dir gives an error for them.
+;; tools/test-platform.sh makes the folder d first.
+project { entry: Main.main, },
+Main: {
+  show: \p. do { r <- Fail.to-result (Io.glob p), Io.println (inspect r), },
+  main: do {
+    show "d/*",
+    show "d/**",
+    show "d/*/*",
+    show "nothing/*",
+    l <- Fail.to-result (Io.list-dir "d"),
+    Io.println (case l | Ok _ -> "list-dir: ok" | Err _ -> "list-dir: error"),
+  },
+},

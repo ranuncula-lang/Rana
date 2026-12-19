@@ -1,0 +1,15 @@
+;; Under a locale that is not UTF-8 the launcher runs the JVM with LC_ALL=C.UTF-8; the program and its child
+;; processes see LC_ALL as it was. tools/test-platform.sh runs this with LC_ALL=C, unset and empty.
+project { entry: Main.main, },
+Main: {
+  main: do {
+    a <- Io.env "LC_ALL",
+    Io.println (inspect a),
+    b <- Io.env "RANA_SAVED_LC_ALL",
+    Io.println (inspect b),
+    r <- Fail.to-result (Io.run "sh" ["-c" "echo \"child: ${LC_ALL-unset} ${RANA_SAVED_LC_ALL-none}\""] ""),
+    Io.println (case r | Ok (Run _ o _) -> o | Err e -> inspect e),
+    g <- Fail.to-result (Io.glob "d/c*"),
+    Io.println (inspect g),
+  },
+},

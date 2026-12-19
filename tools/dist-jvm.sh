@@ -20,6 +20,14 @@ d=\$(dirname "\$0")
 JAVA=\${JAVA:-java}
 [ -x "\$d/runtime/bin/java" ] && JAVA="\$d/runtime/bin/java"
 AOT=""
+# the JVM decodes file names with the locale's character set: under a locale that is not UTF-8 it runs with
+# LC_ALL=C.UTF-8, and Rana gives the program, its child processes and extensions the environment as it was
+if [ "\$(uname -s)" = Linux ]; then
+  case "\${LC_ALL:-\${LC_CTYPE:-\${LANG:-}}}" in
+    *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) ;;
+    *) export RANA_SAVED_LC_ALL="\${LC_ALL+=\$LC_ALL}"; export LC_ALL=C.UTF-8 ;;
+  esac
+fi
 [ -f "\$d/rana.aot" ] && [ -z "\${RANA_NO_AOT:-}" ] && AOT="-XX:AOTCache=\$d/rana.aot"
 exec "\$JAVA" -Xss4m -XX:+UseSerialGC -XX:TieredStopAtLevel=\${RANA_TIER:-4} \$AOT -Drana.snapshot="\$d/lib/prelude.snap" -cp "$(echo $CP | sed "s#lib/#\$d/lib/#g")" rana.Main "\$@"
 LAUNCH

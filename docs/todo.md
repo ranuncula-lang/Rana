@@ -27,12 +27,18 @@ instance before each call instead of instantiating again.
   them in hash order, so the case f05_spec_effect_decl fails until the submodule moves to 0.11.1.
 - Done in stage 6: WASI 0.1 in full for extensions (`rana.platform.wasi`, Chicory's WASI preview1 taken in
   and changed so that paths are resolved as wasmtime resolves them; see `tests/wasi`). Output written by an
-  extension goes out as bytes, in order with the program's own output.
-- Modules are loaded again (and translated by Chicory again) for each program load.
+  extension goes out as bytes, as it was written, in order with the program's own output.
+- Done in stage 6: a module is parsed and translated once per process. The JVM keeps the last 16
+  modules (by the SHA-256 of their bytes) with their translation, so a program loaded again (REPL,
+  `rana lsp`, `RANA_REPEAT`) reuses them; every call still gets a fresh instance.
 - Names and environment values that are not valid UTF-8: the JVM decodes them lossily. On Linux
   the environment is read from `/proc/self/environ`; elsewhere invalid values are not detected.
   `Io.list-dir` and `Io.real-path` detect a lossily decoded name because it no longer names the
-  file; `Io.glob` does not leave such names out yet.
+  file, and (done in stage 6) `Io.glob` leaves such names out, as the OCaml rana does.
+- On Linux the launchers (`tools/rana-jvm`, `dist/*/bin/rana`) start the JVM with `LC_ALL=C.UTF-8`
+  when the locale is not UTF-8, because the JVM turns names outside its file name encoding into `?`.
+  The original value is passed in `RANA_SAVED_LC_ALL` and put back for `Io.env`, `Io.env-all` and
+  child processes (see `tests/platform`).
 - The browser build refuses modules with imports (as the OCaml browser build) and has no files,
   processes or standard input.
 

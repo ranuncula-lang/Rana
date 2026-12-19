@@ -136,6 +136,7 @@ object Platform:
   def readFileBytes(path: String): Either[SysErr, Array[Byte]] = none(path)
   def writeFileBytes(path: String, b: Array[Byte]): Either[SysErr, Unit] = none(path)
   def listDir(path: String): Either[SysErr, List[String]] = none(path)
+  def globNames(path: String): Option[List[String]] = None
   def removeFile(path: String): Either[SysErr, Unit] = none(path)
   def makeDir(path: String): Either[SysErr, Unit] = none(path)
   def exists(path: String): Boolean = false

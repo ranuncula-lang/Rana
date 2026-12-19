@@ -10,4 +10,12 @@ if [ "$lim" != unlimited ] && [ "$lim" -lt 8388608 ] 2>/dev/null; then
   opts=(-Xss4m -XX:+UseSerialGC -Xmx$((lim / 6144))m -XX:ReservedCodeCacheSize=16m -XX:CompressedClassSpaceSize=16m
         -Xshare:off -XX:TieredStopAtLevel=1 -XX:CICompilerCount=1)
 fi
+# the JVM decodes file names with the locale's character set: under a locale that is not UTF-8 it runs with
+# LC_ALL=C.UTF-8, and Rana gives the program, its child processes and extensions the environment as it was
+if [ "$(uname -s)" = Linux ]; then
+  case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+    *[Uu][Tt][Ff]-8*|*[Uu][Tt][Ff]8*) ;;
+    *) export RANA_SAVED_LC_ALL="${LC_ALL+=$LC_ALL}"; export LC_ALL=C.UTF-8 ;;
+  esac
+fi
 exec java "${opts[@]}" -cp "$(cat "$d/rana/jvm/target/classpath.txt")" rana.Main "$@"
