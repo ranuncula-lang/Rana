@@ -8,6 +8,11 @@ abstract class Value
 
 final class Text(val s: String) extends Value
 
+/** A Regex: its (valid) pattern, and the number of its compiled pattern in the standard extension once it has been
+  * used (-1 before). */
+final class RegexV(val pat: String) extends Value:
+  var id: Int = -1
+
 /** A value built by a constructor. Fields are thunks (lazy fields). */
 final class Con(val info: CtorInfo, val fields: Array[Thunk]) extends Value
 

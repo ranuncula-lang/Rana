@@ -1,0 +1,18 @@
+[package]
+name = "ranuncula-regex"
+version = "0.14.0"
+edition = "2021"
+description = "Standard extension of Ranuncula: regular expressions (a wasm module thinly wrapping Rust's regex)"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+codegen-units = 1

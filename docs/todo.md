@@ -1,12 +1,18 @@
 # Later work
 
-## Regex: reusable compiled patterns (decided after stage 2, answer to P3)
+## Regex: reusable compiled patterns (decided after stage 2, answer to P3; done in stage 5)
 
 - Standard extensions are exempt from "a fresh state for each call": they may keep state as long
   as the results do not change. (The reference would gain one sentence saying so.)
-- A `Regex` value carries the number of its compiled pattern; regex.wasm gets new internal
-  functions that compile once and match by number. The user-visible `Regex.*` types do not change.
-- `compile` is not declared with `Io`.
+- Done: `stdext/regex.wasm` is Rana-Scala's own build (the OCaml version's source plus `new_pattern`,
+  `<f>_id` and `dealloc`), called on one kept instance. A `Regex` value (`RegexV`) keeps the number
+  of its compiled pattern; the same pattern text always gets the same number. A `#re` literal is
+  compiled when it is checked at the syntax stage. Compiled patterns are never freed (one per
+  distinct pattern text of a run).
+- The OCaml rana still uses its own `stdext/regex.wasm`; when it moves to numbered patterns, the
+  two modules can become one again.
+- Loading the module on the JVM costs about 250 ms for Chicory's parser (cold JVM), even with the
+  translation saved at build time.
 
 ## User extensions: cost of a fresh instance
 

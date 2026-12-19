@@ -1,0 +1,9 @@
+project { entry: Main.main, },
+
+date: #re("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"),
+
+count: \n acc. case < n 1
+  | True -> acc
+  | False -> count (- n 1) (case Regex.matches? date (cat "2024-05-" (display n)) | True -> + acc 1 | False -> acc),
+
+main: Io.println (display (count 2000 0)),

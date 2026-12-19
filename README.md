@@ -17,11 +17,20 @@ The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` s
   - `front` — desugaring into the front core (`Desugar`, ported from desugar.ml)
   - `check` — the type checker (`Checker`, ported from checker.ml); it emits the core language
   - `core` — the core language, and the passing-format types of `extern`
-  - `ir` — intermediate code: variables as (frame, slot), patterns as Switch/IfLit chains
+  - `ir` — the simplifier on core (`Opt`: inlining, beta reduction, let floating, known-constructor
+    match, case of case) and intermediate code: variables as (frame, slot), patterns as Switch/IfLit
+    chains; globals are compiled when first evaluated
   - `eval` — the machine (its own stack; call-by-need), values, numbers, collections, built-ins,
     `Extern` (the passing format, module loading, the Regex built-ins)
   - `text` — grapheme clusters, text functions, paths and globs, the xoshiro generator
   - `tools` — the REPL and `-e`, `rana fmt`, `rana doc` (ports of the OCaml rana's bin/)
+- `check/Snapshot` — the checked prelude (desugar and checker state, types, simplified core) as bytes.
+  The build writes it with `rana.GenPrelude` (resource `/rana/prelude.snap`; the browser build embeds
+  it as base64) and a run only reads it.
+- `stdext` — the standard regex extension: the OCaml rana's `stdext/regex` plus functions that compile
+  a pattern once and match by its number (a `Regex` value keeps the number). `stdext/build.sh`
+  rebuilds `stdext/regex.wasm`; the JVM build also saves Chicory's translation of it
+  (`rana.GenRegexCache`, resource `/rana/stdext-regex.chicory`).
 - `rana/jvm`, `rana/js` — `rana.platform.Platform` for each environment (output, big integers,
   grapheme clusters, HTTP, wasm extensions) and the entry points. Shared code reaches the
   environment only through this object. `rana/jvm` also holds the command line (`Main`, a port of
@@ -65,9 +74,11 @@ positions. Put it next to the Scala.js output (`main.js`, `main.wasm`, `__loader
 - `tools/test-browser.sh` — the OCaml rana's browser tests (`browser/test/*.mjs`) on Node.js against
   `web/rana.js`: the cases through run, check and test (969 of 969, 13 skipped as in the OCaml
   build), large inputs, tokenize, exit codes, the diagnostics contract and the appendix sample.
-- `tools/test-ocaml-lib.sh [fmt|large|tokenize]` — ports of the OCaml tests that call its library
+- `tools/test-ocaml-lib.sh [fmt|large|tokenize|internal]` — ports of the OCaml tests that call its library
   directly: `tests/fmt_test.ml` (`rana.FmtTest`, 1854 of 1854, the same count as the OCaml rana),
-  `tests/large_test.ml` and `tests/tokenize_test.ml` (`rana.LibTests`).
+  `tests/large_test.ml` and `tests/tokenize_test.ml` (`rana.LibTests`). `internal` checks the
+  prelude snapshot and that `tests/programs` give the same output with and without the snapshot and
+  the simplifier.
 - `rana.CaseRunner DIR` — cases in the format of the OCaml `tests/cases` (`;; expect:`, `;; error:`,
   `;; out:`, `;; warning:` …):
   `java -Xss64m -cp $(cat rana/jvm/target/classpath.txt) rana.CaseRunner tests/cases`
@@ -75,7 +86,11 @@ positions. Put it next to the Scala.js output (`main.js`, `main.wasm`, `__loader
   (Playwright), and the contract of `web/rana.js` in a Worker.
 - `tools/test-async-node.mjs` — operations that finish later (fetch, timers) in the browser build.
 - `tools/grapheme-node.mjs`, `rana.PlatformCheck graphemes|regex|https` — checks of the platform layers.
-- `tools/bench.py` with `bench/*.rncl` — timings.
+- `tools/bench.py` with `bench/*.rncl` — timings; `RANA_REPEAT=n` runs a program n times in one
+  process and reports the last run (warm timings).
+- Environment variables for development: `RANA_PHASES=1` prints the time of each phase to standard
+  error; `RANA_NO_OPT=1` turns the simplifier off; `RANA_NO_SNAPSHOT=1` checks the prelude on every
+  load instead of reading the snapshot.
 
 ## Not yet
 

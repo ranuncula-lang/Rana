@@ -14,12 +14,18 @@ import scala.jdk.CollectionConverters.*
   * per call; functions declared with Io, and every function of a module with imports, share one instance kept for the
   * whole run. `_initialize`, if exported, is called once on each new instance. Imports from wasi_snapshot_preview1
   * are provided by [[Wasi]]. */
-final class ChicoryInstance(bytes: Array[Byte], compiled: Boolean = true, fresh: Boolean = true) extends WasmInstance:
+final class ChicoryInstance(bytes: Array[Byte], compiled: Boolean = true, fresh: Boolean = true,
+                            cache: com.dylibso.chicory.compiler.Cache = ChicoryCache.bundled) extends WasmInstance:
   private val module = WasmParser.parse(bytes)
   // compiled: Chicory translates the module to JVM bytecode once, at load time (the JIT then compiles it);
-  // otherwise Chicory interprets it. The translation is shared by every instance of the module.
+  // otherwise Chicory interprets it. The translation is shared by every instance of the module. Functions too large
+  // for a JVM method are interpreted; Chicory would print a warning for each to standard error, so it is silenced.
+  // The translation of the standard regex extension comes from the build (ChicoryCache).
   private val factory =
-    if compiled then Some(com.dylibso.chicory.compiler.MachineFactoryCompiler.compile(module)) else None
+    if compiled then
+      Some(com.dylibso.chicory.compiler.MachineFactoryCompiler.builder(module)
+        .withInterpreterFallback(com.dylibso.chicory.compiler.InterpreterFallback.SILENT).withCache(cache).compile())
+    else None
 
   private val importList: Seq[FunctionImport] =
     val sec = module.importSection()

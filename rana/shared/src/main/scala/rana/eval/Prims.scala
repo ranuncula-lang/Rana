@@ -580,9 +580,13 @@ object Prims:
           rt.pair(Thunk.done(new FloatV(v)), Thunk.done(new SeedV(s)))
         }
       case "#Regex.pattern" =>
-        p("#Regex.pattern", 1)((m, a) => m.tailForce(a(0)))
+        p("#Regex.pattern", 1)((m, a) => m.force(a(0)) match
+          case r: RegexV => new Text(r.pat)
+          case _ => Diag.internal("not a Regex"))
       case "#Regex.checked" =>
-        p("#Regex.checked", 1)((m, a) => m.tailForce(a(0)))
+        p("#Regex.checked", 1)((m, a) => m.force(a(0)) match
+          case t: Text => new RegexV(t.s)
+          case _ => Diag.internal("not a Text"))
       case "Io.print" =>
         action("Io.print", 1, stdio = true)((m, a) => { rt.output.out(txt(m, a(0))); rt.unit })
       case "Io.println" =>

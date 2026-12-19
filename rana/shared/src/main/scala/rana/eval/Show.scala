@@ -39,6 +39,7 @@ object Show:
   private def write(m: Machine, v: Value, sb: java.lang.StringBuilder, nested: Boolean): Unit = v match
     case n: Num => sb.append(Num.show(n))
     case t: Text => quote(t.s, sb)
+    case r: RegexV => sb.append("#re("); quote(r.pat, sb); sb.append(')')
     case k: Con if k.info.typeName == "List" =>
       sb.append('[')
       var cur: Value = k

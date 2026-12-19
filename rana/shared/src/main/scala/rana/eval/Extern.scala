@@ -213,18 +213,43 @@ object Extern:
     ts.foreach { t => val bs = TextFns.utf8(t); u32(b, bs.length); b ++= bs }
     b.result()
 
-  /** a description if the pattern is invalid (also the syntax-stage check of regex literals) */
-  def regexError(pat: String): Option[String] =
-    regexModule.call("compile", textArgs(pat), false) match
-      case WasmOutcome.Done(out) =>
-        try
-          decode(XSum(resultSum(null, XSum(unitSum(null)), XText)), out) match
-            case c: Con if c.info.tag == 0 => None
-            case c: Con => c.fields(0).value match { case t: Text => Some(t.s); case _ => Some("") }
-            case _ => Some("")
-        catch case _: Mismatch => Diag.runtimeCode("R0007", "the bytes returned by the wasm function regex.compile do not match the declared type")
-      case WasmOutcome.Trap(msg) => Diag.runtimeCode("R0008", s"the wasm function regex.compile trapped: $msg")
+  // Compiled patterns (answer to P3). The standard extension keeps one instance (it is called as with Io), compiles
+  // a pattern once and gives it a number; a Regex value keeps that number (RegexV.id), and the same pattern text
+  // always gets the same number. Results do not depend on this state.
+  private val patternIds = mutable.HashMap[String, Int]()
+
+  private def regexCall(fname: String, bytes: Array[Byte]): Array[Byte] =
+    regexModule.call(fname, bytes, true) match
+      case WasmOutcome.Done(out) => out
+      case WasmOutcome.Trap(msg) => Diag.runtimeCode("R0008", s"the wasm function regex.$fname trapped: $msg")
       case WasmOutcome.Exit(_) => Diag.internal("the standard extension exited")
+
+  /** the number of the compiled pattern, or a description if the pattern is invalid */
+  def patternId(pat: String): Either[String, Int] = synchronized {
+    patternIds.get(pat) match
+      case Some(i) => Right(i)
+      case None =>
+        // Result Num Text: ok is tag 0 followed by a Num (sign byte, magnitude, denominator 1)
+        val out = regexCall("new_pattern", textArgs(pat))
+        val bb = java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        try
+          if bb.getInt(0) == 0 then
+            val k = bb.getInt(5)
+            var id = 0
+            var i = 0
+            while i < k do { id |= (out(9 + i) & 0xff) << (8 * i); i += 1 }
+            patternIds(pat) = id
+            Right(id)
+          else
+            val n = bb.getInt(4)
+            Left(TextFns.decodeLossy(out.slice(8, 8 + n)))
+        catch case _: IndexOutOfBoundsException =>
+          Diag.runtimeCode("R0007", "the bytes returned by the wasm function regex.new_pattern do not match the declared type")
+  }
+
+  /** a description if the pattern is invalid (also the syntax-stage check of regex literals, which compiles the
+    * pattern for later use) */
+  def regexError(pat: String): Option[String] = patternId(pat).left.toOption
 
   // passing types of prelude types; with rt == null the constructors are placeholders (only the tag is read)
   private def info(rt: Runtime, name: String, tag: Int, arity: Int): CtorInfo =
@@ -247,17 +272,29 @@ object Extern:
       s.infos = Array(info(rt, "Nil", 0, 0), info(rt, "Cons", 1, 2))
       XSum(s)
     val xPair = XSum(sum(rt, "Pair", "Pair" -> List(XText, XText)))
+    // the pattern goes as the raw u32 number of its compiled pattern, the other arguments as Text
     def std(m: Machine, fname: String, a: Array[Thunk], ret: XTy): Value =
-      callModule(m, rt, regexModule, "regex", false, "regex." + fname, fname, a.toList.map(t => (t, XText)), ret)
+      val r = m.force(a(0)) match
+        case r: RegexV => r
+        case _ => Diag.internal("not a Regex")
+      if r.id < 0 then r.id = patternId(r.pat).fold(e => Diag.internal(s"an invalid pattern in a Regex: $e"), i => i)
+      val b = new mutable.ArrayBuilder.ofByte
+      u32(b, r.id)
+      b ++= encode(m, a.toList.tail.map(t => (t, XText)))
+      val out = synchronized { regexCall(fname + "_id", b.result()) }
+      try decode(ret, out)
+      catch
+        case _: Mismatch | _: IndexOutOfBoundsException =>
+          Diag.runtimeCode("R0007", s"the bytes returned by the wasm function regex.${fname}_id do not match the declared type")
     def txt(m: Machine, t: Thunk): String = m.force(t) match
       case x: Text => x.s
       case _ => Diag.internal("not a Text")
     List(
       ("Regex.compile", 1, (m, a) =>
         val pat = txt(m, a(0))
-        regexError(pat) match
-          case None => rt.ok(new Text(pat))
-          case Some(msg) => rt.errV(rt.error("InvalidRegex", new Text(msg)))),
+        patternId(pat) match
+          case Right(id) => val r = new RegexV(pat); r.id = id; rt.ok(r)
+          case Left(msg) => rt.errV(rt.error("InvalidRegex", new Text(msg)))),
       ("Regex.matches?", 2, (m, a) => std(m, "matches", a, xBool)),
       ("Regex.find", 2, (m, a) => std(m, "find", a, xMaybe(XText))),
       ("Regex.find-all", 2, (m, a) => std(m, "find_all", a, xList(XText))),

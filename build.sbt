@@ -9,6 +9,7 @@ ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-Wunused:imports"
 
 /** the snapshot of the checked prelude (rana.check.Snapshot), made by running rana.GenPrelude on the JVM build */
 lazy val preludeSnap = taskKey[File]("the snapshot of the checked prelude")
+lazy val regexCache = taskKey[File]("Chicory's translation of the standard regex extension")
 
 lazy val rana = crossProject(JSPlatform, JVMPlatform)
   .crossType(CrossType.Full)
@@ -24,9 +25,9 @@ lazy val rana = crossProject(JSPlatform, JVMPlatform)
       Seq(out)
     }.taskValue,
     Compile / sourceGenerators += Def.task {
-      // embed the standard regex extension (the OCaml version's stdext/regex.wasm) as base64, in pieces below the
-      // JVM's limit on string constants
-      val src = (ThisBuild / baseDirectory).value / "ranuncula" / "stdext" / "regex.wasm"
+      // embed the standard regex extension (stdext/regex.wasm: the OCaml version's, plus compiled patterns by
+      // number; stdext/build.sh) as base64, in pieces below the JVM's limit on string constants
+      val src = (ThisBuild / baseDirectory).value / "stdext" / "regex.wasm"
       val out = (Compile / sourceManaged).value / "rana" / "StdextRegex.scala"
       val b64 = java.util.Base64.getEncoder.encodeToString(IO.readBytes(src))
       val parts = b64.grouped(60000).map("\"" + _ + "\"").mkString(",\n    ")
@@ -52,7 +53,21 @@ lazy val rana = crossProject(JSPlatform, JVMPlatform)
       }
       out
     },
-    Compile / resourceGenerators += Def.task { Seq(preludeSnap.value) }.taskValue
+    regexCache := {
+      (Compile / compile).value
+      val classes = (Compile / classDirectory).value
+      val cp = (Compile / dependencyClasspath).value.files :+ classes
+      val out = (Compile / resourceManaged).value / "rana" / "stdext-regex.chicory"
+      val wasm = (ThisBuild / baseDirectory).value / "stdext" / "regex.wasm"
+      val newest = ((classes ** "*.class").get :+ wasm).map(_.lastModified).foldLeft(0L)(math.max)
+      if (!out.exists || out.lastModified < newest) {
+        val r = scala.sys.process.Process(Seq("java", "-cp", cp.mkString(java.io.File.pathSeparator),
+          "rana.GenRegexCache", out.getPath)).!
+        if (r != 0) sys.error("rana.GenRegexCache failed")
+      }
+      out
+    },
+    Compile / resourceGenerators += Def.task { Seq(preludeSnap.value, regexCache.value) }.taskValue
   )
   .jsSettings(
     Compile / sourceGenerators += Def.task {
