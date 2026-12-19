@@ -1,0 +1,5 @@
+;; error: E0466
+;; reference 0.11.1 "Prelude types" (N139): Error does not have < (partial-compare and compare)
+project { entry: Main.main, },
+
+Main: { main: < InvalidNumber OutOfRange, },

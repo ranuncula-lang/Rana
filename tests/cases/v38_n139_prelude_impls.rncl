@@ -1,0 +1,8 @@
+;; expect: ["True" "False" "True" "Pass" "InvalidNumber" "Run 0 \"\" \"\"" "Failure \"x\""]
+;; reference 0.11.1 "Prelude types" (N139): Error, Run and Test have = and inspect; types of the prelude with inspect have display
+project { entry: Main.main, },
+
+Main: {
+  main: [(inspect (= InvalidNumber InvalidNumber)) (inspect (= (Run 0 "" "") (Run 1 "" ""))) (inspect (= Pass Pass))
+         (display Pass) (display InvalidNumber) (display (Run 0 "" "")) (display (Failure "x"))],
+},

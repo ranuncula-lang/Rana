@@ -8,7 +8,7 @@ rana 0.11.0): namespaces, type definitions with `!` fields, all patterns, `do`, 
 OCaml checker.ml (Hindley-Milner with levels, per-type implementations chosen by type, effect rows,
 exhaustiveness). Wasm extensions (`extern`) and the standard regex extension run on Chicory (JVM) or
 the host's WebAssembly (browser). Diagnostics carry the same codes and layout as the OCaml rana.
-The prelude, `rana/shared/src/main/rncl/prelude.rncl`, is the OCaml rana's `src/prelude.rncl` (0.11.0).
+The prelude, `rana/shared/src/main/rncl/prelude.rncl`, is the OCaml rana's `src/prelude.rncl` (0.11.1).
 
 ## Layout
 
@@ -81,7 +81,7 @@ Firefox and Safari; Node.js 24 or later).
   `Driver.scala`) it also builds the three bundles on their own runners, checks each one unpacked elsewhere
   (the AOT cache must load; tests/programs, and on Linux tests/wasi), and attaches them with the four browser
   files to the GitHub release of the tag. `workflow_dispatch` builds the bundles without a release.
-- `rana --version` prints `rana 0.12.0-rc.1 (Ranuncula 0.12 Beta)`, in the form of the OCaml rana (`rana 0.11.0
+- `rana --version` prints `rana 0.12.0-rc.1 (Ranuncula 0.12 Beta)`, in the form of the OCaml rana (`rana 0.11.1
   (Ranuncula 0.11 Beta)`); a pre-release keeps its `-rc.N`, and `spec` is compared with its Major.Patch.
   A tag with a pre-release part (`v0.12.0-rc.1`) makes a GitHub pre-release.
 
@@ -89,12 +89,11 @@ Firefox and Safari; Node.js 24 or later).
 
 - `tools/test-programs.sh` — `tests/programs/*.rncl` on the JVM and on Node.js; the expected
   output was made with the OCaml rana 0.11.0.
-- `tools/test-cases.sh [PREFIX]` — the cases of the OCaml rana 0.11.0 (`tests/cases`) and this
+- `tools/test-cases.sh [PREFIX]` — the cases of the OCaml rana 0.11.1 (`tests/cases`) and this
   implementation's own (`tests/scala-cases`, 19). The exit code is 0 when every failing case is listed in
   `tests/known-failures.txt` (suite, name, reason; checked by `tools/known-failures.sh`, also for cli, lsp,
-  adversarial and browser). With 0.11.0, 981 of the 982 cases pass on the JVM (see `docs/todo.md` for the one
-  left); since the version is 0.12.0-rc.1, the six cases that compare `spec` with a running 0.11 (W0010) and
-  the two checks of the version strings (cli, browser) are listed too: 975 of 982.
+  adversarial and browser). Since the version is 0.12.0-rc.1, the six cases that compare `spec` with a running 0.11
+  (W0010) and the two checks of the version strings (cli, browser) are listed there; the others pass (981 of 987).
   The tests taken from the OCaml rana, with their expected results, are listed in `tests/UPSTREAM.md`.
 - `tools/test-ocaml-tools.sh [cli|lsp|adversarial]` — the OCaml rana's harnesses `tests/cli_test.ml`,
   `tests/lsp_test.ml` and `tests/adversarial_test.ml`, compiled as they are with OCaml (ocamlfind and
@@ -131,7 +130,7 @@ See `docs/todo.md`.
 
 ## License
 
-Rana is licensed under the Mozilla Public License 2.0 (`LICENSE`). The software that its bundles and its
+Ranuncula and Rana are licensed under the Mozilla Public License 2.0 (MPL-2.0). See [LICENSE](LICENSE). The software that its bundles and its
 browser build contain (Scala, Chicory, ASM, the OpenJDK runtime, Scala.js, Rust's regex crates, the Unicode
 data) is listed with its licenses in `THIRD-PARTY-NOTICES.txt`; both files are in every bundle and next to
 the browser files.

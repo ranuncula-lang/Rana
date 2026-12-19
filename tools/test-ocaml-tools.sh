@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the OCaml rana 0.11.0's tests of the command line (cli_test.ml), the language server (lsp_test.ml) and the
+# Run the OCaml rana 0.11.1's tests of the command line (cli_test.ml), the language server (lsp_test.ml) and the
 # adversarial reproducers (adversarial_test.ml) against this rana. The OCaml harnesses are compiled as they are
 # (they need only OCaml and its unix library) in a work folder laid out like the OCaml repository, where
 # bin/rana.exe starts this rana.

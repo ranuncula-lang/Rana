@@ -1,7 +1,8 @@
-;; out: E.Fail.fail: e -> Eff {(E.Fail e) ..r} a
 ;; out: E.Ask.ask: Unit -> Eff {(E.Ask a) ..r} a
+;; out: E.Fail.fail: e -> Eff {(E.Fail e) ..r} a
 ;; spec 0.5 "Declaring effects" (A43-3)
 ;; mode: check
+;; rana check lists the names in the order of their declarations (reference "Tools")
 E: {
   effect Ask a { ask: Unit -> a, },
   effect Fail e { fail: e -> a, },

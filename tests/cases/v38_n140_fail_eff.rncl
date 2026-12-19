@@ -1,0 +1,24 @@
+;; expect: ["0" "Err \"no\"" "Ok 3" "Err \"none\"" "Ok 5" "Err \"bad\""]
+;; reference 0.11.1 "Fail and Eff" (N140): Fail.catch, Fail.to-result, Fail.from-result, Fail.from-maybe and Eff.run
+project { entry: Main.main, },
+
+Main: {
+  bad: Eff {(Fail Text)} Num,
+  bad: Fail.fail "no",
+  good: Eff {(Fail Text)} Num,
+  good: pure 3,
+  nn: Maybe Num,
+  nn: None,
+  ok5: Result Text Num,
+  ok5: Ok 5,
+  err: Result Text Num,
+  err: Err "bad",
+  main: [
+    (inspect (Eff.run (Fail.catch (\e. 0) bad)))
+    (inspect (Eff.run (Fail.to-result bad)))
+    (inspect (Eff.run (Fail.to-result good)))
+    (inspect (Eff.run (Fail.to-result (Fail.from-maybe "none" nn))))
+    (inspect (Eff.run (Fail.to-result (Fail.from-result ok5))))
+    (inspect (Eff.run (Fail.to-result (Fail.from-result err))))
+  ],
+},

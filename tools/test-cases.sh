@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run the cases with rana.CaseRunner on the JVM:
-#   tests/cases        the cases of the OCaml rana 0.11.0 (ranuncula 0fae57a), with its expected results
+#   tests/cases        the cases of the OCaml rana 0.11.1 (ranuncula 6e701c9), with its expected results
 #   tests/scala-cases  this implementation's own cases (only when no PREFIX is given)
 # Usage: tools/test-cases.sh [PREFIX]
 # The exit code is 0 when the failing cases are the ones listed in tests/known-failures.txt.

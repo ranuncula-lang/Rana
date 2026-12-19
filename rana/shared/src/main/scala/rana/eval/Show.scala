@@ -52,7 +52,9 @@ object Show:
         cur = m.force(cell.fields(1))
       sb.append(']')
     case f: FloatV => sb.append(FloatV.show(f.v))
-    case k: Con if k.fields.length > 0 && k.info.fields.isDefined =>
+    // constructors with named fields: #record(C (f value) ...); those of the prelude (short display names) keep the
+    // positional form (N138)
+    case k: Con if k.fields.length > 0 && k.info.fields.isDefined && k.info.name.contains('.') =>
       sb.append("#record(").append(k.info.name)
       k.info.fields.get.zip(k.fields).foreach { (n, f) =>
         sb.append(" (").append(n).append(' ')

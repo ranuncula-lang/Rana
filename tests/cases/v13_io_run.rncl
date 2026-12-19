@@ -1,4 +1,4 @@
-;; out: Ok #record(Run (code 3) (out "in") (err "e\n"))
+;; out: Ok (Run 3 "in" "e\n")
 ;; out: 3
 ;; spec "Io and input/output": io.run returns the exit code, standard output and standard error as Run
 project {

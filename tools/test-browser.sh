@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the browser tests of the OCaml rana 0.11.0 (browser/test) on Node.js against the browser build of this rana:
+# Run the browser tests of the OCaml rana 0.11.1 (browser/test) on Node.js against the browser build of this rana:
 # the four files of a release, laid out by tools/dist-browser.sh (web/rana.js, the contract of the OCaml rana.js,
 # with the Scala.js output). Build first: sbt ranaJS/fullLinkJS.
 #   1. tests/cases through run, check and test (run_tests.mjs, with the browser expectations of browser_cases.mjs)

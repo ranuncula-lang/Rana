@@ -9,7 +9,7 @@
 #align(center)[
   #text(size: 18pt, weight: "bold")[Ranuncula リファレンス 0.11]
 
-  #text(size: 10pt)[言語 Ranuncula と処理系 Rana の定義。2026-12-17]
+  #text(size: 10pt)[言語 Ranuncula と処理系 Rana の定義。2026-12-17(0.11.1 での修正: 2026-12-19)]
 ]
 
 #outline(indent: auto, depth: 2)
@@ -623,9 +623,9 @@ type Maybe a: | None | Some a,                ; derive = inspect
 type Result e a: | Ok a | Err e,              ; derive = inspect(型の引数は失敗の型が先、A18-3)
 type List a: | Nil | Cons a (List a),         ; = と inspect は手書き
 type Pair a b: | Pair (first a) (second b),   ; derive = inspect <(A68-16)
-type Run: | Run (code Num) (out Text) (err Text),
-type Test: | Pass | Failure Text,
-type Error:
+type Run: | Run (code Num) (out Text) (err Text),   ; derive = inspect
+type Test: | Pass | Failure Text,             ; derive = inspect
+type Error:                                   ; derive = inspect
   | InvalidNumber | OutOfRange | DivisionByZero
   | FileNotFound Text | PermissionDenied Text | IoError Text
   | InvalidRegex Text | InvalidUtf8,
@@ -634,6 +634,7 @@ effect Fail e { fail: e -> a, },
 + 組み込みの型(構成子を持たない): `Num`、`Float`、`Text`、`Bytes`、`Array a`、`Map k v`、`Set a`、`Regex`、`Seed`、`Eff r a`。`Io a` は `Eff {Io} a`。
 + `Bool` の順序は `False` < `True`。`Order` は `Lt` < `Eq` < `Gt`。
 + `Error` の構成子を足すのは、プレリュードと標準の拡張に限る。
++ `Error` は `=` と `inspect` を持つ。`Run` と `Test` も `=` と `inspect` を持つ(N139)。この 3 つは `<`(`partial-compare` と `compare`)を持たない。
 
 == 演算と比較(プレリュード)
 ```
@@ -818,6 +819,20 @@ Result.to-maybe: Result e a -> Maybe a
 
 == Pair
 `Pair.first: Pair a b -> a`、`Pair.second: Pair a b -> b`(A68-16)。
+
+== Fail と Eff(N140)
+```
+Fail.fail: e -> Eff {(Fail e) ..r} a                          ; 効果 Fail の操作
+Fail.catch: (e -> a) -> Eff {(Fail e) ..r} a -> Eff {..r} a
+Fail.to-result: Eff {(Fail e) ..r} a -> Eff {..r} (Result e a)
+Fail.from-result: Result e a -> Eff {(Fail e)} a
+Fail.from-maybe: e -> Maybe a -> Eff {(Fail e)} a
+Eff.run: Eff {} a -> a
+```
++ `Fail.catch h c` は、`c` が `Fail.fail e` を起こせば `h e` を、起こさなければ `c` の結果を返す。
++ `Fail.to-result c` は、`c` が `Fail.fail e` を起こせば `Err e` を、起こさなければ `Ok` に包んだ結果を返す。
++ `Fail.from-result r` は、`Ok x` なら `x` を返し、`Err e` なら `Fail.fail e` を起こす。`Fail.from-maybe e m` は、`Some x` なら `x` を返し、`None` なら `Fail.fail e` を起こす。
++ `Eff.run c` は、操作の残っていない計算 `c` の結果を返す。
 
 == 数(Num、Float、Math)
 
@@ -1034,10 +1049,12 @@ Bytes.of [0 255]   #re("a+")   #record(People.User (name "rei") (age 20))
 + `Float`: 元の値に戻せる最短の桁数に `f` を付ける(候補が複数なら最も近いもの、等しければ最後の桁が偶数のもの)。絶対値が `1e21` 以上か `1e-7` 未満(0 を除く)なら指数表記(`1.0e21f`)、それ以外は小数の形(`5.0f`)。非数は `Float.nan`、無限大は `Float.inf` と `(~ Float.inf)`(A68-29)。
 + `Text`: 引用符とエスケープ付き。`"` は `\"`、`\` は `\\`、`\(` は `\\(`、改行は `\n`、タブは `\t`、CR は `\r`。そのほかの制御文字(C0 と U+007F と C1)と見えない文字(U+0020 を除く)は `\u{...}`(16 進は大文字、先頭の 0 なし)。絵文字の列の部品はそのまま出す(N119)。
 + 構成子の値: 構成子の名前の後に、各フィールドの `inspect` を空白で区切って並べる。名前付きのフィールドを持つ構成子は `#record(構成子 (フィールド 値)...)` の形。プレリュードの構成子(`True`、`Some` など)は名前だけ、それ以外は最上位からの完全な名前で出す(`Geo.Rect 2 3`)。外に見せない構成子も、中の形のまま出す(A45)。
++ プレリュードの構成子は、名前付きのフィールドを持っていても位置の形で出す(`Pair 1 "a"`、`Run 0 "" ""`)(N138)。
 + 括弧の規則: フィールドや要素の `inspect` の結果が 1 つの atom として読めるなら括弧で囲まず、そうでなければ囲む(`Some (Some 1)`、`[(Some 1) None]`)。数(分数、負の数を含む)、文字列、リストなどのリテラル、引数のない構成子、`#record(...)` は atom である。
 + `List` は `[...]`、`Array` は `Array.of [...]`、`Set` は `Set.of [...]`(小さい順)、`Map` は `%{k v ...}`(キーの小さい順)、`Bytes` は `Bytes.of [...]`。括弧の中に `,` は入れない。
 + `display` は、`Text` を引用符なしでそのまま返す。`Float` は `inspect` から末尾の `f` を除いた形で、非数は `nan`、無限大は `inf` と `-inf`。それ以外は `inspect` と同じ(要素の中の `Text` は引用符付き)。
 + 関数、`Eff`、`Seed` は `inspect` と `display` を持たない。
++ プレリュードの型と組み込みの型では、`inspect` を持つ型すべてが `display` を持つ(N139)。それ以外の型の `display` は、`derive display` か手書きの実装で作る。
 
 = 拡張(wasm)
 
@@ -1105,6 +1122,7 @@ Test.run-io: List Text -> Eff {Io} a -> Pair (List Text) a
 == コマンド
 + `rana run`、`rana check`、`rana test`、`rana repl`、`rana fmt`、`rana doc`、`rana lsp`、`rana --version`。細部の使い方は処理系の文書が定める。
 + `rana check` の型の出力は `Name: Type` の形。
++ `rana check` の出力は宣言の順に並べる。型の定義から作る名前(構成子、フィールドの関数)と、効果の宣言から作る操作も、宣言の順に並べる。
 
 == `rana fmt`
 + `名前: 値`、`\x. 本体`、ブロックの中のものの後ろの `,`、字下げは 2 ずつ(字下げは見た目のためだけ)。`!` の後に空白を入れない。改行は足さない。`,` が足りないソースは整形しない。東アジアの文字の幅を数える。
@@ -1135,6 +1153,12 @@ Test.run-io: List Text -> Eff {Io} a -> Pair (List Text) a
   - 乱数を効果 `Random` にした(`Random.with-seed`、`Random.with-io`)。
 + 名前は `!` で始まらないことを明記した(N135)。
 + 0.10 の問いへの答え(N133〜N137)を入れた。
+
+== 0.11.1 での修正
++ プレリュードの構成子は、名前付きのフィールドを持っていても `inspect` で位置の形で出すことを明記した(N138)。
++ `Error`、`Run`、`Test` の持つ実装と、`display` を持つ型を明記した(N139)。
++ 標準ライブラリに「Fail と Eff」の節を足した(N140、書き漏らし)。
++ `rana check` の出力を宣言の順に並べることを明記した。
 
 = 決めていないこと
 + ネットワーク(A72)。言語の側の形は決めてあり、次の版で入れる。

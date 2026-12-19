@@ -399,10 +399,12 @@ final class Desugar:
           val c = if info.path.isEmpty then short(c0) else c0
           if n == 0 then str(c)
           else names match
-            case Some(ns) =>
+            // constructors with named fields: #record(C (f value) ...); those of the prelude keep the positional
+            // form (N138)
+            case Some(ns) if info.path.isDefined =>
               val parts = ns.zipWithIndex.map((f, j) => concat(str(" (" + f + " "), concat(app(v("inspect"), List(pct(j + 1, p))), str(")"))))
               Lam(holes(n, p), concat(parts.foldLeft(str("#record(" + c))(concat), str(")")), p)
-            case None => Lam(holes(n, p), (0 until n).map(field).foldLeft(str(c))((acc, x) => concat(acc, concat(str(" "), x))), p)
+            case _ => Lam(holes(n, p), (0 until n).map(field).foldLeft(str(c))((acc, x) => concat(acc, concat(str(" "), x))), p)
         List(("inspect", Lam(List(selfTy), app(pct(1, p), ctors.map(arm.tupled)), p)))
       case "=" =>
         val d = twoArms { (i, j, k, fields) =>
@@ -501,7 +503,8 @@ final class Desugar:
     }
     // 3. accessors: only for fields every constructor has with the same type
     val allNamed = ctors.flatMap(c => c._4.map(ns => ns.zip(c._3)))
-    val fieldNames = ctors.flatMap(_._4.getOrElse(Nil)).distinct.sorted
+    // in the order the fields first appear, so that rana check lists the accessors in the order of their declarations
+    val fieldNames = ctors.flatMap(_._4.getOrElse(Nil)).distinct
     def common(f: String): Boolean =
       allNamed.length == m && (allNamed.head.find(_._1 == f) match
         case Some((_, t0)) => allNamed.forall(fl => fl.find(_._1 == f).exists(x => sameAst(x._2, t0)))

@@ -23,8 +23,8 @@ instance before each call instead of instantiating again.
 ## Limits of stage 3
 
 - `rana check` lists the operations of the effects of a namespace in declaration order (decided:
-  the reference will say so, and the OCaml rana follows in 0.11.1). The OCaml rana 0.11.0 lists
-  them in hash order, so the case f05_spec_effect_decl fails until the differences of 0.11.1 are taken in (tests/UPSTREAM.md).
+  the OCaml rana 0.11.1 and its reference do the same; done: f05_spec_effect_decl passes with the cases of
+  0.11.1). The accessors of a type are also listed in the order their fields first appear (0.11.1).
 - Done in stage 6: WASI 0.1 in full for extensions (`rana.platform.wasi`, Chicory's WASI preview1 taken in
   and changed so that paths are resolved as wasmtime resolves them; see `tests/wasi`). Output written by an
   extension goes out as bytes, as it was written, in order with the program's own output.
@@ -69,13 +69,12 @@ instance before each call instead of instantiating again.
 
 ## Left for the switch (after stage 6)
 
-- Where the release goes: the playground fetches the four browser files from the release `v<version>` of
-  ranuncula-lang/Ranuncula (scripts/fetch-rana.mjs there). Either it reads Rana-Scala's releases, or the
-  workflow attaches to the Ranuncula repository (it would need a token).
-- The version and tag of the first Rana-Scala release (Driver.scala says 0.11.0, the OCaml rana's number).
-- A license for the repository and the bundles (they carry Scala, ASM and Chicory under Apache 2.0 / BSD, and
-  an OpenJDK runtime under GPLv2 with the Classpath Exception, whose texts are in runtime/legal).
-- The differences of the OCaml rana 0.11.1 (tests/UPSTREAM.md); then f05_spec_effect_decl leaves tests/known-failures.txt.
+- Decided (P11, P12): 0.12.0 is the switch. The content of the Ranuncula repository is replaced with this one and
+  v0.12.0 is released from there, so the playground keeps fetching from the same place; v0.12.0-rc.1 tries the
+  release flow here first.
+- Done: MPL-2.0 (LICENSE, as the OCaml rana 0.11.1), with THIRD-PARTY-NOTICES.txt in every bundle and next to the
+  browser files.
+- Done: the differences of the OCaml rana 0.11.1 (6e701c9, its last release) are taken in (tests/UPSTREAM.md).
 - Done: the tests of the OCaml repository (tests/cases, the harnesses of cli, lsp and adversarial,
   browser/test) are kept here (tests/UPSTREAM.md); the submodule is gone.
 - macOS bundles are not signed or notarized: a bundle downloaded with a browser is quarantined

@@ -1,0 +1,12 @@
+;; expect: ["Pair 1 \"a\"" "Run 0 \"\" \"\"" "Ok (Run 3 \"out\" \"err\")" "Pair (Some 1) [(Pair 2 -3)]" "Main.P 1" "#record(Main.Q (x 1) (y 2))"]
+;; reference 0.11.1 "inspect and display" (N138): constructors of the prelude are written in the positional form even with named fields;
+;; other constructors with named fields use #record(...)
+project { entry: Main.main, },
+
+Main: {
+  type P: | P Num derive inspect,
+  type Q: | Q (x Num) (y Num) derive inspect,
+  r: Result Text Run,
+  r: Ok (Run 3 "out" "err"),
+  main: [(inspect (Pair 1 "a")) (inspect (Run 0 "" "")) (inspect r) (inspect (Pair (Some 1) [(Pair 2 -3)])) (inspect (P 1)) (inspect #record(Q (x 1) (y 2)))],
+},

@@ -1,0 +1,14 @@
+;; out: E.B: Type
+;; out: E.B: Num -> Num -> E.B
+;; out: E.Z.zz: Unit -> Eff {E.Z ..r} Num
+;; out: E.Z.aa: Num -> Eff {E.Z ..r} Num
+;; out: E.B.y: E.B -> Num
+;; out: E.B.x: E.B -> Num
+;; out: E.A.a: Unit -> Eff {E.A ..r} Num
+;; mode: check
+;; reference 0.11.1 "Tools": rana check lists the names in the order of their declarations, also the operations of effects and the accessors
+E: {
+  effect Z { zz: Unit -> Num, aa: Num -> Num, },
+  type B: | B (y Num) (x Num),
+  effect A { a: Unit -> Num, },
+},
