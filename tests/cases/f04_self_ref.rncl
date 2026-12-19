@@ -1,0 +1,10 @@
+;; expect: [[1 1 1] [0 1 1 2 3 5] [15]]
+;; spec "Self-reference" (A35): allowed when the right side starts with `\` or is a constructor application / list literal
+project { entry: Main.main, },
+
+ones: Cons 1 ones,
+fibs: Cons 0 (Cons 1 (List.zip-with + fibs (List.drop 1 fibs))),
+go: \n. case n
+  | 0 -> 0
+  | n -> + n (go (- n 1)),
+main: [(List.take 3 ones) (List.take 6 fibs) [(go 5)]],

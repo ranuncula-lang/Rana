@@ -1,0 +1,11 @@
+;; expect: 2
+;; warning: W0013
+;; spec 0.2 "{ } blocks": an unnamed line in the middle warns and is not evaluated
+project {
+  entry: Main.main,
+},
+
+main: {
+  Io.println "x",
+  2,
+},

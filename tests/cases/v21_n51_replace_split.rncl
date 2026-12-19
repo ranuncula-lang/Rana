@@ -1,0 +1,9 @@
+;; expect: ["éXé" "AéA" "[\"é\" \"é\"]" "[\"aé\"]" "[\"\" \"\"]"]
+;; N51: text.replace and text.split also use only matches with both ends on boundaries
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Text.replace "x" "X" "éxé") (Text.replace "e" "A" "eée") (inspect (Text.split "x" "éxé")) (inspect (Text.split "e" "aé")) (inspect (Text.split "é" "é"))],
+},

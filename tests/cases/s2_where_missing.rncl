@@ -1,0 +1,9 @@
+;; error: E0425
+;; spec 0.2 "Per-type implementations" (A8-6): with an annotation, missing constraints are an error
+project {
+  entry: Main.main,
+},
+
+show-all: List a -> Text,
+show-all: \xs. inspect xs,
+main: show-all [1],

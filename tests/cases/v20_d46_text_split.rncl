@@ -1,0 +1,10 @@
+;; expect: ["[\"a\" \"b\" \"\" \"c\"]" "[\"a\" \"🇯🇵\" \"b\"]" "[\"\"]" "[\"\" \"\"]" "\"x-y-z\"" "True" "\"\""]
+;; D46 / spec "text.split", "text.join": an empty sep is the same as text.chars, an empty s gives #list(""), join sep (split sep s) gives back s
+project {
+  entry: Main.main,
+},
+
+Main: {
+  s: "a::b::::c",
+  main: [(inspect (Text.split "::" s)) (inspect (Text.split "" "a🇯🇵b")) (inspect (Text.split "," "")) (inspect (Text.split "," ",")) (inspect (Text.join "-" (Text.split "ab" "xabyabz"))) (inspect (= (Text.join "::" (Text.split "::" s)) s)) (inspect (Text.join "," []))],
+},

@@ -1,0 +1,8 @@
+;; error: E0108
+;; D39 and numeric literals: U+FE0F right after 1 is allowed, but tokens starting with a digit follow the numeric literal rules (N46)
+project { entry: Main.main, },
+Main: {
+ 
+  1️⃣: 1,
+  main: 1,
+},

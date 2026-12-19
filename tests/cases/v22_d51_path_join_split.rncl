@@ -1,0 +1,9 @@
+;; expect: ["/etc" "b" "a/b" "a/b" "[\"/\" \"usr\" \"bin\"]" "[\"a\" \"b\"]" "[]" "/usr/bin" "a/b/c" ""]
+;; D51: path.join (b if b is absolute, b if a is empty, no separator added if a ends with /), path.split and path.join-all
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Path.join "a" "/etc") (Path.join "" "b") (Path.join "a/" "b") (Path.join "a" "b") (inspect (Path.split "/usr/bin")) (inspect (Path.split "a//b/")) (inspect (Path.split "")) (Path.join-all ["/" "usr" "bin"]) (Path.join-all ["a" "b" "c"]) (Path.join-all [])],
+},

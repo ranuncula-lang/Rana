@@ -1,0 +1,8 @@
+;; expect: 1
+;; spec 0.2 "Per-type implementations" (A8): a declaration with two kinds of holes was an error until 0.10, which allows it (A58)
+project {
+  entry: Main.main,
+},
+
+conv: _a -> _b,
+main: 1,

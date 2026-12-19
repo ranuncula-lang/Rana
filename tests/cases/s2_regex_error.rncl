@@ -1,0 +1,8 @@
+;; error: E0275
+;; spec 0.2 "Literals" (A10): #re( ) holds a string literal
+project {
+  entry: Main.main,
+},
+
+p: "a",
+main: #re(p),

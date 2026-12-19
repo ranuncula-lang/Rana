@@ -1,0 +1,8 @@
+;; error: :6:3: type error [E0508]
+;; N117: `Eff` is a core name too
+project { entry: Main.main, },
+
+Main: {
+  Eff: List,
+  main: 1,
+},

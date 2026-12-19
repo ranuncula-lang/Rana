@@ -1,0 +1,10 @@
+;; expect: 5
+;; spec "strict": to weak head normal form. Fields of some are not evaluated
+project {
+  entry: Main.main,
+},
+
+Main: {
+  bad: \(p1 Num). bad p1,
+  main: strict (Some (bad 1)) 5,
+},

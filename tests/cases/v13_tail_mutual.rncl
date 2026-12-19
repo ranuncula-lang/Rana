@@ -1,0 +1,15 @@
+;; expect: [True False]
+;; spec "Tail position": tail calls to other functions (mutual recursion) are also in tail position
+project {
+  entry: Main.main,
+},
+
+Main: {
+  even?: \(p1 Num). case = p1 0
+      | True -> True
+      | False -> odd? (- p1 1),
+  odd?: \(p2 Num). case = p2 0
+      | True -> False
+      | False -> even? (- p2 1),
+  main: [(even? 200000) (odd? 200000)],
+},

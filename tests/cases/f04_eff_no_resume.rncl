@@ -1,0 +1,16 @@
+;; expect: [(Err "stop") (Ok 3)]
+;; spec "Handlers": without resume the rest of the computation is dropped; the pure arm changes the final value
+project { entry: Main.main, },
+
+effect Stop {
+  stop: Text -> a,
+},
+run: \c. Eff.run (handle c
+  | Stop.stop m -> Err m
+  | pure x -> Ok x),
+a: do {
+  x <- pure 1,
+  _ <- Stop.stop "stop",
+  pure (+ x 100),
+},
+main: [(run a) (run (pure 3))],

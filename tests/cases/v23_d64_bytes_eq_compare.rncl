@@ -1,0 +1,9 @@
+;; expect: ["True" "False" "Lt" "Gt" "[(Bytes.of []) (Bytes.of [1 9]) (Bytes.of [2])]" "Bytes.of [1 2]" "Some (Bytes.of [1])" "Set.of [(Bytes.of [1]) (Bytes.of [2])]"]
+;; 0.23 (D64) spec "Bytes": =, show and compare (lexicographic). display is the same as show
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (= (Bytes.of [1 2]) (Bytes.of [1 2]))) (inspect (= (Bytes.of [1]) (Bytes.of [1 0]))) (inspect (compare (Bytes.of [1]) (Bytes.of [1 0]))) (inspect (compare (Bytes.of [2]) (Bytes.of [1 9]))) (inspect (List.sort [(Bytes.of [2]) (Bytes.of [1 9]) (Bytes.of [])])) (display (Bytes.of [1 2])) (inspect (Some (Bytes.of [1]))) (inspect (Set.of [(Bytes.of [2]) (Bytes.of [1])]))],
+},

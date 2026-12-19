@@ -1,0 +1,10 @@
+;; expect: ["False" "Some \"rei@rei\""]
+;; N31: with r exactly as in the spec example, the standard extension (Rust's regex) gives false for matches and "rei@rei" for find
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: #re("([a-z]+)@([a-z.]+)"),
+  main: [(inspect (Regex.matches? r "rei@rei78.cc")) (inspect (Regex.find r "to: rei@rei78.cc"))],
+},

@@ -1,0 +1,9 @@
+;; expect: ["Some 12" "None"]
+;; D46 / spec "result.to-maybe": ok x is some x, err is none (the reason is dropped)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Result.to-maybe (Text.to-num "12"))) (inspect (Result.to-maybe (Text.to-num "x")))],
+},

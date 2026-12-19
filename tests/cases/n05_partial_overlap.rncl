@@ -1,0 +1,13 @@
+;; error: E0470
+;; N5 / spec "Type-directed instance selection": partially overlapping instances (both match Pair Num Num) are also an error at definition time
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type P a b: | P a b,
+  f: _a -> Num,
+  f @(P b Num): \p1. 1,
+  f @(P Num c): \p2. 2,
+  main: 0,
+},

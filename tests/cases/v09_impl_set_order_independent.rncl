@@ -1,0 +1,14 @@
+;; expect: "bool"
+;; spec "Names with instances and instance groups": there is one instance group for the whole program, independent of where instances are added.
+;; visible even from f defined before the Bool instance is added
+project {
+  entry: Main.main,
+},
+
+Main: {
+  describe: _a -> Text,
+  describe @Num: \p1. "int",
+  describe @Bool: \p2. "bool",
+  f: \p3. describe p3,
+  main: f True,
+},

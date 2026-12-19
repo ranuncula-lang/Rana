@@ -75,9 +75,9 @@ instance before each call instead of instantiating again.
 - The version and tag of the first Rana-Scala release (Driver.scala says 0.11.0, the OCaml rana's number).
 - A license for the repository and the bundles (they carry Scala, ASM and Chicory under Apache 2.0 / BSD, and
   an OpenJDK runtime under GPLv2 with the Classpath Exception, whose texts are in runtime/legal).
-- The ranuncula submodule to 0.11.1, then f05_spec_effect_decl leaves tests/known-failures.txt.
-- The tests that still live in the OCaml repository (tests/cases, the harnesses of cli, lsp and adversarial,
-  browser/test) are read from the submodule; after the OCaml rana stops they need a home here.
+- The differences of the OCaml rana 0.11.1 (tests/UPSTREAM.md); then f05_spec_effect_decl leaves tests/known-failures.txt.
+- Done: the tests of the OCaml repository (tests/cases, the harnesses of cli, lsp and adversarial,
+  browser/test) are kept here (tests/UPSTREAM.md); the submodule is gone.
 - macOS bundles are not signed or notarized: a bundle downloaded with a browser is quarantined
   (`xattr -dr com.apple.quarantine`), one fetched with curl is not. flake.nix is untested on macOS.
 - The browser build needs WasmGC and js-string builtins (the OCaml build needs WasmGC only); check the

@@ -1,0 +1,7 @@
+;; error: E0101
+;; D39: control characters (Cc) cannot be placed even between tokens
+project { entry: Main.main, },
+Main: {
+ 
+  main: 1 ,
+},

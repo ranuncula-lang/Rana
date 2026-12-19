@@ -1,0 +1,12 @@
+;; expect: 10
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x: Maybe Num,
+  x: Some 5,
+  main: case x
+    | None -> 0
+    | Some p1 -> * p1 2,
+},

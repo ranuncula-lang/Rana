@@ -1,0 +1,7 @@
+;; error: E0569
+;; reference 0.11 (A68-4): List.sum has implementations only for Num and Float
+project { entry: Main.main, },
+
+Main: {
+  main: List.sum ["a" "b"],
+},

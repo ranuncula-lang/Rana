@@ -1,0 +1,16 @@
+;; expect: "l"
+;; annotation type variables of an instance are shared with the body (spec "Scope of type variables")
+project {
+  entry: Main.main,
+},
+
+Main: {
+  d: _a -> Text,
+  d @Num: \p1. "i",
+  d @(List b): \p2. {
+      go: List b -> Text,
+      go: \p3. "l",
+      go p2,
+    },
+  main: d [1],
+},

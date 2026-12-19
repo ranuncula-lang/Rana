@@ -1,0 +1,16 @@
+;; expect: 5
+project {
+  entry: Main.main,
+},
+
+Util: {
+  x: 5,
+},
+
+Main: {
+  U: Util,
+  main: Sub.y,
+  Sub: {
+    y: U.x,
+  },
+},

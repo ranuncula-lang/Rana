@@ -1,0 +1,7 @@
+;; error: E0114
+;; 0.2: the 0.1 form below is not read (0.1 test: spec "Reserved forms": %foo is an error)
+project { entry: Main.main, },
+Main: {
+ 
+  main: %foo,
+},

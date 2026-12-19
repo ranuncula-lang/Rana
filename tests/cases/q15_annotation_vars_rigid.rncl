@@ -1,0 +1,11 @@
+;; error: E0404
+;; Q15 / spec "Scope of type variables": annotation type variables are fixed in the body. A definition making a and b the same type is an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: a -> b -> a,
+  f: \(p1 a) (p2 a). p1,
+  main: f 1 2,
+},

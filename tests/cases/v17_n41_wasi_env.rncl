@@ -1,0 +1,13 @@
+;; out: True
+;; out: "<none>"
+;; out: "<none>"
+;; N41 / spec 0.17.1 "Extensions": WASI extensions get the same environment variables as io.env. Those for which io.env returns none (values not valid UTF-8) are not passed
+project {
+  entry: Main.main,
+},
+
+Main: {
+  getenv: Text -> Io Text,
+  getenv: extern "wasm_modules/ext_wasi.wasm" "env_of",
+  main: then (\p1. Io.println (inspect p1)) (then (\p2. getenv "RANA_NO_SUCH_VARIABLE_17") (then (\p3. Io.println (inspect p3)) (then (\p4. getenv "RANA_TEST_BAD_UTF8") (then (\p. then (\e. Io.println (inspect (= p (Some e)))) (getenv "PATH")) (Io.env "PATH"))))),
+},

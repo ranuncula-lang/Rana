@@ -1,0 +1,7 @@
+;; error: E0103
+;; spec "String literals": undefined escapes are a syntax error
+project { entry: Main.main, },
+Main: {
+ 
+  main: "a\q",
+},

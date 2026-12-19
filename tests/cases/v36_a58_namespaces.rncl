@@ -1,0 +1,12 @@
+;; expect: [3 1]
+;; spec 0.10 (A58): an implementation can be written in the namespace of one of the types, or of the declaration (or inside them)
+project { entry: Main.main, },
+Conv: {
+  convert: _a -> _b,
+  Shapes: {
+    type Sq: | Sq Num,
+    convert @Sq @Num: \(Sq n). n,
+    convert @Num @Sq: \n. Sq n,
+  },
+},
+main: [(Conv.convert (Conv.Shapes.Sq 3)) (case (Conv.convert @Num @Conv.Shapes.Sq 1) | Conv.Shapes.Sq k -> k)],

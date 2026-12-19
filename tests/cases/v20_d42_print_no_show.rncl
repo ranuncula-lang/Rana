@@ -1,0 +1,9 @@
+;; expect: Set.of [1 2]
+;; D42: a Set as the result of main is printed in the #set form
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Set.of [2 1],
+},

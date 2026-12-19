@@ -1,0 +1,10 @@
+;; out: [3 1]
+;; D46, N53: list.fold evaluates the result of f at each step, but the initial value is not evaluated unless f uses it (provisional interpretation). list.fold-right is lazy
+project {
+  entry: Main.main,
+},
+
+Main: {
+  bad: Debug.trace "forced" 0,
+  main: Io.println (inspect ([(fold (\(p2 Num) (p1 Num). p1) bad [1 2 3]) (List.fold-right (\(p3 Num) (p4 Num). p3) bad [1 2 3])])),
+},

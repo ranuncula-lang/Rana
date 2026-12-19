@@ -1,0 +1,7 @@
+;; expect: ["InvalidNumber" "OutOfRange" "DivisionByZero" "FileNotFound \"a\"" "PermissionDenied \"b\"" "IoError \"c\"" "InvalidRegex \"d\"" "InvalidUtf8"]
+;; spec "Error" (A33): the constructors and derived show
+project { entry: Main.main, },
+
+es: List Error,
+es: [InvalidNumber OutOfRange DivisionByZero (FileNotFound "a") (PermissionDenied "b") (IoError "c") (InvalidRegex "d") InvalidUtf8],
+main: map inspect es,

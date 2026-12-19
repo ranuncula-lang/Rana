@@ -1,0 +1,9 @@
+;; error: E0365
+;; D40 / spec "#map": 0.2 (A10): an odd number of elements in %{ } is an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: %{1 2 3},
+},

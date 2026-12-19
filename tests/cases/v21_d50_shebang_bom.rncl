@@ -1,0 +1,5 @@
+﻿#!/usr/bin/env -S rana run ;; ( "
+;; out: ok
+;;; D50: a #! line after a BOM is a comment too. Two semicolons, brackets and quotes in that line do not matter
+project { entry: Main.main, },
+main: Io.println "ok",

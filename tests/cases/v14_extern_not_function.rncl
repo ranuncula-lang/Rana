@@ -1,0 +1,11 @@
+;; error: E0434
+;; spec "Declarations": the type is a function type or a non-function Io a (constants without Io are an error)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x: Num,
+  x: extern "wasm_modules/ext_pure.wasm" "echo",
+  main: x,
+},

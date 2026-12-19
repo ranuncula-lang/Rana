@@ -1,0 +1,9 @@
+;; expect: ["10000000000000000.0" "0.00001" "-0.1" "5.0" "nan" "inf" "-inf"]
+;; spec "List of built-in functions": float.to-text uses the decimal literal form (no exponent notation)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(display 10000000000000000.0f) (display 0.00001f) (display -0.1f) (display 5.0f) (display Float.nan) (display Float.inf) (display (~ Float.inf))],
+},

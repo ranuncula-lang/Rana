@@ -1,0 +1,6 @@
+;; error: E0127
+;; spec 0.10 "Application": `>>` is not part of the language; the message suggests `|>` or a lambda
+project { entry: Main.main, },
+
+inc: \x. + x 1,
+main: (inc >> inc) 1,

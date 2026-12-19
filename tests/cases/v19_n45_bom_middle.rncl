@@ -1,0 +1,7 @@
+;; error: E0101
+;; N45: U+FEFF not at the start follows the invisible character rules
+project { entry: Main.main, },
+Main: {
+ 
+  main: ab﻿c,
+},

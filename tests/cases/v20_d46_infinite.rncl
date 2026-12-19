@@ -1,0 +1,12 @@
+;; expect: ["[1 9 25]" "Some 1024" "[0 1 1 2 3 5 8 13]" "True" "[2 4 6]"]
+;; D46 / spec "list.iterate": built lazily, so it combines with take, filter, map, find, zip, any? etc.
+project {
+  entry: Main.main,
+},
+
+Main: {
+  nat: List.iterate (\(p1 Num). + p1 1) 0,
+  fib: map Pair.first (List.iterate (\(p2 Pair Num Num). case p2
+      | Pair a b -> Pair b (+ a b)) (Pair 0 1)),
+  main: [(inspect (List.take 3 (filter (\(p3 Num). = (mod p3 2) 1) (map (\(p4 Num). * p4 p4) nat)))) (inspect (List.find (\(p5 Num). > p5 1000) (List.iterate (\(p6 Num). * p6 2) 1))) (inspect (List.take 8 fib)) (inspect (List.any? (\(p7 Num). = p7 100) nat)) (inspect (List.take 3 (map (\(p8 Num). * p8 2) (List.drop 1 nat))))],
+},

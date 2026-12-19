@@ -1,0 +1,10 @@
+;; error: E0530
+;; 0.2 (A1): a non-function value that refers to itself is a type error even when it takes dictionary arguments (0.1: R0004 at run time)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  e: - e e,
+  main: Io.println (inspect (+ e 1)),
+},

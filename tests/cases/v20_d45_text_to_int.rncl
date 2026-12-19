@@ -1,0 +1,9 @@
+;; expect: ["Ok -12" "Ok -12" "Ok -31" "Err InvalidNumber" "Err InvalidNumber" "Err InvalidNumber" "Ok -2500" "Ok -0.5"]
+;; D45 / spec "text.to-num": numbers starting with - are accepted too
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Text.to-num "-12")) (inspect (Text.to-num "~12")) (inspect (Text.to-num "-0x1F")) (inspect (Text.to-num "--1")) (inspect (Text.to-num "-")) (inspect (Text.to-num "-~1")) (inspect (Text.to-num "-2.5e3")) (inspect (Text.to-num "-0.5"))],
+},

@@ -1,0 +1,9 @@
+;; expect: [1 0 -4 0]
+;; 0.26 (B-8): num.quot (Euclidean quotient) and num.mod give 0 when dividing by 0
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(mod -7 2) (mod 1 0) (Num.quot -7 2) (Num.quot 1 0)],
+},

@@ -1,0 +1,7 @@
+;; expect: ["hello, rei" "hello, rei" "True" "True"]
+;; warning: W0001
+;; spec "Deprecation" (A21) with the people.rncl example: the use from outside warns (W)
+project { entry: Main.main, },
+
+u: People.make "rei",
+main: [(People.User.greet u) (People.User.hello u) (inspect (People.User.adult? u)) (inspect (= u (People.User "rei" 20)))],

@@ -1,0 +1,4 @@
+﻿;; error: v19_n45_bom_error_pos.rncl:4:7: type error [E0447]: the name `nothing` is not defined
+;; N45: even with a BOM, error positions are positions in the file (the browser build includes the BOM in UTF-16 positions)
+project { entry: Main.main, },
+main: nothing,

@@ -2,7 +2,7 @@ package rana
 
 import rana.tools.{Doc, Fmt}
 
-/** A port of the OCaml rana's tests/fmt_test.ml, run from ranuncula/tests:
+/** A port of the OCaml rana's tests/fmt_test.ml, run from tests:
   *  1. formatting tests/fmt/NAME.rncl gives tests/fmt/NAME.expected;
   *  2. for every test source, example and the prelude, formatting keeps the syntax tree and is idempotent;
   *  3. the same for the code examples of docs/reference.typ (fragments that cannot be parsed are counted). */

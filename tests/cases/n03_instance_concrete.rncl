@@ -1,0 +1,11 @@
+;; expect: "5"
+;; N3 (0.2, A8): an implementation for a concrete type
+project {
+  entry: Main.main,
+},
+
+Main: {
+  sh: _a -> Text,
+  sh @Num: \n. display n,
+  main: sh 5,
+},

@@ -1,0 +1,10 @@
+;; expect: [1 2]
+;; spec "Initial environment": random, run and pair are initial-environment namespaces (they can be targets of #as)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  P: Pair,
+  main: [(P.first (Pair 1 2)) (P.second (Pair 1 2))],
+},

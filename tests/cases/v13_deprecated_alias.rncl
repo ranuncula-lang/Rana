@@ -1,0 +1,16 @@
+;; expect: 1
+;; warning: W0001
+;; spec "#deprecated": references through an #as alias also warn
+project {
+  entry: Main.main,
+},
+
+Util: {
+  one: 1
+    deprecated "do not use",
+},
+
+Main: {
+  U: Util,
+  main: U.one,
+},

@@ -1,0 +1,9 @@
+;; expect: ["Some \"/\"" "Some \"a\"" "None" "None" "None" "Some \"/a\"" "Some \"c\"" "None" "None" "Some \"..\""]
+;; D51: path.parent ("/" for an absolute path with one part; none for a relative path with one part, "", "/"), path.name (none if there are no parts or the last is ..)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Path.parent "/a")) (inspect (Path.parent "a/b/")) (inspect (Path.parent "a")) (inspect (Path.parent "")) (inspect (Path.parent "/")) (inspect (Path.parent "/a//b")) (inspect (Path.name "a/b/c/")) (inspect (Path.name "/")) (inspect (Path.name "a/..")) (inspect (Path.parent "../x"))],
+},

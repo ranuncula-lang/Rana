@@ -1,0 +1,10 @@
+;; error: E0466
+;; using < on a type that cannot be compared reports a missing partial-compare instance
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type C: | C,
+  main: < C C,
+},

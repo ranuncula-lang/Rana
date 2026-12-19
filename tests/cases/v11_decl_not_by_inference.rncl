@@ -1,0 +1,16 @@
+;; expect: "3"
+;; warning: W0002
+;; a definition without `@` in an inner namespace is a new name that hides the declared one (warning)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  describe: _a -> Text,
+  describe @Bool: \p1. "b",
+  main: M.x,
+  M: {
+    describe: \p2. display p2,
+    x: describe 3,
+  },
+},

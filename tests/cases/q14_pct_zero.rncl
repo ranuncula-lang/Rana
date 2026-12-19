@@ -1,0 +1,8 @@
+;; error: E0114
+;; 0.2: the 0.1 form below is not read (0.1 test: Q14 / spec "Positional references": %0 is an error)
+project { entry: Main.main, },
+Main: {
+ 
+  f: \x. %0,
+  main: f 1,
+},

@@ -1,0 +1,11 @@
+;; error: E0701
+;; 0.23: the passing format version is 2. Version 1 modules are an error at load time
+project {
+  entry: Main.main,
+},
+
+Main: {
+  answer: Num -> Num,
+  answer: extern "wasm_modules/ext_abi1.wasm" "answer",
+  main: 1,
+},

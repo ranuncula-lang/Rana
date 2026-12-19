@@ -1,0 +1,8 @@
+;; expect: ["[1 2 3]" "[\"a\" \"b\"]" "[False True]"]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (List.sort [3 1 2])) (inspect (List.sort ["b" "a"])) (inspect (List.sort [True False]))],
+},

@@ -1,0 +1,22 @@
+;; out: pair num|pair num
+;; check of 0.26 (B-2): instances are chosen when inference of the definition ends. When the only instance is Pair Num b,
+;; a program where an expression after desc (pair x y) decides x is Num is accepted
+project {
+  entry: Main.main,
+},
+
+Main: {
+  desc: _a -> Text,
+  desc @(Pair Num b): \p1. "pair num",
+  f: \p2 p3. {
+      s: desc (Pair p2 p3),
+      n: + p2 1,
+      s,
+    },
+  g: \p4 p5. {
+      s: inspect (Pair p4 p5),
+      n: + p4 1,
+      desc (Pair p4 p5),
+    },
+  main: Io.println (cat (f 1 "a") (cat "|" (g 2 True))),
+},

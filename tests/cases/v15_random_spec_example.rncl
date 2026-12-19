@@ -1,0 +1,20 @@
+;; out: ok
+;; example of the reference "Random numbers" with Random.with-io: the seed comes from the system, so only the range is checked
+project {
+  entry: Main.main,
+},
+
+Main: {
+  roll2: do {
+    a <- Random.int 1 6,
+    b <- Random.int 1 6,
+    pure (Pair a b),
+  },
+  ok: \v. and (>= v 1) (<= v 6),
+  main: do {
+    p <- Random.with-io roll2,
+    Io.println (case and (ok (Pair.first p)) (ok (Pair.second p))
+      | True -> "ok"
+      | False -> "ng"),
+  },
+},

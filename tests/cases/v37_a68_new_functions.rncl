@@ -1,0 +1,23 @@
+;; expect: ["[3 2 1]" "Pair [1 2] [\"a\" \"b\"]" "Some 1" "Some 2" "%{1 3 3 7}" "%{3 4}" "14" "Set.of [0 1]" "Array.of [0 1 2]" "True" "True" "Pair 1 2" "Pair 9 2"]
+;; reference 0.11 (A68): functions added in 0.11 and the named fields of Pair (Pair.first, Pair.second)
+project { entry: Main.main, },
+
+Main: {
+  none: Maybe Num,
+  none: None,
+  main: [
+    (inspect (List.sort-on (\x. ~ x) [1 3 2]))
+    (inspect (List.unzip [(Pair 1 "a") (Pair 2 "b")]))
+    (inspect (Maybe.or-else (Some 2) (Some 1)))
+    (inspect (Maybe.or-else (Some 2) none))
+    (inspect (Map.map-with-key (\k v. + k v) %{1 2 3 4}))
+    (inspect (Map.filter-with-key (\k v. > k 1) %{1 2 3 4}))
+    (inspect (Map.fold-with-key (\acc k v. + acc (* k v)) 0 %{1 2 3 4}))
+    (inspect (Set.map (\x. mod x 2) (Set.of [1 2 3])))
+    (inspect (Array.range-until 0 3))
+    (inspect (< 3.1f Math.pi))
+    (inspect (< 2.7f Math.e))
+    (inspect (Pair (Pair.first (Pair 1 "x")) (Pair.second (Pair "y" 2))))
+    (inspect #copy(Pair (Pair 1 2) (first 9)))
+  ],
+},

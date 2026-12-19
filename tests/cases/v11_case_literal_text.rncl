@@ -1,0 +1,12 @@
+;; expect: [1 2 0]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  cmd: \(s Text). case s
+      | "quit" -> 1
+      | "help" -> 2
+      | _ -> 0,
+  main: [(cmd "quit") (cmd "help") (cmd "x")],
+},

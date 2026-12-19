@@ -1,0 +1,15 @@
+;; out: ["array.fold: 7" "map.fold: 7" "set.fold: 7"]
+;; N53: array.fold, map.fold and set.fold also evaluate the intermediate value at each step (same results as list.fold when evaluation succeeds)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect [(cat "array.fold: " (inspect (fold (\(p2 Num) (p1 Num). case = p1 1
+      | True -> 0
+      | False -> 7) 0 (Array.of [1 2 3])))) (cat "map.fold: " (inspect (fold (\(p5 Num) (p3 Num). case = p3 1
+      | True -> 0
+      | False -> 7) 0 %{1 1 2 2}))) (cat "set.fold: " (inspect (fold (\(p7 Num) (p6 Num). case = p6 1
+      | True -> 0
+      | False -> 7) 0 (Set.of [1 2]))))]),
+},

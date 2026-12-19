@@ -1,0 +1,13 @@
+;; out: [0.5 0.25 1]
+;; out: [[] [1] [] [2 3]]
+;; warning: W0007
+;; warning: W0007
+;; warning: W0007
+;; decided in 0.24 (N70): truncation of non-integers is toward 0 (exponent of ^, counts, sizes)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect [(List.take -1.5 [1 2 3]) (List.take 1.5 [1 2 3]) (List.repeat -0.5 1) (List.drop 1.9 [1 2 3])])) (Io.println (inspect [(^ 2 -1.5) (^ 2 -2.9) (^ 2 0.9)])),
+},

@@ -1,0 +1,12 @@
+;; out: True
+;; N40 / spec 0.17.0 "Io and input/output": io.list-dir gives err (io-error ...) if a name is not valid UTF-8
+;; (bad_utf8_dir and the file in it are prepared before the tests run)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect (case p1
+      | Err (IoError _) -> True
+      | _ -> False))) (Fail.to-result (Io.list-dir "bad_utf8_dir")),
+},

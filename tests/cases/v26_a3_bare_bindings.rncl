@@ -1,0 +1,14 @@
+;; out: 3
+;; 0.26 (A-3) spec "Grammar", "Sources to read": a single file given as the target can be written as a binding sequence without #ns.
+;; that sequence is treated as the content of #ns(main ...) (the entry point is main.main)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | T Num
+    derive = inspect,
+  x: 1,
+  f: \(p1 Num). + p1 x,
+  main: Io.println (inspect (f 2)),
+},

@@ -1,0 +1,8 @@
+;; out: E.Fail.fail: e -> Eff {(E.Fail e) ..r} a
+;; out: E.Ask.ask: Unit -> Eff {(E.Ask a) ..r} a
+;; spec 0.5 "Declaring effects" (A43-3)
+;; mode: check
+E: {
+  effect Ask a { ask: Unit -> a, },
+  effect Fail e { fail: e -> a, },
+},

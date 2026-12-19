@@ -1,0 +1,10 @@
+;; error: E0291
+;; N16 / spec "#sum": `.` cannot be used in constructor names
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type X: | A.b,
+  main: 1,
+},

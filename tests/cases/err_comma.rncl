@@ -1,0 +1,5 @@
+;; error: E0420
+;; 0.2 (A9): `,` is whitespace, so (1 , 2) applies 1 to 2
+project { entry: Main.main, },
+Main: {
+  main: (1  2),},

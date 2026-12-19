@@ -1,0 +1,11 @@
+;; expect: [(Ok 50) (Err (Main.BadInput InvalidNumber)) (Err (Main.MathError DivisionByZero))]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type AppError: | BadInput Error | MathError Error
+    derive = inspect,
+  ratio: \(s Text). then (\p1. Result.map-err MathError (Num.checked-div 100 p1)) (Result.map-err BadInput (Text.to-num s)),
+  main: [(ratio "2") (ratio "x") (ratio "0")],
+},

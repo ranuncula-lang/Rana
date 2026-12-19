@@ -1,0 +1,12 @@
+;; out: Ok Unit
+;; out: Ok "abc"
+;; out: Err (FileNotFound "_no_such_dir/x.txt")
+;; spec "Io and input/output": io.write-file and io.read-file
+project {
+  entry: Main.main,
+},
+
+Main: {
+  path: "_v13_io_files.tmp",
+  main: then (\p1. Io.println (inspect p1)) (then (\p2. Fail.to-result (Io.read-file "_no_such_dir/x.txt")) (then (\p3. Io.println (inspect p3)) (then (\p4. Fail.to-result (Io.read-file path)) (then (\p5. Io.println (inspect p5)) (Fail.to-result (Io.write-file path "abc")))))),
+},

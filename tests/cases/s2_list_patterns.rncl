@@ -1,0 +1,20 @@
+;; expect: ["empty" "one: 1" "two: 1 and 2" "1 to 5, 3 between" "[3 7 5]"]
+;; spec 0.2 appendix (A22): list patterns with a front part, a rest and a back part
+project {
+  entry: Main.main,
+},
+
+Lists: {
+  describe: List Num -> Text,
+  describe: \xs. case xs
+    | [] -> "empty"
+    | [x] -> "one: \(x)"
+    | [a b] -> "two: \(a) and \(b)"
+    | [first ..mid last] -> "\(first) to \(last), \(length mid) between",
+
+  sum-pairs: List Num -> List Num,
+  sum-pairs: \xs. case xs
+    | [a b ..rest] -> Cons (+ a b) (sum-pairs rest)
+    | rest -> rest,
+},
+main: [(Lists.describe []) (Lists.describe [1]) (Lists.describe [1 2]) (Lists.describe [1 2 3 4 5]) (inspect (Lists.sum-pairs [1 2 3 4 5]))],

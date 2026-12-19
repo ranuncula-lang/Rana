@@ -1,0 +1,9 @@
+;; error: E0562
+;; spec 0.16.0: the old name float.gt is not kept (renamed to float.gt?)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Float.gt 1.0f 1.0f,
+},

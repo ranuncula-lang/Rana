@@ -1,0 +1,8 @@
+;; mode: test
+;; out: ok   Main.t
+;; out: ;; tests: 1, passed: 1
+;; spec "Tests": tests are pure values. Building an Io value does not run it
+Main: {
+  p: Io.println "x",
+  t: Test.check "io" True,
+},

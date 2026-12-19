@@ -1,0 +1,9 @@
+;; error: E0562
+;; spec 0.16.0: the old name num.lt is not kept (renamed to num.lt?)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Num.lt 1 1,
+},

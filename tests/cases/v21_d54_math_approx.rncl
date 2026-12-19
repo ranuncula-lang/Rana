@@ -1,0 +1,11 @@
+;; expect: [True True True True True True]
+;; D54: the last digit of math.exp, math.log and trigonometric functions may vary by environment, so compare with a tolerance
+project {
+  entry: Main.main,
+},
+
+Main: {
+  near: Float -> Float -> Bool,
+  near: \p1 p2. < (Math.abs (- p1 p2)) 1e-12f,
+  main: [(near (Math.exp 1.0f) 2.718281828459045f) (near (Math.log 10.0f) 2.302585092994046f) (near (Math.sin 1.0f) 0.8414709848078965f) (near (Math.cos 1.0f) 0.5403023058681398f) (near (Math.tan 1.0f) 1.5574077246549023f) (near (Math.exp (Math.log 3.0f)) 3.0f)],
+},

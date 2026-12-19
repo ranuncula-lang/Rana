@@ -1,0 +1,5 @@
+;; expect: [1 2 3 4]
+;; 0.4: `1..5` is read as 1, .., 5
+project { entry: Main.main, },
+
+main: [1..5],

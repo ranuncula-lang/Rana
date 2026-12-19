@@ -1,0 +1,17 @@
+;; expect: "Tr.Node 1 (Tr.More (Tr.Node 2 Tr.Empty) Tr.Empty)"
+;; N15 / spec "Instance selection": if the head of the required type is a type name, the instance is chosen right away even with type variables left (context reduction).
+;; #derive works for mutually referring polymorphic types Tree and Forest too
+project {
+  entry: Main.main,
+},
+
+Tr: {
+  type Tree a: | Node a (Forest a)
+    derive = inspect,
+  type Forest a: | Empty | More (Tree a) (Forest a)
+    derive = inspect,
+},
+
+Main: {
+  main: inspect (Tr.Node 1 (Tr.More (Tr.Node 2 Tr.Empty) Tr.Empty)),
+},

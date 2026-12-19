@@ -1,0 +1,11 @@
+;; error: E0495
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. case p1
+      | None -> 1
+      | Nil -> 2,
+  main: 1,
+},

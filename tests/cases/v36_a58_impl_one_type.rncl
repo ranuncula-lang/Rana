@@ -1,0 +1,6 @@
+;; error: E0563
+;; spec 0.10 (A58): an implementation writes the types of all the holes with `@`
+project { entry: Main.main, },
+convert: _a -> _b,
+convert @Num: \n. display n,
+main: 1,

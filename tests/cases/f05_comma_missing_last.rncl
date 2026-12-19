@@ -1,0 +1,5 @@
+;; error: E0119
+;; A48: the last item ends with `,` too
+project { entry: Main.main, },
+
+main: 1

@@ -1,0 +1,10 @@
+;; expect: ["Some 2" "True" "%{\"apple\" 2 \"pear\" 1}"]
+;; D40 / example of spec "Map"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  counts: Map.of-with + [(Pair "apple" 1) (Pair "pear" 1) (Pair "apple" 1)],
+  main: [(inspect (Map.get "apple" counts)) (inspect (= (Map.to-pairs counts) [(Pair "apple" 2) (Pair "pear" 1)])) (inspect counts)],
+},

@@ -1,0 +1,13 @@
+;; expect: "many"
+;; warning: W0008
+project {
+  entry: Main.main,
+},
+
+Main: {
+  count: \(xs List Num). case xs
+      | Cons _ _ -> "many"
+      | Cons _ Nil -> "one"
+      | Nil -> "none",
+  main: count [1],
+},

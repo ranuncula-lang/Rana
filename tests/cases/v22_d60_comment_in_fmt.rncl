@@ -1,0 +1,10 @@
+;; expect: "a;b 1 ;c"
+;; D60: ; inside a #fmt string is an ordinary character
+project {
+  entry: Main.main,
+},
+
+Main: {
+  n: 1,
+  main: "a;b \(n) ;c",
+},

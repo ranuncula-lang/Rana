@@ -1,0 +1,13 @@
+;; error: E0364
+;; spec 0.2 "ns with the name of a type" (A14-2): a name from the type definition (an accessor) and a name in the ns clash
+project {
+  entry: Main.main,
+},
+
+People: {
+  type User: | User (name Text) (age Num),
+  User: {
+    name: \u. "x",
+  },
+},
+main: 1,

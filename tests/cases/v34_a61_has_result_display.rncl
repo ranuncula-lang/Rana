@@ -1,0 +1,39 @@
+;; out: ok 42
+;; out: error: bad number x
+;; out: error: missing file c.txt
+;; spec "(has ...)" (A61): different failure types made one with Result (has display) a
+project { entry: Main.main, },
+
+type FileError: | Missing Text,
+type ParseError: | BadNumber Text,
+display @FileError: \(Missing f). "missing file \(f)",
+display @ParseError: \(BadNumber t). "bad number \(t)",
+
+read-config: Text -> Result FileError Text,
+read-config: \name. case name
+  | "a.txt" -> Ok "42"
+  | "b.txt" -> Ok "x"
+  | _ -> Err (Missing name),
+
+parse: Text -> Result ParseError Num,
+parse: \t. case Text.to-num t
+  | Ok n -> Ok n
+  | Err _ -> Err (BadNumber t),
+
+load: Text -> Result (has display) Num,
+load: \f. do {
+  s <- read-config f,
+  n <- parse s,
+  pure n,
+},
+
+show: Result (has display) Num -> Text,
+show: \r. case r
+  | Ok n -> "ok \(n)"
+  | Err e -> "error: \(e)",
+
+main: do {
+  Io.println (show (load "a.txt")),
+  Io.println (show (load "b.txt")),
+  Io.println (show (load "c.txt")),
+},

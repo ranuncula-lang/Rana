@@ -1,0 +1,9 @@
+;; out: [13 10]
+;; 0.26 spec "String literals": the escape \r is carriage return (U+000D)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect (Text.code-points "\r\n")),
+},

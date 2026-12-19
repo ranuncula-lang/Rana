@@ -1,0 +1,6 @@
+;; error: E0297
+;; 0.4: effect, handle and resume are reserved words
+project { entry: Main.main, },
+
+handle: 1,
+main: 1,

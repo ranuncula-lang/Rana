@@ -1,0 +1,14 @@
+;; expect: [1 2]
+;; no-warning
+;; spec 0.17.0: if is not in the prelude, so a user definition of that name hides nothing
+project {
+  entry: Main.main,
+},
+
+Main: {
+  if-: Bool -> a -> a -> a,
+  if-: \p1 p2 p3. case p1
+      | True -> p2
+      | False -> p3,
+  main: [(if- True 1 2) (if- False 1 2)],
+},

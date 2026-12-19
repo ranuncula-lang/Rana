@@ -1,0 +1,9 @@
+;; expect: [True True True True True]
+;; D48: text.to-num (num.to-text n) is ok n. Reading the result of float.to-text with text.to-num gives the exact value of the original Float
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(= (Text.to-num (display -7)) (Ok -7)) (= (Text.to-num (display -123456789012345678901234567890)) (Ok -123456789012345678901234567890)) (= (Text.to-num (display -22/7)) (Ok -22/7)) (= (map Num.to-float (Result.to-maybe (Text.to-num (display -1.5e-8f)))) (Some -1.5e-8f)) (= (map Num.to-float (Result.to-maybe (Text.to-num (display -0.1f)))) (Some -0.1f))],
+},

@@ -1,0 +1,19 @@
+;; out: Main.add-texts: Text -> Text -> Eff {(Fail Error)} Num
+;; out: Main.as-result: Text -> Text -> Result Error Num
+;; out: Main.main: List (Result Error Num)
+;; mode: check
+;; spec "do" (A18, A43-5, A43-8): `add-texts` is inferred as `Eff {(Fail Error)} Num`; an annotation makes it a Result do
+project { entry: Main.main, },
+
+add-texts: \a b. do {
+  x <- Text.to-num a,
+  y <- Text.to-num b,
+  pure (+ x y),
+},
+as-result: Text -> Text -> Result Error Num,
+as-result: \a b. do {
+  x <- Text.to-num a,
+  y <- Text.to-num b,
+  Ok (+ x y),
+},
+main: [(Fail.to-result (add-texts "1" "2") |> Eff.run) (as-result "1" "x")],

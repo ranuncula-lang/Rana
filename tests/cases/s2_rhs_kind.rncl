@@ -1,0 +1,18 @@
+;; expect: "Main.Point 0 0 / Main.Point 1 2 / Main.Red / [1 2] / [1 2]"
+;; spec 0.2 "Deciding the right side" (A13-2)
+project {
+  entry: Main.main,
+},
+
+type Point: | Point Num Num
+  derive inspect,
+type Color: | Red | Green
+  derive inspect,
+origin: Point,              ; annotation
+origin: (Point 1 2),
+p: (Point 0 0),             ; value: the constructor has the type's name, so parentheses are needed
+c: Red,                     ; value (Red is a constructor, not a type)
+xs: List Num,               ; annotation
+xs: [1 2],
+ys: [1 2],          ; value
+main: "\(inspect p) / \(inspect origin) / \(inspect c) / \(inspect xs) / \(inspect ys)",

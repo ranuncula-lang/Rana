@@ -1,0 +1,9 @@
+;; error: E0545
+;; 0.2 (A20-1): a Map of functions has no show, so it cannot be the entry value
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: %{1 (\(p1 Num). p1) 0 (\(p2 Num). 2)},
+},

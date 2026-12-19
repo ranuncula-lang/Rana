@@ -1,0 +1,17 @@
+;; error: E0470
+;; spec "Coherence": instances added in different namespaces are an error if they overlap (one instance group for the whole program)
+project {
+  entry: Main.main,
+},
+
+A: {
+  describe: _x -> Text,
+  describe @(List Num): \p1. "ints",
+  B: {
+    describe @(List y): \p2. "list",
+  },
+},
+
+Main: {
+  main: 1,
+},

@@ -1,0 +1,15 @@
+;; expect: 200000
+;; spec "Tail position": evaluating the body of the arm chosen by #case is in tail position
+project {
+  entry: Main.main,
+},
+
+Main: {
+  count: \(l List Num) (k Num). case l
+      | Nil -> k
+      | Cons _ r -> strict k (count r (+ k 1)),
+  build: \(n Num) (acc List Num). strict acc (case = n 0
+      | True -> acc
+      | False -> build (- n 1) (Cons n acc)),
+  main: count (build 200000 Nil) 0,
+},

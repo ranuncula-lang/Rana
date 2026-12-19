@@ -1,0 +1,5 @@
+;; error: E0121
+;; A52: an empty \() is an error
+project { entry: Main.main, },
+
+main: "a\()",

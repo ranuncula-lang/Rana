@@ -1,0 +1,13 @@
+;; error: E0447
+;; N17 / spec "Namespaces of the initial environment": names of a hidden initial-environment namespace (List) are not visible from user programs
+project {
+  entry: Main.main,
+},
+
+List: {
+  add: \p1 p2. 0,
+},
+
+Main: {
+  main: List.sum [1],
+},

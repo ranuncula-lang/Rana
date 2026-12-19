@@ -1,0 +1,9 @@
+;; error: E0530
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x: x,
+  main: x,
+},

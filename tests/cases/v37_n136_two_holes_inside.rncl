@@ -1,0 +1,23 @@
+;; expect: [1 2]
+;; reference 0.11 (N136): an implementation of a name with two kinds of holes can be written in the namespace that defines
+;; one of the types of its holes, or that declares the name, or inside them
+project { entry: Main.main, },
+
+A: {
+  type T: | T,
+  In: { B.conv @T @Num: \_. 1, },
+},
+
+B: {
+  conv: _a -> _b,
+  In: { conv @Num @A.T: \_. A.T, },
+},
+
+C: {
+  type U: | U,
+  B.conv @U @Num: \_. 2,
+},
+
+Main: {
+  main: [(B.conv @A.T @Num A.T) (B.conv @C.U @Num C.U)],
+},

@@ -1,0 +1,9 @@
+;; expect: [(Ok -3.5) (Err DivisionByZero) (Ok 1) (Err DivisionByZero)]
+;; spec "Rules of arithmetic": the versions returning Result are num.checked-div and num.checked-mod
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Num.checked-div -7 2) (Num.checked-div 1 0) (Num.checked-mod -7 2) (Num.checked-mod 1 0)],
+},

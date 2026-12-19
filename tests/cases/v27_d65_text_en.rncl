@@ -1,0 +1,11 @@
+;; error: v27_d65_text_en.rncl:10:9: type error [E0447]: the name `nothing` is not defined
+;; warning: warning [W0004]: the name `not` hides the name `not` of the initial environment (the name refers to this definition)
+;; 0.27 (D65, 0.27.1): texts are English only. The code is added in the form "kind [code]" (a test checking the text itself)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  not: \(p1 Bool). p1,
+  main: nothing,
+},

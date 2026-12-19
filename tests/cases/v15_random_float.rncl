@@ -1,0 +1,10 @@
+;; expect: 0.6012629994179048f
+;; reference "Random numbers": Random.float is the top 53 bits divided by 2^53
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: \(s Num) c. Eff.run (Random.with-seed (Random.seed-of s) c),
+  main: r 0 (Random.float Unit),
+},

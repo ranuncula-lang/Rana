@@ -1,0 +1,9 @@
+;; error: E0466
+;; spec "Random numbers": Seed has no = or show
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: inspect (Random.seed-of 0),
+},

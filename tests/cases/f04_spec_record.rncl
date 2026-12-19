@@ -1,0 +1,11 @@
+;; expect: ["#record(Main.User (name \"rei\") (age 20))" "True" "21" "rei"]
+;; spec "#record and #copy" (A17): the example block
+project { entry: Main.main, },
+
+type User: | User (name Text) (age Num)
+  derive inspect =,
+u: #record(User (name "rei") (age 20)),
+v: (User "rei" 20),
+w: #copy(User u (age 21)),
+n: User.name u,
+main: [(inspect u) (inspect (= u v)) (inspect (User.age w)) n],

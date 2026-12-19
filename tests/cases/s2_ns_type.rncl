@@ -1,0 +1,15 @@
+;; expect: ["True" "rei (20)"]
+;; spec 0.2 "ns with the name of a type" (A14-2): type User and ns User are one namespace; ns User can hold implementations for User
+project {
+  entry: Main.main,
+},
+
+People: {
+  type User: | User (name Text) (age Num),
+  User: {
+    adult?: \(User (age a)). <= 20 a,
+    inspect @User: \u. "\(User.name u) (\(User.age u))",
+  },
+},
+u: (People.User "rei" 20),
+main: [(inspect (People.User.adult? u)) (inspect u)],

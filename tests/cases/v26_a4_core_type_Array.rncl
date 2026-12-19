@@ -1,0 +1,12 @@
+;; error: E0415
+;; 0.26 (A-4) spec "Types": defining a type with the name of a core language type is an error in any namespace
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: 1,
+  Inner: {
+    type Array: | C,
+  },
+},

@@ -1,0 +1,12 @@
+;; error: R0009
+;; warning: W0015
+;; N97: using resume twice in one arm warns at the check stage (and fails at runtime)
+project { entry: Main.main, },
+
+effect Ask a { ask: Unit -> a, },
+main: Eff.run (handle (Ask.ask Unit)
+  | Ask.ask _ -> do {
+    a <- resume 1,
+    b <- resume 2,
+    pure (+ a b),
+  }),

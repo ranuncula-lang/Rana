@@ -1,0 +1,13 @@
+;; error: E0465
+;; spec "Instance selection": an error unless the required type is a specialization of some instance type (the only instance is P Num b and the required type is P a b)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type P a b: | P a b,
+  describe: _a -> Text,
+  describe @(P Num b): \p1. "pair",
+  f: \(p2 P _ _). describe p2,
+  main: f (P 1 2),
+},

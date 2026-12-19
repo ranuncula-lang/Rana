@@ -1,0 +1,11 @@
+;; error: E0437
+;; spec "Passing format": the module must export the function
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: Num -> Num,
+  f: extern "wasm_modules/ext_pure.wasm" "nothing",
+  main: f 1,
+},

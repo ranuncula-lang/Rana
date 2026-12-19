@@ -1,0 +1,10 @@
+;; out: None
+;; N40 / spec 0.17.0 "Io and input/output": io.env returns none for an environment variable whose value is not valid UTF-8
+;; (RANA_TEST_BAD_UTF8 is prepared before the tests run)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect p1)) (Io.env "RANA_TEST_BAD_UTF8"),
+},

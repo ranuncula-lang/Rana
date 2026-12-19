@@ -1,0 +1,10 @@
+;; out: 1
+;; 0.26 (A-7) spec "Unicode version": characters unassigned in 18.0 (U+0378) are visible characters unless the invisible character rules apply
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x͸: 1,
+  main: Io.println (inspect x͸),
+},

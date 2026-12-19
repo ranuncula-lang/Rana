@@ -1,0 +1,12 @@
+;; expect: ["True" "2" "True" "False" "Array.of [3 3 2 1]" "Array.of [1 2]" "Array.of [2 3]" "Array.of [3]" "Array.of [1 2 3]" "True" "Array.of [3 0 1 0 2 0 3]" "Array.of [1 2 3 3]" "24" "Some 3" "\"3123\"" "\"3213\"" "Array.of [1 2]" "True"]
+;; D46: the remaining array.* functions
+project {
+  entry: Main.main,
+},
+
+Main: {
+  a: Array.of [3 1 2 3],
+  main: [(inspect (Array.contains? 2 a)) (inspect (Array.count (\(p1 Num). = p1 3) a)) (inspect (Array.any? (\(p2 Num). = p2 1) a)) (inspect (Array.all? (\(p3 Num). = p3 1) a)) (inspect (Array.sort-by (\(p4 Num) (p5 Num). compare p5 p4) (Array.of [1 3 2 3]))) (inspect (Array.take 2 (Array.drop 1 a))) (inspect (Array.drop 2 (Array.of [0 1 2 3]))) (inspect (Array.take-while (\(p6 Num). > p6 2) a)) (inspect (Array.drop-while (\(p7 Num). > p7 2) a)) (inspect (= (Array.partition (\(p8 Num). > p8 2) a) (Pair (Array.of [3 3]) (Array.of [1 2])))) (inspect (Array.intersperse 0 a)) (inspect (cat (Array.of [1 2]) (Array.of [3 3]))) (inspect (Array.product (Array.of [2 3 4]))) (inspect (Array.maximum a)) (inspect (fold (\(p10 Text) (p9 Num). cat p10 (display p9)) "" a)) (inspect (Array.fold-right (\(p11 Num) (p12 Text). cat p12 (display p11)) "" a)) (inspect (Array.filter-map (\(p13 Num). case = p13 3
+      | True -> None
+      | False -> Some p13) (Array.of [1 2 3]))) (inspect (= (Array.zip (Array.of [1 2]) (Array.of ["a"])) (Array.of [(Pair 1 "a")])))],
+},

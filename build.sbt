@@ -17,8 +17,8 @@ lazy val rana = crossProject(JSPlatform, JVMPlatform)
   .settings(
     name := "rana",
     Compile / sourceGenerators += Def.task {
-      // embed the prelude (the OCaml version's src/prelude.rncl, from the ranuncula submodule) as a string constant
-      val src = (ThisBuild / baseDirectory).value / "ranuncula" / "src" / "prelude.rncl"
+      // embed the prelude (rana/shared/src/main/rncl/prelude.rncl) as a string constant
+      val src = (ThisBuild / baseDirectory).value / "rana" / "shared" / "src" / "main" / "rncl" / "prelude.rncl"
       val out = (Compile / sourceManaged).value / "rana" / "PreludeSource.scala"
       val text = IO.read(src)
       IO.write(out, "package rana\n\nobject PreludeSource:\n  val text: String = " + "\"\"\"" + text + "\"\"\"\n")

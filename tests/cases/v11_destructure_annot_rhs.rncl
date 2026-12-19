@@ -1,0 +1,15 @@
+;; expect: "1x"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Pair a b: | Pair a b,
+  f: \p1. {
+      q: Pair Num Text,
+      q: (Pair 1 "x"),
+      (Pair a b): q,
+      cat (inspect a) b,
+    },
+  main: f 0,
+},

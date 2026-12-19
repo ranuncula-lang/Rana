@@ -1,0 +1,8 @@
+;; error: E0104
+;; N43 / spec 0.18.0 "Source encoding": a surrogate encoding (ED A0 80) is not valid UTF-8. An error even inside a documentation comment
+;;; doc í €
+project { entry: Main.main, },
+Main: {
+ 
+  main: 1,
+},

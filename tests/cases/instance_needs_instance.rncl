@@ -1,0 +1,23 @@
+;; expect: "[1, 2, 3] / [true]"
+;; using another implementation inside an implementation (A8)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  sh: _a -> Text,
+  sh @Num: \n. display n,
+  sh @Bool: \b. case b
+    | True -> "true"
+    | False -> "false",
+  sh @(List a): \xs. {
+    rest: \ys. case ys
+      | [] -> ""
+      | [y ..r] -> cat ", " (cat (sh y) (rest r)),
+    body: case xs
+      | [] -> ""
+      | [x ..r] -> cat (sh x) (rest r),
+    cat "[" (cat body "]"),
+  },
+  main: cat (sh [1 2 3]) (cat " / " (sh [True])),
+},

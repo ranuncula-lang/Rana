@@ -1,0 +1,11 @@
+;; out: [True True]
+;; D51: io.current-dir is the absolute path of the folder the implementation was started in (the base of relative paths, so the same as io.real-path ".")
+project {
+  entry: Main.main,
+},
+
+Main: {
+  report: Text -> Result Error Text -> Io Unit,
+  report: \p1 p2. Io.println (inspect [(Path.absolute? p1) (= (Ok p1) p2)]),
+  main: then (\p3. then (report p3) (Fail.to-result (Io.real-path "."))) Io.current-dir,
+},

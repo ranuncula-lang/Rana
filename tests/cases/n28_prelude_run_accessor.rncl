@@ -1,0 +1,9 @@
+;; expect: 3
+;; N28 (decided in 0.15): the prelude's Run also has accessors. run is an initial-environment namespace
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Run.code (Run 3 "" ""),
+},

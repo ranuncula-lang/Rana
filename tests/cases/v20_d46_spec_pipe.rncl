@@ -1,0 +1,10 @@
+;; expect: 171700
+;; D46 / example of spec "List": sum of squares of even numbers from 1 to 100
+project {
+  entry: Main.main,
+},
+
+Main: {
+  even?: \(p1 Num). = (mod p1 2) 0,
+  main: (List.range 1 100) |> filter even? |> map (\p2. * p2 p2) |> List.sum,
+},

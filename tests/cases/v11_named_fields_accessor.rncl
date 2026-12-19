@@ -1,0 +1,10 @@
+;; expect: ["box" "c"]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Shape: | Rect (name Text) (w Float) (h Float) | Circle (name Text) (r Float),
+  s: Rect "box" 2.0f 3.0f,
+  main: [(Shape.name s) (Shape.name (Circle "c" 1.0f))],
+},

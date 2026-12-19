@@ -1,0 +1,11 @@
+;; expect: [6 0]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \(m Maybe Num). case m
+      | None -> 0
+      | Some x -> * x 2,
+  main: [(f (Some 3)) (f None)],
+},

@@ -1,0 +1,35 @@
+;; out: num box|num box|2|2
+;; 0.26 (B-2) spec "Instance selection": instances are chosen once inference of the types of the top-level definition containing the use has finished.
+;; even if the type is unknown when the use (describe %1, show %1) is checked, it can be chosen if a later expression decides it. The result does not depend on checking order
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Box a: | Box a,
+  describe: _a -> Text,
+  describe @(Box Num): \p1. "num box",
+  f1: \p2. {
+      d: describe p2,
+      n: case p2
+        | Box x -> + x 1,
+      d,
+    },
+  f2: \p3. {
+      n: case p3
+        | Box x -> + x 1,
+      d: describe p3,
+      d,
+    },
+  g1: \p4. {
+      x: inspect p4,
+      y: + p4 1,
+      x,
+    },
+  g2: \p5. {
+      y: + p5 1,
+      x: inspect p5,
+      x,
+    },
+  main: Io.println (Text.join "|" [(f1 (Box 2)) (f2 (Box 2)) (g1 2) (g2 2)]),
+},

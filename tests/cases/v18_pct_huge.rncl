@@ -1,0 +1,9 @@
+;; error: E0114
+;; 0.2: the 0.1 form below is not read (0.1 test: if n of %n is too large to fit in an int, it is also the error of a missing argument (same in the native and browser builds))
+project {
+  entry: Main.main
+}
+
+Main: {
+  main: (\(p1 Num). %99999999999999999999) 1,
+},

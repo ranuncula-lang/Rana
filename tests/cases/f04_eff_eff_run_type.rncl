@@ -1,0 +1,5 @@
+;; error: E0403
+;; spec "Handlers": Eff.run takes Eff {} a, so an unhandled effect is a type error
+project { entry: Main.main, },
+
+main: Eff.run (Fail.fail "x"),

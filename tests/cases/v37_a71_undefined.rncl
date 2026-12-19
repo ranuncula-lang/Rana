@@ -1,0 +1,12 @@
+;; error: E0447
+;; reference 0.11 (A71): the full name on the left must name a declared name
+project { entry: Main.main, },
+
+Other: {
+  type T: | T,
+  Geo.area @T: \_. 1,
+},
+
+Main: {
+  main: 0,
+},

@@ -1,0 +1,9 @@
+;; expect: ["True" "True" "False" "b"]
+;; spec 0.16.0: the prelude's =, < and max work the same with the renamed built-in comparisons
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (= "a" "a")) (inspect (< 1.0f 2.0f)) (inspect (> 1 2)) (max "a" "b")],
+},

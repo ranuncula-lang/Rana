@@ -1,0 +1,11 @@
+;; expect: [False True True False True False]
+;; D52: and and or are ordinary functions. The second argument is evaluated only when needed (and false (loop 0) is false)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  loop: Num -> Bool,
+  loop: \p1. loop p1,
+  main: [(and False (loop 0)) (or True (loop 0)) (and True True) (or False False) (not False) (not True)],
+},

@@ -1,0 +1,9 @@
+;; expect: 3
+project {
+  entry: Main.main,
+},
+
+Main: {
+  I: Num,
+  main: I.quot 7 2,
+},

@@ -1,0 +1,9 @@
+;; expect: ["Some \"é\"" "[\"日\" \"本\"]"]
+;; spec "Regular expressions": . and character classes match per code point, and results are returned as strings
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Regex.find #re("é") "café")) (inspect (Regex.find-all #re(".") "日本"))],
+},

@@ -1,0 +1,9 @@
+;; expect: [(Ok -5) (Ok -9223372036854775808)]
+;; spec "List of built-in functions": text.to-num (num.to-text n) is always ok n
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Text.to-num (display -5)) (Text.to-num (display (- (- 0 9223372036854775807) 1)))],
+},

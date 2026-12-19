@@ -1,0 +1,15 @@
+;; expect: 5000050000
+project {
+  entry: Main.main,
+},
+
+Main: {
+  range: \p1 p2. case > p1 p2
+      | True -> Nil
+      | False -> Cons p1 (range (+ p1 1) p2),
+  sum: List Num -> Num,
+  sum: \p3. case p3
+    | Nil -> 0
+    | Cons p4 p5 -> + p4 (sum p5),
+  main: sum (range 1 100000),
+},

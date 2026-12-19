@@ -1,0 +1,15 @@
+;; expect: ["14" "zero" "other" "3"]
+;; spec 0.5 "Separating items" (A48)
+project { entry: Main.main, },
+
+xs: [1 2 3],
+total: xs
+  |> map (\x. * x x)
+  |> fold + 0,
+
+describe: \n. case n
+  | 0 -> "zero"
+  | n -> "other",
+
+small: { a: 1, b: 2, + a b, },
+main: [(inspect total) (describe 0) (describe 5) (inspect small)],

@@ -1,0 +1,16 @@
+;; expect: ["r" "g"]
+project {
+  entry: Main.main,
+},
+
+Colors: {
+  type Color: | Red | Green,
+},
+
+Main: {
+  C: Colors,
+  f: \p1. case p1
+      | Colors.Red -> "r"
+      | C.Green -> "g",
+  main: [(f Colors.Red) (f Colors.Green)],
+},

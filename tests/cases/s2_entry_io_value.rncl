@@ -1,0 +1,10 @@
+;; out: x
+;; spec 0.2 "The entry value" (A20-1): for Io a, the input and output run and a is dropped
+project {
+  entry: Main.main,
+},
+
+main: do {
+  Io.println "x",
+  pure 5,
+},

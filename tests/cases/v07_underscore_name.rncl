@@ -1,0 +1,7 @@
+;; expect: 0
+;; 0.2 (A13-3): `_` on the left side is a pattern that binds nothing
+project { entry: Main.main, },
+Main: {
+  _: 5,
+  main: 0,
+},

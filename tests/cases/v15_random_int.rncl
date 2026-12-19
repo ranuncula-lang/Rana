@@ -1,0 +1,11 @@
+;; expect: [1 1 579038549799593319021983997219 7]
+;; reference "Random numbers": Random.int lo hi (swapped if lo > hi). Ranges beyond 2^64 concatenate k values from the top.
+;; if the range has one value, lo
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: \(s Num) c. Eff.run (Random.with-seed (Random.seed-of s) c),
+  main: [(r 42 (Random.int 1 6)) (r 42 (Random.int 6 1)) (r 7 (Random.int 0 (^ 2 100))) (r 1 (Random.int 7 7))],
+},

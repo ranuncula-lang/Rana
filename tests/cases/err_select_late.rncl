@@ -1,0 +1,12 @@
+;; error: E0466
+;; g stays polymorphic, so calling it with Text has no instance
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: _a -> _a,
+  f @Num: \p1. p1,
+  g: \p2. f p2,
+  main: g "x",
+},

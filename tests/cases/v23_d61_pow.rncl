@@ -1,0 +1,10 @@
+;; expect: [0.25 1 0 1024 4 1/27 -8 1]
+;; 0.23 (D61) spec "Rules of arithmetic": the exponent of ^ is truncated to an integer; negative gives the reciprocal. ^ 0 0 is 1, ^ 0 -1 is 0
+project {
+  entry: Main.main,
+},
+
+Main: {
+  e: 5/2,
+  main: [(^ 2 -2) (^ 0 0) (^ 0 -1) (^ 2 10) (^ 2 e) (^ 1/3 3) (^ -2 3) (^ 7 (~ 1/2))],
+},

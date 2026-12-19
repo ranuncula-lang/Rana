@@ -1,0 +1,14 @@
+; greet.rncl(利用者の効果)
+Greet: {
+  effect Ask a { ask: Unit -> a, },
+
+  greet: do {
+    name <- Ask.ask Unit,
+    pure "hello, \(name)",
+  },
+
+  with-name: \v c. handle c
+    | Ask.ask _ -> resume v,
+
+  r: Eff.run (with-name "rei" greet),
+},

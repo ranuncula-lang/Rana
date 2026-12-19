@@ -1,0 +1,13 @@
+;; expect: "Some (Pos._Positive 5)"
+;; spec "show forms" (A32, A45): a private constructor is shown in its inner form
+project { entry: Main.main, },
+
+Pos: {
+  type Positive: | _Positive Num
+    derive inspect =,
+  make: Num -> Maybe Positive,
+  make: \n. case n
+    | n if (< 0 n) -> Some (_Positive n)
+    | _ -> None,
+},
+main: inspect (Pos.make 5),

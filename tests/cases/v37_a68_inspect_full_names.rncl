@@ -1,0 +1,26 @@
+;; out: Geo.Rect 2 3 | Geo.Inner.Red | #record(People.User (name "rei") (age 20)) | Main.Local 1 | Geo._Pos 3 | [(Geo.Rect 1 1)] | Some True
+;; reference 0.11 "inspect and display": constructors other than those of the prelude are written with their full names from the root,
+;; private constructors too (A45)
+project { entry: Main.main, },
+
+Geo: {
+  type Rect: | Rect Num Num
+    derive inspect,
+  Inner: {
+    type C: | Red | Blue
+      derive inspect,
+  },
+  type Pos: | _Pos Num
+    derive inspect,
+  mk: _Pos 3,
+},
+
+People: {
+  type User: | User (name Text) (age Num)
+    derive inspect,
+},
+
+type Local: | Local Num
+  derive inspect,
+
+main: Io.println (Text.join " | " [(inspect (Geo.Rect 2 3)) (inspect Geo.Inner.Red) (inspect #record(People.User (name "rei") (age 20))) (inspect (Local 1)) (inspect Geo.mk) (inspect [(Geo.Rect 1 1)]) (inspect (Some True))]),

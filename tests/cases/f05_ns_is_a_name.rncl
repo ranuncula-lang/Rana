@@ -1,0 +1,6 @@
+;; expect: 3
+;; A50: `ns` can be a name
+project { entry: Main.main, },
+
+ns: 3,
+main: ns,

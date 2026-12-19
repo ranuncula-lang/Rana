@@ -1,0 +1,9 @@
+;; error: E0466
+;; D42 / spec "Set": functions comparing elements (set.from-list of #set) require compare
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Set.of [1.0f 2.0f],
+},

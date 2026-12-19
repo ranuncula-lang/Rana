@@ -1,0 +1,8 @@
+;; expect: ["hello, world" "あ\n\"q\""]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Cons (cat "hello, " "world") (Cons "あ\n\"q\"" Nil),
+},

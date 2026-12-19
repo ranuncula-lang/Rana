@@ -1,0 +1,12 @@
+;; out: ["True" "3"]
+;; N53: list.fold-right keeps intermediate values lazy (it can stop early even on infinite lists)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  bad: Debug.trace "forced" 0,
+  main: Io.println (inspect ([(inspect (List.fold-right (\(p1 Num) (p2 Bool). or (= p1 3) p2) False (List.iterate (\(p3 Num). + p3 1) 1))) (inspect (List.fold-right (\(p4 Num) (p5 Num). case = p4 1
+      | True -> 3
+      | False -> bad) 0 [1 2 3]))])),
+},

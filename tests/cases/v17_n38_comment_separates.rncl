@@ -1,0 +1,11 @@
+;; expect: [1 2]
+;; N38 / spec "Comments": like whitespace, a comment separates the tokens around it (ab and cd in main below are two names)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  ab: 1,
+  cd: 2,
+  main: [ab cd],
+},

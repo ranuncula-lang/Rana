@@ -1,0 +1,11 @@
+;; expect: [None (Some 1)]
+;; spec "Value representation": sum-type values placed inside other types each stay polymorphic in r
+project {
+  entry: Main.main,
+},
+
+Main: {
+  xs: List (Maybe Num),
+  xs: [None (Some 1)],
+  main: xs,
+},

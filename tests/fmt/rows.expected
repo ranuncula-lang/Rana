@@ -1,0 +1,8 @@
+;; 0.5: no spaces inside the { } of an effect row (A51), one space inside the { } of a block
+f: Eff {Io (Fail Error)} Num,
+g: (e -> a) -> Eff {(Fail e) ..r} a -> Eff {..r} a,
+h: Eff {} Num,
+b: { a: 1, + a 1, },
+E: {
+  effect Ask a { ask: Unit -> a, },
+},

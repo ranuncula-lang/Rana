@@ -1,0 +1,7 @@
+;; error: E0554
+;; printing a function asks whether an argument is missing
+project {
+  entry: Main.main,
+},
+
+main: inspect (+ 1),

@@ -1,0 +1,15 @@
+;; out: Ok ["cases/glob_fixture/a.txt"]
+;; out: Ok ["cases/glob_fixture/a.txt" "cases/glob_fixture/sub/c.txt" "cases/glob_fixture/sub/deep/d.txt"]
+;; out: Ok ["cases/glob_fixture/sub/c.txt" "cases/glob_fixture/sub/deep"]
+;; out: Ok ["cases/glob_fixture/b.rncl"]
+;; out: Ok []
+;; out: Err (FileNotFound "cases/no_such_v22")
+;; D51: io.glob (* is a run of characters without a separator, ** between separators is zero or more folders. Results in code point order.
+;; patterns with relative paths return relative paths. err if the folder of the fixed part cannot be read). Since 0.23, names starting with . do not match (N63)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. collect (map (\(p2 Result Error (List Text)). Io.println (inspect p2)) p1)) (collect [(Fail.to-result (Io.glob "cases/glob_fixture/*.txt")) (Fail.to-result (Io.glob "cases/glob_fixture/**/*.txt")) (Fail.to-result (Io.glob "cases/glob_fixture/sub/*")) (Fail.to-result (Io.glob "cases/glob_fixture/b.rncl")) (Fail.to-result (Io.glob "cases/glob_fixture/none.txt")) (Fail.to-result (Io.glob "cases/no_such_v22/*"))]),
+},

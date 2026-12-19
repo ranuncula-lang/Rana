@@ -1,0 +1,33 @@
+;; expect: ["6" "aaa" "True" "1" "3" "Some 2" "None" "Ok 2" "[1]"]
+;; spec 0.2 "Per-type implementations" (A8)
+project {
+  entry: Main.main,
+},
+
+Ex: {
+  mul: _a -> Num -> Num,           ; hole _a: an implementation per type
+  mul @Num: \x y. * x y,
+  mul @Text: \x y. length (Text.repeat y x),
+
+  eq: _a -> _a -> Bool,            ; the same hole is the same type (A8-2)
+  eq @Num: \x y. = x y,
+
+  parse: Text -> Maybe _a,         ; a hole only in the result (A8-4)
+  parse @Num: \s. Result.to-maybe (Text.to-num s),
+  n: parse @Num "1",               ; the caller gives the type
+  x: + (get-or 0 (parse "1")) 2,   ; no @ when inference decides it
+
+  bind: (a -> _m b) -> _m a -> _m b,
+  bind @Maybe: \f m. case m
+    | None -> None
+    | Some x -> f x,
+  bind @(Result e): \f r. case r  ; a type with arguments is in parentheses
+    | Ok x -> f x
+    | Err e -> Err e,
+
+  sh: _a -> Text,
+  sh @(List a): \xs. inspect xs,     ; constraints of an implementation are inferred
+},
+r: Result Text Num,
+r: Ex.bind (\v. Ok (+ v 1)) (Ok 1),
+main: [(inspect (Ex.mul 2 3)) (Text.repeat 3 "a") (inspect (Ex.eq 1 1)) (inspect (get-or 0 Ex.n)) (inspect Ex.x) (inspect (Ex.bind (\v. Some (+ v 1)) (Some 1))) (inspect (Ex.bind (\(v Num). Some v) None)) (inspect r) (Ex.sh [1])],

@@ -1,0 +1,10 @@
+;; error: E0466
+project {
+  entry: Main.main,
+},
+
+Main: {
+  describe: _a -> Text,
+  describe @Num: \p1. display p1,
+  main: describe True,
+},

@@ -1,0 +1,9 @@
+;; expect: ["5" "-3" "1.5" "-0.125" "1/3" "-22/7" "5.0f" "-0.1f" "1.0e21f" "-1.5e-8f" "[1/3 -0.5 2]" "Some 1/3" "Some -1/3"]
+;; 0.23 (D61) spec "show format": Num is an integer, exact decimal or fraction. Float ends with f. Fractions and negative numbers are not bracketed
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect 5) (inspect -3) (inspect 3/2) (inspect -1/8) (inspect 1/3) (inspect -22/7) (inspect 5f) (inspect -0.1f) (inspect 1e21f) (inspect -1.5e-8f) (inspect [1/3 -0.5 2]) (inspect (Some 1/3)) (inspect (Some -1/3))],
+},

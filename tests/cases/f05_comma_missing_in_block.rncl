@@ -1,0 +1,5 @@
+;; error: E0119
+;; A48: items of a value block end with `,` (also the last expression)
+project { entry: Main.main, },
+
+main: { a: 1, + a 1 },

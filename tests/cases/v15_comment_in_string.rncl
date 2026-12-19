@@ -1,0 +1,9 @@
+;;; expect: "a ;; b ;; c"
+;;; spec "Comments": ;; inside a string is not a comment
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: "a ;; b ;; c",
+},

@@ -1,0 +1,7 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: spec "Syntactic sugar": #extern can only be placed directly in a namespace)
+project { entry: Main.main, },
+Main: {
+ 
+  main: x: 1  #extern(f (-> Num Num) "wasm_modules/ext_pure.wasm" "echo")  x,
+},

@@ -1,0 +1,15 @@
+;; out: Some (Main.K 1 "a")
+;; out: Some (Main.K 0 "c")
+;; 0.26 (C-7) spec "list.maximum": if several elements are equal by compare, the first one is returned
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type K: | K Num Text
+    derive = inspect,
+  num-of: \(p1 K). case p1
+      | K n _ -> n,
+  compare @K: \p2 p3. compare (num-of p2) (num-of p3),
+  main: collect [(Io.println (inspect (List.maximum [(K 0 "x") (K 1 "a") (K 1 "b") (K 0 "y")]))) (Io.println (inspect (List.minimum [(K 1 "a") (K 0 "c") (K 0 "d")])))],
+},

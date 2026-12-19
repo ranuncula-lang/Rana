@@ -1,0 +1,15 @@
+;; expect: 9
+;; spec "(has ...)" (A61): a name of the program with per-type implementations
+project { entry: Main.main, },
+
+type Rect: | Rect Num Num,
+type Circle: | Circle Num,
+
+area: _a -> Num,
+area @Rect: \(Rect w h). * w h,
+area @Circle: \(Circle r). * (* r r) 3,
+
+shapes: List (has area),
+shapes: [(Rect 2 3) (Circle 1)],
+
+main: fold + 0 (map area shapes),

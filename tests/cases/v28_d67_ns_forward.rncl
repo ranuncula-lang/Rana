@@ -1,0 +1,27 @@
+;; expect: ["True" "False" "42" "circle" "7"]
+;; D67: inside a namespace, `,` only separates bindings; the bindings directly inside form one recursive group,
+;; so a definition can refer to definitions written after it, including mutual recursion, types and other namespaces
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (even? 10)) (inspect (odd? 10)) (inspect (f 2)) (name (Circle 1)) (inspect Later.seven)],
+  even?: \(p1 Num). case = p1 0
+      | True -> True
+      | False -> odd? (- p1 1),
+  odd?: \(p2 Num). case = p2 0
+      | True -> False
+      | False -> even? (- p2 1),
+  f: Num -> Num,
+  f: \(p3 Num). * p3 k,
+  k: 21,
+  name: \(p4 Shape). case p4
+      | Circle _ -> "circle"
+      | Square _ -> "square",
+  type Shape: | Circle Num | Square Num,
+},
+
+Later: {
+  seven: 7,
+},

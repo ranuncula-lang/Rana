@@ -1,0 +1,10 @@
+;; expect: True
+;; reference "Random numbers": the bounds of Random.int and the value of Random.seed-of are truncated to integers
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: \(s Num) c. Eff.run (Random.with-seed (Random.seed-of s) c),
+  main: = (r 42.7 (Random.int 1.9 6.9)) (r 42 (Random.int 1 6)),
+},

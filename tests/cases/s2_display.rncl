@@ -1,0 +1,7 @@
+;; expect: ["abc" "Some 1" "[\"a\"]"]
+;; spec 0.2 "The form of show": display gives Text without quotes and is show otherwise
+project {
+  entry: Main.main,
+},
+
+main: [(display "abc") (display (Some 1)) (display ["a"])],

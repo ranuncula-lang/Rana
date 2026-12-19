@@ -1,0 +1,12 @@
+;; expect: "3"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. case Some p1
+      | Some 0 -> "z"
+      | Some x -> inspect x
+      | None -> "n",
+  main: f 3,
+},

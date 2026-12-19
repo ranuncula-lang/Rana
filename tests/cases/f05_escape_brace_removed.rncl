@@ -1,0 +1,5 @@
+;; error: E0103
+;; A52: \{ is not an escape anymore
+project { entry: Main.main, },
+
+main: "a \{",

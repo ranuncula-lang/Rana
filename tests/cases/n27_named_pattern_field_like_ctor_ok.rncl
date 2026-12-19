@@ -1,0 +1,12 @@
+;; expect: 4
+;; N27 (decided in 0.13.0): receive it with another name instead, as in (c (c x) , x)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | C (c Num) (y Num),
+  f: \p1. case p1
+      | C (c x) -> x,
+  main: f (C 4 5),
+},

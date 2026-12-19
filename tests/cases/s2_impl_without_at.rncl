@@ -1,0 +1,9 @@
+;; error: E0505
+;; spec 0.2 "Per-type implementations" (A8-3): an implementation without @Type is an error
+project {
+  entry: Main.main,
+},
+
+d: _a -> Text,
+d: \x. "x",
+main: 1,

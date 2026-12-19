@@ -1,0 +1,24 @@
+; Syntactic sugar examples: lambdas, case, lists, ranges and |>
+project {
+  entry: Main.main,
+},
+
+map-list: (a -> b) -> List a -> List b,
+map-list: \f xs. case xs
+  | [] -> []
+  | [x ..rest] -> Cons (f x) (map-list f rest),
+
+sum: List Num -> Num,
+sum: \xs. case xs
+  | [] -> 0
+  | [x ..rest] -> + x (sum rest),
+
+double: \(n Num). * n 2,
+
+; sum (map-list double [1 2 3]) = 12 (the prelude has `map` for List, Maybe, Eff and more)
+main: [1 2 3]
+  |> map-list double
+  |> sum,
+
+; ranges: [1 ..= 4] is [1 2 3 4], [1 .. 4] is [1 2 3]
+squares: [1 ..= 4] |> map (\x. * x x),

@@ -1,0 +1,10 @@
+;; expect: ["Some %{\"m\" \"05\" \"y\" \"2024\"}" "None" "Some %{}" "Some \"2024\""]
+;; D43 / spec "regex.named-groups": named groups of the first match ((?P<name>...) and (?<name>...)). Groups that did not match are left out
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: #re("(?P<y>[0-9]+)-(?<m>[0-9]+)(?P<z>x)?"),
+  main: [(inspect (Regex.named-groups r "a 2024-05 b 2025-06")) (inspect (Regex.named-groups r "abc")) (inspect (Regex.named-groups #re("[0-9]") "1")) (inspect (then (\(p1 Map Text Text). Map.get "y" p1) (Regex.named-groups r "2024-05")))],
+},

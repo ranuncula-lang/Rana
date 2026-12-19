@@ -1,0 +1,13 @@
+;; error: E0283
+;; N16 / spec "Definitions and type annotations": `.` cannot be used in user-defined names
+project {
+  entry: Main.main,
+},
+
+M: {
+  Foo.bar: 1,
+},
+
+Main: {
+  main: 1,
+},

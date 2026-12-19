@@ -1,0 +1,9 @@
+;; expect: 3
+;;; spec "Comments": ;;;; is ;;; outside a comment, so it runs to the end of the line
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: + 1 2,
+},

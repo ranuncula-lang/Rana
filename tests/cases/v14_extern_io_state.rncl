@@ -1,0 +1,11 @@
+;; out: 103
+;; spec "Extensions": a module with imports keeps one instance (decided in N32). _initialize is called once first, and the count starts at 100
+project {
+  entry: Main.main,
+},
+
+Main: {
+  count: Unit -> Io Num,
+  count: extern "wasm_modules/ext_wasi.wasm" "count",
+  main: then (\p1. Io.println (inspect p1)) (then (\p2. count Unit) (then (\p3. count Unit) (count Unit))),
+},

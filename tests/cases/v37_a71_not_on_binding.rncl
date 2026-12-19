@@ -1,0 +1,16 @@
+;; error: E0283
+;; reference 0.11 (A71): a full name can be written only on the left of an implementation, not of an ordinary binding
+project { entry: Main.main, },
+
+Geo: {
+  area: Num,
+  area: 1,
+},
+
+Other: {
+  Geo.area: 2,
+},
+
+Main: {
+  main: 0,
+},

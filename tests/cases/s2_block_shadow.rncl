@@ -1,0 +1,14 @@
+;; expect: [2 1]
+;; spec 0.2 "{ } blocks": to hide a name, make an inner { }
+project {
+  entry: Main.main,
+},
+
+main: {
+  x: 1,
+  y: {
+    x: 2,
+    x,
+  },
+  [y x],
+},

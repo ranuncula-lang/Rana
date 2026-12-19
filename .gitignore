@@ -9,3 +9,8 @@ node_modules/
 *.aot
 result
 result-*
+# made by the tests
+tests/_v*.tmp
+tests/bad_utf8_dir/
+tests/bad_utf8_link
+tests/cases/glob_fixture/loop

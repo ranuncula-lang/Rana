@@ -1,0 +1,10 @@
+;; expect: 1
+;; D39: the emoji before a ZWJ may be followed by a skin tone modifier or U+FE0F
+project {
+  entry: Main.main,
+},
+
+Main: {
+  👩🏽‍💻: 1,
+  main: 👩🏽‍💻,
+},

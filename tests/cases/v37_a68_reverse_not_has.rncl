@@ -1,0 +1,9 @@
+;; error: E0558
+;; reference 0.11 "(has ...)": reverse has a hole in its result, so it cannot be listed in (has ...)
+project { entry: Main.main, },
+
+Main: {
+  xs: List (has reverse),
+  xs: ["a"],
+  main: 0,
+},

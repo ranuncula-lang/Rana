@@ -1,0 +1,9 @@
+;; expect: 340282366920938463463374607431768211455
+;; spec "Numeric literals": Num is arbitrary precision, so hex literals represent the value regardless of the number of digits
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: 0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff,
+},

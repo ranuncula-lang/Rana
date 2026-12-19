@@ -1,0 +1,9 @@
+;; expect: ["Some \"gz\"" "None" "None" "None" "Some \"a.tar\"" "Some \".bashrc\"" "Some \"b\"" "None"]
+;; D51: path.extension (after the last .; none if there is no ., only a leading ., or a trailing .) and path.stem
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Path.extension "a.tar.gz")) (inspect (Path.extension ".bashrc")) (inspect (Path.extension "a.")) (inspect (Path.extension "dir/a")) (inspect (Path.stem "a.tar.gz")) (inspect (Path.stem ".bashrc")) (inspect (Path.stem "x/b")) (inspect (Path.stem "/"))],
+},

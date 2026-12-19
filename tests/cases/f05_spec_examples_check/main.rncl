@@ -1,0 +1,53 @@
+;; out: App.AppError: Type
+;; out: App.NoInput: App.AppError
+;; out: App.Bad: Error -> App.AppError
+;; out: inspect: App.AppError -> Text   ;; implementation
+;; out: =: App.AppError -> App.AppError -> Bool   ;; implementation
+;; out: App.read-number: Eff {Io (Fail App.AppError)} Num
+;; out: Main.circle-area: Num -> Num
+;; out: Main.fact: Num -> Num
+;; out: Main.squares: Num
+;; out: Main.ones: List Num
+;; out: Main.read-number: Eff {Io (Fail Error)} Num
+;; out: Main.main: Eff {Io} Unit
+;; out: Main.fact-5: Test
+;; out: Main.first-three: Test
+;; out: Main.read-test: Test
+;; mode: check
+;; spec "Examples": the inferred types (read-number is Eff {Io (Fail Error)} Num)
+;;; Area of a circle, using 355/113 as pi.
+; main.rncl
+project { entry: Main.main, },
+
+;;; Area of a circle, using 355/113 as pi.
+circle-area: \r. * (* r r) 355/113,
+
+fact: Num -> Num,
+fact: \n. case n
+  | 0 -> 1
+  | n if (< 0 n) -> * n (fact (- n 1))
+  | _ -> 0,
+
+squares: [1 ..= 4]
+  |> map (\x. * x x)
+  |> fold + 0,
+
+ones: Cons 1 ones,
+
+read-number: do {
+  line <- Io.read-line,
+  s <- Fail.from-maybe (IoError "no input") line,
+  n <- Text.to-num s,
+  pure (* n 2),
+},
+
+main: do {
+  n <- Fail.catch (\e. 0) read-number,
+  Io.println "double: \(n), fact: \(fact 5), squares: \(squares)",
+},
+
+fact-5: Test.eq "fact 5" (fact 5) 120,
+first-three: Test.eq "ones" (List.take 3 ones) [1 1 1],
+read-test: Test.eq "read"
+  (Test.run-io ["21"] (Fail.to-result read-number))
+  (Pair [] (Ok 42)),

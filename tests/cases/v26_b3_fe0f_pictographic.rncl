@@ -1,0 +1,11 @@
+;; out: 2
+;; 0.26 (B-3) spec "Invisible characters": U+FE0F right after a character with Extended_Pictographic (❤ U+2764, ☺ U+263A) can be used in identifiers
+project {
+  entry: Main.main,
+},
+
+Main: {
+  ❤️: 1,
+  ☺️: 1,
+  main: Io.println (inspect (+ ❤️ ☺️)),
+},

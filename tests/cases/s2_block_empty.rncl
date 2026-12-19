@@ -1,0 +1,7 @@
+;; error: E0278
+;; spec "Value blocks": an empty { } is an error
+project {
+  entry: Main.main,
+},
+
+main: {},

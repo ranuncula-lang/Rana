@@ -1,0 +1,9 @@
+;; expect: ["1.0e22" "-1.0e-30" "-1.5e-8" "123.0" "inf" "-inf"]
+;; spec "float.to-text": the same form as show (decimal or exponent notation). Negative values use ~ (no brackets)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(display 1e22f) (display -1e-30f) (display -1.5e-8f) (display 123.0f) (display Float.inf) (display (~ Float.inf))],
+},

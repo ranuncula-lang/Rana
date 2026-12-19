@@ -1,0 +1,26 @@
+;; expect: 240
+;; the 0.1 appendix sample in 0.2 syntax
+project {
+  entry: Main.main,
+},
+
+Main: {
+  get-or: Maybe a -> a -> a,
+  get-or: \m d. case m
+    | None -> d
+    | Some x -> x,
+  fold: (b -> a -> b) -> b -> List a -> b,
+  fold: \f acc xs. case xs
+    | [] -> acc
+    | [x ..r] -> fold f (f acc x) r,
+  reduce: (a -> a -> a) -> List a -> Maybe a,
+  reduce: \f xs. case xs
+    | [] -> None
+    | [x ..r] -> Some (fold f x r),
+  fact: Num -> Num,
+  fact: \n. case n
+    | 0 -> 1
+    | _ -> * n (fact (- n 1)),
+  xs: [1 2 3 4],
+  main: + (fact 5) (+ (fold + 100 xs) (get-or (reduce + xs) 0)),
+},

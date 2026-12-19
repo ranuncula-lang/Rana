@@ -1,0 +1,6 @@
+;; error: :5:1: type error [E0451]
+;; note: `u: Unit` is read as a type annotation, because its right side starts with a type name; if it is meant as a value, wrap the right side in parentheses: `u: (Unit)`
+;; S4: the type and the constructor Unit have the same name; read as a value, the program checks, so the hint is given
+project { entry: Main.main, },
+u: Unit,
+main: u,

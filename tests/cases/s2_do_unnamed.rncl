@@ -1,0 +1,11 @@
+;; out: a
+;; out: b
+;; spec 0.2 "do": a line without a name runs and its result is dropped; the last line is the value
+project {
+  entry: Main.main,
+},
+
+main: do {
+  Io.println "a",
+  Io.println "b",
+},

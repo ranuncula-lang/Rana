@@ -1,0 +1,7 @@
+;; error: E0466
+;; spec "(has ...)" (A61)
+project { entry: Main.main, },
+
+x: (has inspect),
+x: 1,
+main: = x x,

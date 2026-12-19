@@ -1,0 +1,11 @@
+;; error: E0403
+;; N9 / spec "Value representation": sum types and function types are always different types. The result does not depend on checking order
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: case True
+      | True -> Some 1
+      | False -> \p1 p2. 5,
+},

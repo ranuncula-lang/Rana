@@ -1,0 +1,9 @@
+;; expect: Some -1.5e-8f
+;; spec "show format": a negative number in exponent notation is one atom
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Some -1.5e-8f,
+},

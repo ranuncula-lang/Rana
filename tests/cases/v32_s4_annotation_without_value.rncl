@@ -1,0 +1,5 @@
+;; error: `x` has a type annotation but no binding of its value (write the value as another binding `x: ...`; a hole like `_a` in the type declares per-type implementations)
+;; S4: Num has no constructor, so reading as a value does not help and E0451 is given without the hint
+project { entry: Main.main, },
+x: Num,
+main: 1,

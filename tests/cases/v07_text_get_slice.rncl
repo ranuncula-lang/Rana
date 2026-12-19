@@ -1,0 +1,9 @@
+;; expect: [(Some "🇯🇵") None (Some "🇯🇵b") (Some "") None]
+;; spec "List of built-in functions": text.get and text.slice use grapheme positions. Out of range gives none
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Text.get 1 "a🇯🇵b") (Text.get 3 "a🇯🇵b") (Text.slice 1 3 "a🇯🇵b") (Text.slice 2 2 "ab") (Text.slice 2 1 "ab")],
+},

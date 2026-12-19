@@ -1,0 +1,13 @@
+;; stdin-esc: a\r\nb\nc
+;; out: ["a" "b" "c"]
+;; 0.26 (C-9) spec "io.read-line": removes both \n and \r\n at the end of a line. A last line without a line break is also returned as some, then none
+project {
+  entry: Main.main,
+},
+
+Main: {
+  lines: \u. then (\(p1 Maybe Text). case p1
+      | None -> pure Nil
+      | Some s -> then (\(p2 List Text). pure (Cons s p2)) (lines u)) Io.read-line,
+  main: then (\(p3 List Text). Io.println (inspect p3)) (lines 0),
+},

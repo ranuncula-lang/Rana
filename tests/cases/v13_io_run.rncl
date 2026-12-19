@@ -1,0 +1,12 @@
+;; out: Ok #record(Run (code 3) (out "in") (err "e\n"))
+;; out: 3
+;; spec "Io and input/output": io.run returns the exit code, standard output and standard error as Run
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\r. then (\p1. case r
+      | Ok (Run (code c)) -> Io.println (inspect c)
+      | Err _ -> Io.exit 1) (Io.println (inspect r))) (Fail.to-result (Io.run "sh" ["-c" "cat; echo e >&2; exit 3"] "in")),
+},

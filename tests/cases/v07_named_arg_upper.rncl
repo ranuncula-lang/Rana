@@ -1,0 +1,10 @@
+;; error: E0491
+;; 0.2: a parameter starting with an uppercase letter is a constructor pattern
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \(Xs Num). 1,
+  main: 0,
+},

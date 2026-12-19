@@ -1,0 +1,17 @@
+;; expect: "ii"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Tree a: | Leaf a | Node (List (Tree a)),
+  describe: _a -> Text,
+  describe @Num: \p1. "i",
+  describe @(List a): \p2. case p2
+      | Nil -> ""
+      | Cons x r -> cat (describe x) (describe r),
+  describe @(Tree a): \p3. case p3
+      | Leaf x -> describe x
+      | Node f -> describe f,
+  main: describe (Node [(Leaf 1) (Leaf 2)]),
+},

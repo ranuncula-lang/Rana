@@ -1,0 +1,12 @@
+;; error: E0453
+;; spec "Bindings and scope": defining the same name twice in one namespace is an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: a -> Text,
+  f: \p1. "old",
+  f: \p2. "new",
+  main: f 1,
+},

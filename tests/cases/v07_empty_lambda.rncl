@@ -1,0 +1,8 @@
+;; error: E0262
+;; 0.2: a lambda needs at least one parameter (`,` is whitespace, so `\ , 1` is `\ 1`)
+project { entry: Main.main, },
+Main: {
+ 
+  f: \  1,
+  main: 0,
+},

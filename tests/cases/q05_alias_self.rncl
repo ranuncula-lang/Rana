@@ -1,0 +1,10 @@
+;; error: E0405
+;; Q5 / spec "Definitions and type annotations" rule 3: an alias containing itself is an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  alias Loop: Num -> Loop,
+  main: 0,
+},

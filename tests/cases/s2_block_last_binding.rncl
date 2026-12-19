@@ -1,0 +1,9 @@
+;; error: E0279
+;; spec "Value blocks": the last item must be an expression
+project {
+  entry: Main.main,
+},
+
+main: {
+  x: 1,
+},

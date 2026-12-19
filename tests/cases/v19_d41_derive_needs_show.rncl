@@ -1,0 +1,11 @@
+;; error: E0466
+;; D41 / spec "#derive": display requires a show instance
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | P
+    derive = display,
+  main: display P,
+},

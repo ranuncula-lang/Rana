@@ -1,0 +1,3 @@
+;; error: E0457
+;; spec 0.2 "project { }" (A14-5): without entry, rana run is an error and runs nothing
+main: Io.println "x",

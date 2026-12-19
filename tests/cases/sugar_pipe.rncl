@@ -1,0 +1,25 @@
+;; expect: [12 7 11]
+;; spec "#pipe and #pipef": #pipe passes the previous result as the last argument, #pipef as the first
+project {
+  entry: Main.main,
+},
+
+Main: {
+  map: (a -> b) -> List a -> List b,
+  map: \p1 p2. {
+      f: p1,
+      case p2
+        | Nil -> Nil
+        | Cons p3 p4 -> Cons (f p3) (map f p4),
+    },
+  sum: List Num -> Num,
+  sum: \p5. case p5
+    | Nil -> 0
+    | Cons p6 p7 -> + p6 (sum p7),
+  double: \p8. * p8 2,
+  get-or: Maybe a -> a -> a,
+  get-or: \p9 p10. case p9
+    | None -> p10
+    | Some p11 -> p11,
+  main: [([1 2 3] |> map double |> sum) ((Some 7) |> (\v12. get-or v12 0)) (5 |> (\p13. * p13 2) |> (\p14. + p14 1))],
+},

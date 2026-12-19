@@ -1,0 +1,10 @@
+;; out: before
+;; out: [exit 3]
+;; spec "Io and input/output": after io.exit runs, the remaining I/O is not performed
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println "after") (then (\p2. Io.exit 3) (Io.println "before")),
+},

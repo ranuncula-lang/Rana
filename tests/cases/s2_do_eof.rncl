@@ -1,0 +1,11 @@
+;; out: hello, nobody
+;; spec 0.2 "do": Io.read-line gives None at the end of the input
+project {
+  entry: Main.main,
+},
+
+main: do {
+  line <- Io.read-line,
+  name: get-or "nobody" line,
+  Io.println "hello, \(name)",
+},

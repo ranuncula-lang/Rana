@@ -1,0 +1,10 @@
+;; expect: [#record(Main.Rect (name "big") (w 2.0f) (h 3.0f)) #record(Main.Circle (name "big") (r 1.0f))]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Shape: | Rect (name Text) (w Float) (h Float) | Circle (name Text) (r Float)
+    derive = inspect,
+  main: [#copy(Rect (Rect "box" 2.0f 3.0f) (name "big")) #copy(Rect (Circle "c" 1.0f) (name "big"))],
+},

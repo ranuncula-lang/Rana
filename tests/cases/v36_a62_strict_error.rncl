@@ -1,0 +1,11 @@
+;; error: R0004
+;; spec 0.10 "Strict fields" (A62): a `!` field that holds a value built from itself does not end (a lazy field does)
+project { entry: Main.main, },
+
+type S: | S Num !S,
+type L: | L Num L,
+
+lazy-ones: (L 1 lazy-ones),
+ones: (S 1 ones),
+first: \(S x _). x,
+main: + (case lazy-ones | L x _ -> x) (first ones),

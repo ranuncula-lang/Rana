@@ -1,0 +1,8 @@
+;; error: E0101
+;; D39: ZWJ only between emoji
+project { entry: Main.main, },
+Main: {
+ 
+  a‍b: 1,
+  main: 1,
+},

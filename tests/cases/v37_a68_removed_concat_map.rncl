@@ -1,0 +1,7 @@
+;; error: E0562
+;; reference 0.11 (A68): `List.concat-map` is removed or renamed; the error names what to write instead
+project { entry: Main.main, },
+
+Main: {
+  main: List.concat-map (\x. [x x]) [1],
+},

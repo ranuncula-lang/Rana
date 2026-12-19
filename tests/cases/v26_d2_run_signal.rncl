@@ -1,0 +1,14 @@
+;; out: 137
+;; out: 143
+;; 0.26 (D-2) spec "io.run": the code of a program ended by a signal is 128 plus the signal number (SIGKILL 9, SIGTERM 15)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  code-of: \(p1 Result Error Run). case p1
+      | Ok r -> (case r
+          | Run c _ _ -> inspect c)
+      | Err _ -> "err",
+  main: collect [(then (\p2. Io.println (code-of p2)) (Fail.to-result (Io.run "sh" ["-c" "kill -9 $$"] ""))) (then (\p3. Io.println (code-of p3)) (Fail.to-result (Io.run "sh" ["-c" "kill -15 $$"] "")))],
+},

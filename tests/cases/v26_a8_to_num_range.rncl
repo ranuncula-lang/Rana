@@ -1,0 +1,16 @@
+;; out: Err OutOfRange
+;; out: Err OutOfRange
+;; out: True
+;; out: True
+;; out: Err InvalidNumber
+;; 0.26 (A-8) spec "text.to-num": err out-of-range if the exponent is too large to handle (not a runtime failure). Always ok if the absolute exponent is 10000 or less
+project {
+  entry: Main.main,
+},
+
+Main: {
+  ok?: \(p1 Result Error Num). case p1
+      | Ok _ -> True
+      | Err _ -> False,
+  main: then (\p2. then (\p3. then (\p4. then (\p5. Io.println (inspect (Text.to-num "1e"))) (Io.println (inspect (ok? (Text.to-num "1e-10000"))))) (Io.println (inspect (ok? (Text.to-num "1e10000"))))) (Io.println (inspect (Text.to-num "-1e-99999999")))) (Io.println (inspect (Text.to-num "1e99999999"))),
+},

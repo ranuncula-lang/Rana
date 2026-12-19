@@ -1,0 +1,9 @@
+;; out: [True False True True False]
+;; decided in 0.24 (N73): Bytes has a partial-compare instance (lexicographic), so < etc. can be used
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect [(< (Bytes.of [1]) (Bytes.of [2])) (> (Bytes.of [1]) (Bytes.of [2])) (<= (Bytes.of [1 2]) (Bytes.of [1 2])) (< (Bytes.of []) (Bytes.of [0])) (>= (Bytes.of [1]) (Bytes.of [1 0]))]),
+},

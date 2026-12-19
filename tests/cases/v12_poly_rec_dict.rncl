@@ -1,0 +1,13 @@
+;; expect: "1"
+;; in polymorphic recursion, an instance at another type (show (List a)) is received through a dictionary
+project {
+  entry: Main.main,
+},
+
+Main: {
+  h: a -> Text where a has inspect,
+  h: \p1. case = (inspect p1) "[1]"
+      | True -> ""
+      | False -> cat (inspect p1) (h [p1]),
+  main: h 1,
+},

@@ -1,0 +1,9 @@
+;; expect: ["[]" "[\"\"]" "[\"a\"]" "[\"\" \"a\"]"]
+;; N50: text.lines "" is the empty list
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Text.lines "")) (inspect (Text.lines "\n")) (inspect (Text.lines "a\n")) (inspect (Text.lines "\na"))],
+},

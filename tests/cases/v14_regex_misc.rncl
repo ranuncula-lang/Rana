@@ -1,0 +1,9 @@
+;; expect: ["Some [(Some \"b\") None (Some \"b\")]" "[\"a\" \"b\" \"c\"]" "True" "False" "\"x-y\"" "None" "[]"]
+;; spec "Regular expressions": groups that did not match are none. (?i) is written inside the pattern. matches checks the whole text. $1 refers to a group
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Regex.groups #re("(a)|(b)") "b")) (inspect (Regex.split #re(",\\s*") "a, b,c")) (inspect (Regex.matches? #re("(?i)abc") "ABC")) (inspect (Regex.matches? #re("a") "ab")) (inspect (Regex.replace #re("(\\w)(\\w)") "$1-$2" "xy")) (inspect (Regex.find #re("z") "abc")) (inspect (Regex.find-all #re("z") "abc"))],
+},

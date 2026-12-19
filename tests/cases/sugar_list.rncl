@@ -1,0 +1,11 @@
+;; expect: [[1 2 3] [] [6 2 5]]
+;; spec "#list": #list. Each atom inside the brackets is an element
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. + p1 1,
+  x: 5,
+  main: [[1 2 3] [] [(f x) 2 x]],
+},

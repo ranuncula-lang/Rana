@@ -1,0 +1,12 @@
+;; error: E0402
+;; polymorphic recursion of a function without a type annotation is a type error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. case True
+      | True -> 0
+      | False -> f (Some p1),
+  main: f 1,
+},

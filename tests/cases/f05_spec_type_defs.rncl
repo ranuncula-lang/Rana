@@ -1,0 +1,18 @@
+;; expect: ["Defs.Green" "True"]
+;; warning: W0003
+;; warning: W0004
+;; spec 0.5 "Type definitions" (A11, A17, A37, A49)
+project { entry: Main.main, },
+
+Defs: {
+  type Maybe a: | None | Some a,
+  type Color:
+    | Red
+    | Green
+    derive inspect =,
+  type Point: | Point Num Num,
+  type User: | User (name Text) (age Num),
+  type Positive: | _Positive Num,
+  alias Pos: Pair Num Num,
+},
+main: [(inspect Defs.Green) (inspect (= Defs.Red Defs.Red))],

@@ -1,0 +1,19 @@
+;; expect: ["3" "3" "42" "7"]
+;; spec 0.10 "Declarations with two or more kinds of holes" (A58): the implementation is chosen by all the holes; `@` gives all of them
+project { entry: Main.main, },
+
+convert: _a -> _b,
+convert @Num @Text: \n. display n,
+convert @Text @Num: \s. get-or 0 (Text.to-num s),
+
+s: Text,
+s: convert 3,
+t: convert @Num @Text 3,
+n: Num,
+n: convert "42",
+
+pick: _m a -> _b -> Num,
+pick @List @Text: \xs str. + (length xs) (length str),
+pick @Maybe @Num: \m k. k,
+
+main: [s t (display n) (display (+ (pick [1 2] "abc") (pick (Some 1) 2)))],

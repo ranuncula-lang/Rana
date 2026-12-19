@@ -1,0 +1,9 @@
+;; error: E0466
+;; 0.26 (C-8) spec "list.sum": list.product has instances only for Num and Float
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: List.product ["a"],
+},

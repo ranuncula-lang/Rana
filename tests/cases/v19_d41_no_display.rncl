@@ -1,0 +1,11 @@
+;; error: E0466
+;; D41 / spec "#fmt": the type of an interpolated value needs a display instance
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | P
+    derive = inspect,
+  main: "\(P)",
+},

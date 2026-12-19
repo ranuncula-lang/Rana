@@ -1,0 +1,11 @@
+;; expect: 1
+;; warning: W0010
+;; 0.2 (A14-5): the three-number form 0.1.0 is allowed; it differs from 0.2 and warns
+project {
+  entry: Main.main,
+  spec: 0.1.0,
+},
+
+Main: {
+  main: 1,
+},

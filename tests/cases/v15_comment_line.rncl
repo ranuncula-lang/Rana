@@ -1,0 +1,9 @@
+;; expect: 1
+;; spec "Comments" (D60): from ; to the end of the line is a comment (including ) and , inside)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: 1,
+},

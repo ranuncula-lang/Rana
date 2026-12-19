@@ -1,0 +1,17 @@
+;; out: True
+;; out: Some "rei@rei78.cc"
+;; out: ["1" "22" "333"]
+;; out: Some [(Some "rei@rei78.cc") (Some "rei") (Some "rei78.cc")]
+;; out: "a#b#"
+;; out: True
+;; example of spec "Regular expressions" (N31: the example was corrected to [a-z0-9.] in 0.15)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: #re("([a-z]+)@([a-z0-9.]+)"),
+  main: then (\p1. Io.println (inspect (case Regex.compile "[a-z"
+      | Err (InvalidRegex _) -> True
+      | _ -> False))) (then (\p2. Io.println (inspect (Regex.replace #re("[0-9]") "#" "a1b2"))) (then (\p3. Io.println (inspect (Regex.groups r "rei@rei78.cc"))) (then (\p4. Io.println (inspect (Regex.find-all #re("[0-9]+") "a1b22c333"))) (then (\p5. Io.println (inspect (Regex.find r "to: rei@rei78.cc"))) (Io.println (inspect (Regex.matches? r "rei@rei78.cc"))))))),
+},

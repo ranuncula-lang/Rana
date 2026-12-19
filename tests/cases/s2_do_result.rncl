@@ -1,0 +1,12 @@
+;; expect: [(Ok 3) (Err InvalidNumber)]
+;; spec 0.2 "do" (A18): x <- e stops at Err
+project {
+  entry: Main.main,
+},
+
+add-texts: \a b. do {
+  x <- Text.to-num a,
+  y <- Text.to-num b,
+  Ok (+ x y),
+},
+main: [(add-texts "1" "2") (add-texts "1" "x")],

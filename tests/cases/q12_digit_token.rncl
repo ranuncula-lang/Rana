@@ -1,0 +1,7 @@
+;; error: E0108
+;; Q12 / spec "Numeric literals": a token starting with a digit that does not read as a number is a syntax error
+project { entry: Main.main, },
+Main: {
+ 
+  main: 1abc,
+},

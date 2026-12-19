@@ -1,0 +1,15 @@
+;; expect: ["True" "True" "[1 1 6 6 5]"]
+;; reference 0.11 "Random numbers" (A68-26): Random is an effect. The same seed gives the same sequence; Random.float is in [0, 1)
+project { entry: Main.main, },
+
+Main: {
+  draw: Eff {Random} (List Num),
+  draw: collect (List.repeat 5 (Random.int 1 6)),
+  run: \(s Num) c. Eff.run (Random.with-seed (Random.seed-of s) c),
+  fl: Eff {Random} Bool,
+  fl: do {
+    x <- Random.float Unit,
+    pure (and (>= x 0.0f) (< x 1.0f)),
+  },
+  main: [(inspect (= (run 42 draw) (run 42 draw))) (inspect (run 1 fl)) (inspect (run 42 draw))],
+},

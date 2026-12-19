@@ -1,0 +1,9 @@
+;; expect: [6 5]
+;; spec 0.5 "Per-type implementations" (A8, A47)
+project { entry: Main.main, },
+
+type Rect: | Rect Num Num,
+area: _a -> Num,
+area @Rect: \(Rect w h). * w h,
+n: fold + 0 (pure @List 5),
+main: [(area (Rect 2 3)) n],

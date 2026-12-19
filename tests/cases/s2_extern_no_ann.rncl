@@ -1,0 +1,10 @@
+;; error: E0361
+;; spec 0.2 "wasm extensions" (A14-6): the type annotation is required
+project {
+  entry: Main.main,
+},
+
+Crypto: {
+  sha256: extern "wasm_modules/ext_pure.wasm" "echo",
+},
+main: 1,

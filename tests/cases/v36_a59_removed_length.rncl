@@ -1,0 +1,4 @@
+;; error: E0562
+;; spec 0.10 "Common names" (A59): List.length is removed; the message names `length`
+project { entry: Main.main, },
+main: List.length [1 2],

@@ -1,0 +1,11 @@
+;; error: E0432
+;; spec "Declarations": types containing functions are an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  echo: (Num -> Num) -> Num,
+  echo: extern "wasm_modules/ext_pure.wasm" "echo",
+  main: 1,
+},

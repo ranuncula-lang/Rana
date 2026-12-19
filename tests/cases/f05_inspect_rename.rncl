@@ -1,0 +1,9 @@
+;; expect: ["Some 1" "Main.Red"]
+;; A53: show is renamed to inspect (derive and where too)
+project { entry: Main.main, },
+
+type Color: | Red | Green
+  derive inspect,
+both: a -> Text where a has inspect,
+both: \x. inspect x,
+main: [(both (Some 1)) (both Red)],

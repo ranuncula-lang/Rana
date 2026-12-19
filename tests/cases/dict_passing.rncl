@@ -1,0 +1,10 @@
+;; expect: ["3.0" "6"]
+;; + inside a polymorphic function without annotation is turned into dictionary passing
+project {
+  entry: Main.main,
+},
+
+Main: {
+  double: \p1. + p1 p1,
+  main: Cons (display (double 1.5f)) (Cons (display (double 3)) Nil),
+},

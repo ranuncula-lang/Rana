@@ -1,0 +1,9 @@
+;; expect: ["1000.0f" "0.0015f" "-10000000000.0f" "1.0e21f" "0.0000001f" "0.000001f"]
+;; spec "Numeric literals": exponent notation is always Float (1e3 is 1000.0 too). e is lowercase, - may be written
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect 1e3f) (inspect 1.5e-3f) (inspect -1e10f) (inspect 1e21f) (inspect 1e-7f) (inspect 1e-6f)],
+},

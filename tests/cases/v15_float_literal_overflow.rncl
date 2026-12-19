@@ -1,0 +1,9 @@
+;; expect: ["Float.inf" "0.0f"]
+;; spec "Numeric literals": rounding of exponent notation. Values beyond the Float range give infinity, values too small give 0 (N39, stated in 0.17.0)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect 1e400f) (inspect 1e-400f)],
+},

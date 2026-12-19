@@ -1,0 +1,10 @@
+;; error: :8:3: type error [E0508]
+;; N117: an alias is also the binding of a namespace name, so a core type name cannot be an alias either
+project { entry: Main.main, },
+
+Util: { x: 5, },
+
+Main: {
+  Io: Util,
+  main: Io.x,
+},

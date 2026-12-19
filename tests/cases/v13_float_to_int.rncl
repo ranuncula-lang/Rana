@@ -1,0 +1,9 @@
+;; expect: [0 0 0 -2.70000000000000017763568394002504646778106689453125 1000000000000000019884624838656 -0.25]
+;; 0.23 (D61) spec "Rules of arithmetic": float.to-num gives 0 for nan and infinity and converts finite values exactly
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Float.to-num Float.nan) (Float.to-num Float.inf) (Float.to-num (~ Float.inf)) (Float.to-num -2.7f) (Float.to-num (^ 10.0f 30.0f)) (Float.to-num -0.25f)],
+},

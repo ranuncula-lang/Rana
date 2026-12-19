@@ -1,0 +1,11 @@
+;; expect: [1 2]
+;; spec "Comments" (D60): from a ; in the middle of a token to the end of the line is a comment, and it ends the token there
+project {
+  entry: Main.main,
+},
+
+Main: {
+  ab: 1,
+  cd: 2,
+  main: [ab cd],
+},

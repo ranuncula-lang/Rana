@@ -1,0 +1,14 @@
+;; expect: "box"
+;; N22 (decided in 0.12.0): the first part of a dotted name is looked up from the current namespace outward
+project {
+  entry: Main.main,
+},
+
+Geo: {
+  type Shape: | Rect (name Text) (w Float),
+  n: Shape.name (Rect "box" 2.0f),
+},
+
+Main: {
+  main: Geo.n,
+},

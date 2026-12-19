@@ -1,0 +1,15 @@
+;; error: E0388
+;; 0.2: binding names cannot start with an uppercase letter, so a constructor name cannot be hidden by a binding (0.1: N23)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. {
+      None: 1,
+      case p1
+        | Some None -> None
+        | _ -> 0,
+    },
+  main: f (Some 5),
+},

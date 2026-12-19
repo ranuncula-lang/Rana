@@ -1,0 +1,9 @@
+;; expect: [(Some 2) None (Some 1) (Some 0) None (Some 1)]
+;; N51: text.index-of is the position (in graphemes) of the first match with both ends on boundaries. Matches starting or ending inside are skipped
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Text.index-of "e" "éxe") (Text.index-of "e" "é") (Text.index-of "x" "éx") (Text.index-of "" "é") (Text.index-of "́" "é") (Text.index-of "🇯🇵" "a🇯🇵🇯")],
+},

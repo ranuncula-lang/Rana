@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the OCaml rana's tests of the command line (cli_test.ml), the language server (lsp_test.ml) and the
+# Run the OCaml rana 0.11.0's tests of the command line (cli_test.ml), the language server (lsp_test.ml) and the
 # adversarial reproducers (adversarial_test.ml) against this rana. The OCaml harnesses are compiled as they are
 # (they need only OCaml and its unix library) in a work folder laid out like the OCaml repository, where
 # bin/rana.exe starts this rana.
@@ -10,12 +10,12 @@ work="$root/target/ocaml-tools"
 rana="${RANA:-$root/tools/rana-jvm}"
 rm -rf "$work"
 mkdir -p "$work/bin" "$work/build" "$work/docs"
-cp -R "$root/ranuncula/tests" "$work/tests"
-cp -R "$root/ranuncula/examples" "$work/examples"
-cp "$root/ranuncula/docs/tutorial.md" "$root/ranuncula/docs/reference.typ" "$work/docs/"
+cp -R "$root/tests" "$work/tests"
+cp -R "$root/examples" "$work/examples"
+cp "$root/docs/tutorial.md" "$root/docs/reference.typ" "$work/docs/"
 printf '#!/bin/sh\nunset _JAVA_OPTIONS JAVA_TOOL_OPTIONS\nexec %s "$@"\n' "$rana" > "$work/bin/rana.exe"
 chmod +x "$work/bin/rana.exe"
-cp "$root/ranuncula/bin/json.ml" "$work/build/"
+cp "$root/tests/support/json.ml" "$work/build/"
 # json.ml uses Ranuncula.Errors.utf8_lossy; the messages of the tests are valid UTF-8, so the identity stands in
 printf 'module Errors = struct let utf8_lossy s = s end\n' > "$work/build/ranuncula.ml"
 export RANA_TEST_BAD_UTF8="$(printf 'a\377b')"

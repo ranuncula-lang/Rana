@@ -1,0 +1,15 @@
+;; expect: 300000
+;; example of spec "Tail position": evaluate the accumulator with strict, then call in tail position
+project {
+  entry: Main.main,
+},
+
+Main: {
+  loop: \(n Num) (acc Num). {
+      next: + acc 1,
+      strict next (case = n 0
+        | True -> acc
+        | False -> loop (- n 1) next),
+    },
+  main: loop 300000 0,
+},

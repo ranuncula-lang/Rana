@@ -1,0 +1,7 @@
+;; error: :3:1: note: the bindings outside a namespace begin here
+;; N113: E0616 is at the explicit Main; the first binding outside a namespace is the related position
+x: 1,
+y: 2,
+Main: {
+  z: 3,
+},

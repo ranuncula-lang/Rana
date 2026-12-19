@@ -1,0 +1,19 @@
+;; out: 0.5
+;; out: True
+;; 0.26 (D-4) spec "Passing format": if a Num returned by the module is not reduced, has a numerator of 0 with a negative sign,
+;; or has extra leading zero bytes in the numerator or denominator, the implementation normalizes it.
+;; echo, which returns what it receives, is declared as "takes Bytes and returns Num", and the remaining bytes are arranged so that the 4 length bytes of Bytes
+;; become the start of the Num's sign and numerator length
+;; first: length 256 (00 01 00 00) -> sign 0, numerator length 1, numerator 2, denominator length 250, denominator 4 and 249 leading 0s -> 2/4 = 1/2
+;; second: length 257 (01 01 00 00) -> sign 1 (negative), numerator length 1, numerator 0, denominator length 251, denominator 1 and 250 leading 0s -> 0
+project {
+  entry: Main.main,
+},
+
+Main: {
+  raw: Bytes -> Num,
+  raw: extern "wasm_modules/ext_pure.wasm" "echo",
+  half: Bytes.of (flatten [[0 2 250 0 0 0 4] (List.repeat 249 0)]),
+  negzero: Bytes.of (flatten [[0 0 251 0 0 0 1] (List.repeat 250 0)]),
+  main: collect [(Io.println (inspect (raw half))) (Io.println (inspect (= (raw negzero) 0)))],
+},

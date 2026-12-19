@@ -1,0 +1,14 @@
+;; expect: ["1" "[1 2]" "1 1 True"]
+;; spec 0.2 "Writing types": type variables and where constraints
+project {
+  entry: Main.main,
+},
+
+id: a -> a,
+id: \x. x,
+show-all: List a -> Text where a has inspect,
+show-all: \xs. inspect xs,
+eq-show: a -> a -> Text
+  where a has inspect =,
+eq-show: \x y. "\(inspect x) \(inspect y) \(inspect (= x y))",
+main: [(inspect (id 1)) (show-all [1 2]) (eq-show 1 1)],

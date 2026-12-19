@@ -1,0 +1,11 @@
+;; expect: "abc"
+;; spec 0.2 "wasm extensions" (A14-6): extern is the whole right side and needs a type annotation
+project {
+  entry: Main.main,
+},
+
+Crypto: {
+  sha256: Text -> Text,
+  sha256: extern "wasm_modules/ext_pure.wasm" "echo",
+},
+main: Crypto.sha256 "abc",

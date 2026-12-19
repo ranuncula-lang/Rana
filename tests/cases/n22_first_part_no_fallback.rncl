@@ -1,0 +1,16 @@
+;; error: E0447
+;; N22: if the first part a is found as the inner namespace main.a, the rest is looked up only inside it (it does not go back to the outer a)
+project {
+  entry: Main.main,
+},
+
+A: {
+  x: 1,
+},
+
+Main: {
+  main: A.x,
+  A: {
+    y: 2,
+  },
+},

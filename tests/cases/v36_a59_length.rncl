@@ -1,0 +1,15 @@
+;; expect: [3 2 2 2 5 9]
+;; spec 0.10 "Common names" (A59): length for List, Array, Set, Map (pairs) and Text (grapheme clusters); it can be listed in (has ...)
+project { entry: Main.main, },
+
+xs: List (has length),
+xs: ["ab" [1 2 3] (Set.of [7])],
+
+main: [
+  (length [1 2 3])
+  (length (Array.of [1 2]))
+  (length (Set.of [1 2 2]))
+  (length %{"a" 1 "b" 2})
+  (length "he\u{301}llo")
+  (+ (fold + 0 (map length xs)) (length xs))
+],

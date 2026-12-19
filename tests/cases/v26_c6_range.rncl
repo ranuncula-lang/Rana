@@ -1,0 +1,9 @@
+;; out: [[0.5 1.5] [1 2] [] [2]]
+;; 0.26 (C-6) spec "list.range": numbers from a adding 1 each time, not beyond the end b (b is included if reached exactly)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect [(List.range 1/2 2) (List.range 1 5/2) (List.range 3 2) (List.range 2 2)]),
+},

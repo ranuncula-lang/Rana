@@ -1,0 +1,7 @@
+;; error: E0108
+;; D45 / spec "Numeric literals": a syntax error unless everything after - is a number form
+project { entry: Main.main, },
+Main: {
+ 
+  main: -1abc,
+},

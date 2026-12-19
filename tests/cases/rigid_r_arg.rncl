@@ -1,0 +1,13 @@
+;; expect: 3
+;; a sum type at an argument position is on the using side, so r is an ordinary type variable
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: (Num -> Maybe Num) -> Num,
+  f: \p1. case p1 3
+    | None -> 0
+    | Some p2 -> p2,
+  main: f Some,
+},

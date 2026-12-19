@@ -1,0 +1,11 @@
+;; error: E0702
+;; D55: a module that does not export ranuncula_abi_version is an error at load time
+project {
+  entry: Main.main,
+},
+
+Main: {
+  answer: Num -> Num,
+  answer: extern "wasm_modules/ext_noabi.wasm" "answer",
+  main: 1,
+},

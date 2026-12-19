@@ -1,0 +1,13 @@
+;; error: E0445
+;; spec 0.2 "Aliases" (A14-3): names starting with _ are not visible through an alias either
+project {
+  entry: Main.main,
+},
+
+Geo: {
+  _k: 1,
+},
+Main: {
+  G: Geo,
+  main: G._k,
+},

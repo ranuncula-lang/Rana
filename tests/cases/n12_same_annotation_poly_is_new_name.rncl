@@ -1,0 +1,13 @@
+;; expect: "x"
+;; warning: W0002
+;; N12 / spec "Definitions and type annotations": giving a name with outer instances an annotation of the same type, followed by a definition that does not specialize the type,
+;; defines a new name, with a warning that the outer name is hidden
+project {
+  entry: Main.main,
+},
+
+Main: {
+  inspect: a -> Text,
+  inspect: \p1. "x",
+  main: inspect 1,
+},

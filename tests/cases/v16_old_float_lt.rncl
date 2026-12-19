@@ -1,0 +1,9 @@
+;; error: E0562
+;; spec 0.16.0: the old name float.lt is not kept (renamed to float.lt?)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Float.lt 1.0f 1.0f,
+},

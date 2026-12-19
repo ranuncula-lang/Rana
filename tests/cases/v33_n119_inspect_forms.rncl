@@ -1,0 +1,5 @@
+;; expect: ["\"\\u{0}\\u{1F}\\u{7F}\\u{80}\\u{9B}\\u{9F}\"" "\"\\n\\t\\r\"" "\"\\u{1B}[2J\"" "Some \"\\u{85}\""]
+;; N119: the forms of the escapes (the same as in diagnostics, S5); \n, \t and \r stay as they are
+project { entry: Main.main, },
+
+main: [(inspect "\u{0}\u{1F}\u{7F}\u{80}\u{9B}\u{9F}") (inspect "\n\t\r") (inspect "\u{1B}[2J") (inspect (Some "\u{85}"))],

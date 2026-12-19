@@ -1,0 +1,8 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: spec "#extern": how to write it)
+project { entry: Main.main, },
+Main: {
+ 
+  #extern(f (-> Num Num) "wasm_modules/ext_pure.wasm"),
+  main: 1,
+},

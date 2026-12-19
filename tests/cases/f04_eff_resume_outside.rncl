@@ -1,0 +1,6 @@
+;; error: E0380
+;; spec "Handlers": resume is only inside an arm
+project { entry: Main.main, },
+
+f: \x. resume x,
+main: 1,

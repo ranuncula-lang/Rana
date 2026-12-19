@@ -1,0 +1,14 @@
+;; expect: 0
+;; warning: W0005
+;; N17 / spec "Namespaces of the initial environment": the user namespace List takes precedence, with a warning
+project {
+  entry: Main.main,
+},
+
+List: {
+  add: \p1 p2. 0,
+},
+
+Main: {
+  main: List.add 1 2,
+},

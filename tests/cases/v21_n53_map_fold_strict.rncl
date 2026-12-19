@@ -1,0 +1,13 @@
+;; out: [stderr] forced
+;; out: 7
+;; N53: fold over a Map also evaluates the intermediate value to weak head normal form at each step
+project {
+  entry: Main.main,
+},
+
+Main: {
+  bad: Debug.trace "forced" 0,
+  main: Io.println (inspect (%{1 1 2 2} |> fold (\(p3 Num) (p1 Num). case = p1 1
+      | True -> bad
+      | False -> 7) 0)),
+},

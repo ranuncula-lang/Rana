@@ -1,0 +1,12 @@
+;; expect: ["zero" "one" "many"]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  describe: \(n Num). case n
+      | 0 -> "zero"
+      | 1 -> "one"
+      | _ -> "many",
+  main: [(describe 0) (describe 1) (describe 7)],
+},

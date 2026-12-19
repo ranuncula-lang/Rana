@@ -1,0 +1,9 @@
+;; error: E0506
+;; reference 0.11 (N136): a namespace that defines none of the types of the holes and does not declare the name cannot hold the implementation
+project { entry: Main.main, },
+
+A: { type T: | T, },
+B: { conv: _a -> _b, },
+C: { B.conv @A.T @Num: \_. 1, },
+
+Main: { main: 0, },

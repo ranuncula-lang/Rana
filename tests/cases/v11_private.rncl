@@ -1,0 +1,16 @@
+;; expect: 5
+project {
+  entry: Main.main,
+},
+
+Util: {
+  sum-sq: \(p1 Num) (p2 Num). + (_sq p1) (_sq p2),
+  _sq: \(p3 Num). * p3 p3,
+  Inner: {
+    y: _sq 2,
+  },
+},
+
+Main: {
+  main: + (Util.sum-sq 1 2) (- Util.Inner.y 4),
+},

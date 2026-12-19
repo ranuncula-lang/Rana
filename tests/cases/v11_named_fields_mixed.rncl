@@ -1,0 +1,9 @@
+;; error: E0335
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | C (x Num) Num,
+  main: 1,
+},

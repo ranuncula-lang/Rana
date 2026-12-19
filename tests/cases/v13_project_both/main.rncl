@@ -1,0 +1,9 @@
+;; error: E0602
+;; 0.2 (A14-5): two project { } in the program are an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: 1,
+},

@@ -1,0 +1,11 @@
+;; error: E0704
+;; spec "Declarations": module files are relative to the project folder
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: Num -> Num,
+  f: extern "wasm_modules/none.wasm" "f",
+  main: f 1,
+},

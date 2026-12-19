@@ -1,0 +1,10 @@
+;; expect: [2 2 1 1 1 1 1 2 1 0 1]
+;; spec "Counting strings": counted in grapheme clusters (UAX #29, Unicode 18.0)
+;; two flags, flag+RI, ZWJ family, e+combining accent, क्ष (GB9c), क्+ZWJ+ष, Hangul syllables, a+ZWJ+b, emoji with skin tone, empty, Prepend+a
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(length "🇯🇵🇺🇸") (length "🇯🇵🇺") (length "👨‍👩‍👧") (length "é") (length "क्ष") (length "क्‍ष") (length "각") (length "a‍b") (length "👍🏽") (length "") (length "؀a")],
+},

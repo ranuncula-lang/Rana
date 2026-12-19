@@ -1,0 +1,9 @@
+;; expect: [(Ok -1.5) (Ok 2) (Err InvalidNumber) (Err InvalidNumber)]
+;; 0.23 (D61): text.to-float was removed and merged into text.to-num. Forms with f are not accepted
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Text.to-num "~1.5") (Text.to-num "2") (Text.to-num "1.") (Text.to-num "1.5f")],
+},

@@ -1,0 +1,9 @@
+;; expect: [False True]
+;; spec "Counting strings": comparison is by code point sequence without normalization (é and e+combining accent are not equal)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(= "é" "é") (< "Z" "a")],
+},

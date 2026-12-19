@@ -1,0 +1,9 @@
+;; expect: "InvalidRegex \"x\""
+;; spec "Error": invalid-regex was added
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: inspect (InvalidRegex "x"),
+},

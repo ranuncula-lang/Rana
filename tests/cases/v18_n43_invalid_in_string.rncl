@@ -1,0 +1,7 @@
+;; error: E0104
+;; N43 / spec 0.18.0 "Source encoding": invalid bytes inside a string literal are an error too (not turned into replacement characters)
+project { entry: Main.main, },
+Main: {
+ 
+  main: "aÿb",
+},

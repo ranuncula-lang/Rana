@@ -1,0 +1,10 @@
+#!/usr/bin/env -S rana run
+;; D50: a #! line at the start is a comment. This file can be run directly
+project {
+  entry: Main.main,
+},
+main: do {
+  Io.println "shebang",
+  args <- Io.args,
+  Io.println (inspect args),
+},

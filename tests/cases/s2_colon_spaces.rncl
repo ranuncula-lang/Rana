@@ -1,0 +1,9 @@
+;; expect: 3
+;; spec 0.2 "Form" (A13): spaces around : are free
+project {
+  entry: Main.main,
+},
+
+a : 1,
+b:2,
+main : + a b,

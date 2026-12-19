@@ -1,0 +1,5 @@
+;; expect: "a 3 2 \\(x {y}"
+;; A52: \( ) holds one expression; its inner parentheses are counted, and \\( is a literal \(
+project { entry: Main.main, },
+
+main: "a \((+ 1 (2))) 2 \\(x {y}",

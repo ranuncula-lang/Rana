@@ -1,0 +1,12 @@
+;; expect: 1
+;; lazy evaluation: unused arguments are not evaluated
+project {
+  entry: Main.main,
+},
+
+Main: {
+  loop: \p1. loop p1,
+  main: case True
+      | True -> 1
+      | False -> loop 0,
+},

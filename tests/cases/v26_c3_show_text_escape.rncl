@@ -1,0 +1,12 @@
+;; out: "a\r\n\t\"\\"
+;; out: "\u{0}\u{7}\u{7F}\u{85}\u{200B}\u{3164}\u{FEFF}\u{A0}\u{2028}"
+;; out: " é 👨‍👩‍👧 ❤️ 🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+;; 0.26 (C-3) spec "show format": Text escapes ", \, line feed, tab and carriage return (\r), and prints other control characters and invisible characters
+;; (except U+0020) as \u{...} (uppercase, no leading 0). U+200D, U+FE0F and tag characters are printed as is
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: collect [(Io.println (inspect "a\r\n\t\"\\")) (Io.println (inspect "\u{0}\u{7}​ㅤ﻿  ")) (Io.println (inspect " é 👨‍👩‍👧 ❤️ 🏴󠁧󠁢󠁥󠁮󠁧󠁿"))],
+},

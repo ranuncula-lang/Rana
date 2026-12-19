@@ -1,0 +1,13 @@
+;; expect: ["True" "True" "True" "False" "[Main.Small Main.Medium Main.Large]"]
+;; example of spec "#derive": constructors are compared in definition order; if equal, fields from first to last
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Size: | Small | Medium | Large
+    derive = inspect <,
+  type Version: | Version (major Num) (minor Num)
+    derive = <,
+  main: [(inspect (< Small Large)) (inspect (< (Version 1 9) (Version 2 0))) (inspect (< (Version 2 1) (Version 2 3))) (inspect (> (Version 2 1) (Version 2 1))) (inspect (List.sort [Large Small Medium]))],
+},

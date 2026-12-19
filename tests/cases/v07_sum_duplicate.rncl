@@ -1,0 +1,10 @@
+;; error: E0340
+;; spec "#sum: defining sum types": duplicate constructor names are an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type X: | A | A,
+  main: 0,
+},

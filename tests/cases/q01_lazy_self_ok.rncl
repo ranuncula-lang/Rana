@@ -1,0 +1,12 @@
+;; expect: 1
+;; 0.4 (A35): a lazy self-referential list is allowed (the right side is a constructor application and the reference is in its arguments)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  ones: Cons 1 ones,
+  main: case ones
+    | Nil -> 0
+    | Cons p1 p2 -> p1,
+},

@@ -1,0 +1,8 @@
+;; error: E0551
+;; a list applied to an index points to List.get
+project {
+  entry: Main.main,
+},
+
+xs: [1 2 3],
+main: xs 0,

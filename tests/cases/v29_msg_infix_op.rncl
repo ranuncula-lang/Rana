@@ -1,0 +1,7 @@
+;; error: E0550
+;; an operator written between its arguments
+project {
+  entry: Main.main,
+},
+
+main: "a" + "b",

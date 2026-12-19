@@ -1,0 +1,18 @@
+;; expect: [1 120]
+;; D67: inside an expression, an earlier binding is visible to later ones, and a binding sees itself (recursion)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [{
+      b: 1,
+      a: b,
+      a,
+    } {
+      fact: \(p1 Num). case = p1 0
+        | True -> 1
+        | False -> * p1 (fact (- p1 1)),
+      fact 5,
+    }],
+},

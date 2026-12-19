@@ -1,0 +1,5 @@
+;; error: R0010
+;; spec "Tests" (A43-14): Test.run-io fails on an Io operation other than standard input and output
+project { entry: Main.main, },
+
+main: Test.run-io [] (Fail.to-result (Io.read-file "x")),

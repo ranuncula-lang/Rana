@@ -1,0 +1,17 @@
+;; out: ["Main.Mine" "Main.Some 1" "True"]
+;; warning: W0003
+;; warning: W0004
+;; warning: W0004
+;; 0.26 (A-4) spec "Types": users may define names of the prelude and standard library. The user's definition takes precedence, with a warning about hiding
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Order: | Mine
+    derive = inspect,
+  type Opt: | Some Num
+    derive = inspect,
+  not: \(p1 Bool). p1,
+  main: Io.println (inspect [(inspect Mine) (inspect (Some 1)) (inspect (not True))]),
+},

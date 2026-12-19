@@ -1,0 +1,16 @@
+;; expect: "Colors.Red"
+;; spec "Name lookup": types of other namespaces are also referred to by full name from root
+project {
+  entry: Main.main,
+},
+
+Colors: {
+  type Color: | Red | Green
+    derive = inspect,
+},
+
+Main: {
+  f: Colors.Color -> Text,
+  f: \p1. inspect p1,
+  main: f Colors.Red,
+},

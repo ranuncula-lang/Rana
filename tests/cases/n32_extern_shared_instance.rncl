@@ -1,0 +1,13 @@
+;; out: 102
+;; N32 (decided in 0.15): declaring the same file with several #extern shares the same instance (_initialize starts the count at 100)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  a: Unit -> Io Num,
+  a: extern "wasm_modules/ext_wasi.wasm" "count",
+  b: Unit -> Io Num,
+  b: extern "wasm_modules/ext_wasi.wasm" "count",
+  main: then (\p1. Io.println (inspect p1)) (then (\p2. b Unit) (a Unit)),
+},

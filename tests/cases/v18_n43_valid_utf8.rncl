@@ -1,0 +1,9 @@
+;; expect: "あ😀é"
+;; N43 / spec 0.18.0 "Source encoding": valid UTF-8 (3-byte, 4-byte and 2-byte characters) is read as is
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: "あ😀é",
+},

@@ -1,0 +1,11 @@
+;; error: E0432
+;; spec "Declarations": Io can only be the outermost part of the return type
+project {
+  entry: Main.main,
+},
+
+Main: {
+  echo: Num -> Maybe (Io Num),
+  echo: extern "wasm_modules/ext_pure.wasm" "echo",
+  main: 1,
+},

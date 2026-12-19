@@ -1,0 +1,12 @@
+;; out: 101
+;; out: 102
+;; N35 (decided in 0.15): can be declared with a non-function type Io a, and is called each time the Io runs
+project {
+  entry: Main.main,
+},
+
+Main: {
+  tick: Io Num,
+  tick: extern "wasm_modules/ext_wasi.wasm" "count",
+  main: then (\p1. Io.println (inspect p1)) (then (\p2. tick) (then (\p3. Io.println (inspect p3)) tick)),
+},

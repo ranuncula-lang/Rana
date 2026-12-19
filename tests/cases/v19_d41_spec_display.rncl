@@ -1,0 +1,9 @@
+;; expect: ["rei" "20" "Some \"rei\"" "[\"a\"]"]
+;; D41 / example of spec "display"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(display "rei") (display 20) (display (Some "rei")) (display ["a"])],
+},

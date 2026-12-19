@@ -1,0 +1,9 @@
+;; expect: "ab"
+;; spec "String literals": a `"` in the middle of an identifier ends the identifier
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: cat "a" "b",
+},

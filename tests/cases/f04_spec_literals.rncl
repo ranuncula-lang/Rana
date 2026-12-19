@@ -1,0 +1,33 @@
+;; out: [1 2 3]
+;; out: []
+;; out: [1 2 3 4]
+;; out: [1 2 3 4 5]
+;; out: %{"a" 1 "b" 2}
+;; out: Set.of [1 2 3]
+;; out: Array.of [1 2 3]
+;; out: Bytes.of [0 255]
+;; out: #re("a+")
+;; spec "Literals" (A10, A34): the example block
+project { entry: Main.main, },
+
+xs: [1 2 3],
+e: List Num,
+e: [],
+r1: [1 .. 5],           ; [1 2 3 4]
+r2: [1 ..= 5],          ; [1 2 3 4 5]
+m: %{"a" 1 "b" 2},
+s: Set.of [1 2 3],
+a: Array.of [1 2 3],
+b: Bytes.of [0 255],
+re: #re("a+"),
+main: do {
+  Io.println (inspect xs),
+  Io.println (inspect e),
+  Io.println (inspect r1),
+  Io.println (inspect r2),
+  Io.println (inspect m),
+  Io.println (inspect s),
+  Io.println (inspect a),
+  Io.println (inspect b),
+  Io.println (inspect re),
+},

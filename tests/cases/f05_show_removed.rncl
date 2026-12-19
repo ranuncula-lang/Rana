@@ -1,0 +1,5 @@
+;; error: E0447
+;; A53: `show` is not defined anymore
+project { entry: Main.main, },
+
+main: show 1,

@@ -1,0 +1,14 @@
+;; out: [stderr] captured: hello
+;; out: done
+;; spec "Standard effects": Io operations can be received by handlers too
+project { entry: Main.main, },
+
+quiet: \c. handle c
+  | Io.println t -> do {
+    Io.eprintln "captured: \(t)",
+    resume Unit,
+  },
+main: do {
+  quiet (Io.println "hello"),
+  Io.println "done",
+},

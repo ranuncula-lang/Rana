@@ -1,0 +1,13 @@
+;; error: E0403
+;; spec "Types of bindings in expressions": a binding inside an expression is not polymorphic in itself
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. {
+      twice: \p2. + p2 p2,
+      Cons (display (twice 3)) (Cons (twice "ab") Nil),
+    },
+  main: f 0,
+},

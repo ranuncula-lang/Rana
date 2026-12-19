@@ -1,0 +1,7 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: N26 (decided in 0.13.0): the first atom of #case is the value. Applications are bracketed)
+project { entry: Main.main, },
+Main: {
+ 
+  main: #case(partial-compare 1 2 (some lt  true) (_  false)),
+},

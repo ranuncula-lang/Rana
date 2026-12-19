@@ -1,0 +1,12 @@
+;; error: E0469
+;; spec "Coherence": two or more instances with the same name and type are an error at definition time
+project {
+  entry: Main.main,
+},
+
+Main: {
+  describe: _a -> Text,
+  describe @Num: \p1. "a",
+  describe @Num: \p2. "b",
+  main: describe 0,
+},

@@ -1,0 +1,9 @@
+;; out: Err (IoError "bad_utf8_link: contains a name that is not valid UTF-8")
+;; N60: err (io-error ...) if the result of io.real-path is not valid UTF-8. bad_utf8_link is a symbolic link created during test setup
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect p1)) (Fail.to-result (Io.real-path "bad_utf8_link")),
+},

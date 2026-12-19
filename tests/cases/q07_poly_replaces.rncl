@@ -1,0 +1,12 @@
+;; error: E0505
+;; Q7 (0.2, A8-3): an implementation without `@Type` is an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: _a -> Text,
+  f @Num: \p1. "int",
+  f: \p2. "any",
+  main: f 1,
+},

@@ -1,0 +1,17 @@
+;; out: hi
+;; out: 0
+;; spec (A43-7): a computation with fewer effects can be used where more are expected
+project { entry: Main.main, },
+
+hi: Eff {Io} Unit,
+hi: Io.println "hi",
+f: Eff {Io (Fail Error)} Num,
+f: do {
+  hi,
+  n <- Text.to-num "x",
+  pure n,
+},
+main: do {
+  n <- Fail.catch (\e. 0) f,
+  Io.println (inspect n),
+},

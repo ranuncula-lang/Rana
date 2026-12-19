@@ -1,0 +1,13 @@
+;; error: R0009
+;; spec "Handlers" (A43-9): resume can be used at most once
+project { entry: Main.main, },
+
+effect Ask a {
+  ask: Unit -> a,
+},
+twice: \c. handle c
+  | Ask.ask _ -> do {
+    x <- resume 1,
+    resume 2,
+  },
+main: Eff.run (twice (Ask.ask Unit)),

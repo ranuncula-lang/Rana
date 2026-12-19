@@ -1,0 +1,13 @@
+;; expect: 14
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Three-d: | ThreeD (x Num) (y Num) (z Num),
+  len2: \(p Three-d). {
+      (ThreeD x y z): p,
+      + (* x x) (+ (* y y) (* z z)),
+    },
+  main: len2 (ThreeD 1 2 3),
+},

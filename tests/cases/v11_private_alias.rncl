@@ -1,0 +1,14 @@
+;; error: E0445
+project {
+  entry: Main.main,
+},
+
+Util: {
+  x: 5,
+  _p: 1,
+},
+
+Main: {
+  U: Util,
+  main: U._p,
+},

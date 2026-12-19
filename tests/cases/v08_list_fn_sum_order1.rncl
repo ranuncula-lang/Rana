@@ -1,0 +1,9 @@
+;; error: E0403
+;; spec "Value representation": a function type and Maybe Num are different types (regardless of element order)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(\p1 p2. 5) (Some 1)],
+},

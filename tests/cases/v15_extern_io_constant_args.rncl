@@ -1,0 +1,11 @@
+;; out: 0
+;; spec "Declarations": a function declared with a non-function type Io a is called with empty argument bytes
+project {
+  entry: Main.main,
+},
+
+Main: {
+  arglen: Io Num,
+  arglen: extern "wasm_modules/ext_wasi.wasm" "arglen",
+  main: then (\p1. Io.println (inspect p1)) arglen,
+},

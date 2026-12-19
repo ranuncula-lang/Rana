@@ -1,0 +1,9 @@
+;; expect: [1.5f Float.nan Float.nan Float.nan]
+;; spec "Rules of arithmetic": Float mod is a - |b| * floor(a / |b|) computed step by step
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(mod 5.5f 2.0f) (mod -1.0f Float.inf) (mod Float.inf 2.0f) (mod 1.0f 0.0f)],
+},

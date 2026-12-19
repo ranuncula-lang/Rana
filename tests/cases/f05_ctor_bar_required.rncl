@@ -1,0 +1,6 @@
+;; error: E0298
+;; A49: `|` before every constructor, also the first
+project { entry: Main.main, },
+
+type Color: Red | Green,
+main: 1,

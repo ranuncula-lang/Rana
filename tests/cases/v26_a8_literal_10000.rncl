@@ -1,0 +1,9 @@
+;; out: True
+;; 0.26 (A-8) spec "Numeric literals": Num literals with an absolute exponent of 10000 or less are always accepted
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect (= 1e10000 (^ 10 10000))),
+},

@@ -1,0 +1,14 @@
+;; expect: 14
+;; spec 0.2 "{ } blocks" (A1, A1-2): bindings in { } see each other in any order, and the last line is the value
+project {
+  entry: Main.main,
+},
+
+type Three: | Three Num Num Num,
+len2: \p. {
+  total: + (sq x) (+ (sq y) (sq z)),
+  sq: \n. * n n,
+  (Three x y z): p,
+  total,
+},
+main: len2 (Three 1 2 3),

@@ -1,0 +1,9 @@
+;; error: E0562
+;; reference 0.11 (A68-29): `nan` without a namespace is removed; it is `Float.nan`
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: nan,
+},

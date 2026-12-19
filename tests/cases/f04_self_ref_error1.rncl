@@ -1,0 +1,6 @@
+;; error: E0530
+;; spec "Self-reference" (A35): judged by the written form, not the type
+project { entry: Main.main, },
+
+f: get-or (\x. x) (Some f),
+main: 1,

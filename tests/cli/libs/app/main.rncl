@@ -1,0 +1,10 @@
+project { entry: Main.main, libs: ["../geo-lib" "../json"], },
+
+p: Geo.Point,
+p: (Geo.Point 3 4),
+
+main: do {
+  Io.println (inspect p),
+  Io.println "\(Geo.dist2 p)",
+  Io.println (Json.quote "a"),
+},

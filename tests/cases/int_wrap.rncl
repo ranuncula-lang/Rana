@@ -1,0 +1,9 @@
+;; expect: 9223372036854775808
+;; 0.13.0: Num is arbitrary precision, so it does not overflow beyond the 64-bit range
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: + 9223372036854775807 1,
+},

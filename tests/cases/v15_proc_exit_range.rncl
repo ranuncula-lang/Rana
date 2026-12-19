@@ -1,0 +1,11 @@
+;; out: [exit 1]
+;; spec "Extensions": the range of proc_exit exit codes is handled as for io.exit (300 gives 1)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  quit: Unit -> Io Unit,
+  quit: extern "wasm_modules/ext_wasi.wasm" "quit_big",
+  main: quit Unit,
+},

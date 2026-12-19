@@ -1,0 +1,6 @@
+;; expect: 3
+;; warning: W0014
+;; a value block without bindings warns (the same as ( ))
+project { entry: Main.main, },
+
+main: { + 1 2, },

@@ -1,0 +1,11 @@
+;; out: True
+;; reference "Random numbers": Random.seed-of -1 gives the same sequence as feeding 2^64 - 1 to SplitMix64 (5 values compared)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: \(s Num) c. Eff.run (Random.with-seed (Random.seed-of s) c),
+  draws: \(p1 Num). r p1 (collect (List.repeat 5 (Random.int 0 1000000000))),
+  main: Io.println (inspect (= (draws -1) (draws (- (^ 2 64) 1)))),
+},

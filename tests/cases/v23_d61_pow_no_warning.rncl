@@ -1,0 +1,10 @@
+;; expect: ["0.25" "1.4142135623730951f"]
+;; no-warning
+;; 0.23 (D61): no warning for integer exponent literals or math.pow
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (^ 2 -2)) (inspect (Math.pow 2.0f 0.5f))],
+},

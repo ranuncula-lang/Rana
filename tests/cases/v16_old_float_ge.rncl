@@ -1,0 +1,9 @@
+;; error: E0562
+;; spec 0.16.0: the old name float.ge is not kept (renamed to float.ge?)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Float.ge 1.0f 1.0f,
+},

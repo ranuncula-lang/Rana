@@ -1,0 +1,13 @@
+;; error: E0466
+;; 0.26 (C-8) spec "list.sum": list.product is a name with instances only for Num and Float (not Text)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type V: | V Num,
+  * @V: \p1 p2. case p1
+      | V a -> (case p2
+          | V b -> V (* a b)),
+  main: List.product [(V 2)],
+},

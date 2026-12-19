@@ -1,0 +1,10 @@
+;; error: E0420
+;; spec "String literals": "x"abc is the string "x" and the identifier abc
+project {
+  entry: Main.main,
+},
+
+Main: {
+  abc: 1,
+  main: "x" abc,
+},

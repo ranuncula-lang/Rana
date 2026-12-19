@@ -1,0 +1,11 @@
+;; error: E0407
+;; spec "Kind checking": the type of a type annotation is a type with all type arguments supplied
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x: Maybe,
+  x: 1,
+  main: 0,
+},

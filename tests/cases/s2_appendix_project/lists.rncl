@@ -1,0 +1,14 @@
+; lists.rncl
+Lists: {
+  describe: List Num -> Text,
+  describe: \xs. case xs
+    | [] -> "empty"
+    | [x] -> "one: \(x)"
+    | [a b] -> "two: \(a) and \(b)"
+    | [first ..mid last] -> "\(first) to \(last), \(length mid) between",
+
+  sum-pairs: List Num -> List Num,
+  sum-pairs: \xs. case xs
+    | [a b ..rest] -> Cons (+ a b) (sum-pairs rest)
+    | rest -> rest,
+},

@@ -1,0 +1,8 @@
+;; expect: [(Ok 1) (Err "e")]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Maybe.to-result "e" (Some 1)) (Maybe.to-result "e" None)],
+},

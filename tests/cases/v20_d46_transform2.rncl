@@ -1,0 +1,10 @@
+;; expect: ["True" "True" "True" "True" "[1 0 2 0 3]" "[]" "[3 1 2]" "[[1 2] [3 4] [5]]" "[]" "[\"b\" \"a\" \"c\"]" "[3 2 1]"]
+;; D46 / spec "List": split-at, partition (order kept), zip and zip-with (end at the shorter), intersperse, unique (keeps the first), chunk, sort-by
+project {
+  entry: Main.main,
+},
+
+Main: {
+  xs: [1 2 3],
+  main: [(inspect (= (List.split-at 1 xs) (Pair [1] [2 3]))) (inspect (= (List.partition (\(p1 Num). > p1 1) [3 1 2]) (Pair [3 2] [1]))) (inspect (= (List.zip xs ["a" "b"]) [(Pair 1 "a") (Pair 2 "b")])) (inspect (= (List.zip-with + xs [10]) [11])) (inspect (List.intersperse 0 xs)) (inspect (List.intersperse 0 (List.drop 3 xs))) (inspect (List.unique [3 1 3 2 1])) (inspect (List.chunk 2 [1 2 3 4 5])) (inspect (List.chunk 0 xs)) (inspect (List.sort-by (\(p2 Text) (p3 Text). compare (length p2) (length p3)) ["b" "a" "c"])) (inspect (List.sort-by (\(p4 Num) (p5 Num). compare p5 p4) [2 3 1]))],
+},

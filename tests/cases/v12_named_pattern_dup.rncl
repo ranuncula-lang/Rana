@@ -1,0 +1,11 @@
+;; error: E0489
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | C (x Num) (y Num),
+  f: \p1. case p1
+      | C (x) (x a) -> x,
+  main: 1,
+},

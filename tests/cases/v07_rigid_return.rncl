@@ -1,0 +1,11 @@
+;; error: E0404
+;; spec "Checking value definitions": r is a rigid type variable at the return position too
+project {
+  entry: Main.main,
+},
+
+Main: {
+  bad2: Num -> Maybe Num,
+  bad2: \p1. \p2 p3. 5,
+  main: 0,
+},

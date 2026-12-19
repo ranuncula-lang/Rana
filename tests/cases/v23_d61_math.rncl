@@ -1,0 +1,9 @@
+;; expect: ["2" "4" "-2" "3" "-3" "-1" "0" "2.0f" "3.0f" "1.4142135623730951f" "1.4142135623730951f" "1.0f" "1.5" "8.0f" "0.0f" "1.0f"]
+;; 0.23 (D61) spec "math": floor ceil round round-away have Num and Float instances. sqrt etc. take Num and return Float. math.pow
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Math.round 5/2)) (inspect (Math.round 7/2)) (inspect (Math.round -5/2)) (inspect (Math.round-away 5/2)) (inspect (Math.round-away -5/2)) (inspect (Math.floor -1/2)) (inspect (Math.ceil -1/2)) (inspect (Math.round 2.5f)) (inspect (Math.round-away 2.5f)) (inspect (Math.sqrt 2)) (inspect (Math.sqrt 2.0f)) (inspect (Math.exp 0)) (inspect (Math.abs -3/2)) (inspect (Math.pow 2.0f 3.0f)) (inspect (Math.sin 0)) (inspect (Math.cos 0))],
+},

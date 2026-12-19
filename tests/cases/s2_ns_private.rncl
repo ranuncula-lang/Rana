@@ -1,0 +1,10 @@
+;; error: E0445
+;; spec 0.2 "ns": names starting with _ are visible only in the namespace and inside it
+project {
+  entry: Main.main,
+},
+
+Math: {
+  _half: \x. / x 2,
+},
+main: Math._half 4,

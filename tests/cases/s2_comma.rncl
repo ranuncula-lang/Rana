@@ -1,0 +1,7 @@
+;; expect: [1 2 3]
+;; spec 0.2 "Comments and spaces" (A9): , outside strings is a space
+project {
+  entry: Main.main,
+},
+
+main: [1 2 3],

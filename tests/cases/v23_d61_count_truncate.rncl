@@ -1,0 +1,11 @@
+;; expect: ["[1 2]" "[3]" "[7 7]" "[]" "[[1 2] [3]]" "abab" "  ab" "0.33" "Array.of [1 2]" "[1 2] / [3]"]
+;; 0.23 (D61) spec "Rules of arithmetic": counts, sizes, lengths, widths and digit counts are truncated to integers
+project {
+  entry: Main.main,
+},
+
+Main: {
+  xs: [1 2 3],
+  sp: List.split-at 2.9 xs,
+  main: [(inspect (List.take 5/2 xs)) (inspect (List.drop 2.5 xs)) (inspect (List.repeat 2.9 7)) (inspect (List.chunk 1/2 xs)) (inspect (List.chunk 2.5 xs)) (Text.repeat 2.5 "ab") (Text.pad-start 4.9 " " "ab") (Num.to-fixed 2.7 1/3) (inspect (Array.take 2.5 (Array.of [1 2 3]))) (cat (inspect (Pair.first sp)) (cat " / " (inspect (Pair.second sp))))],
+},

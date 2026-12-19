@@ -1,0 +1,9 @@
+;; expect: ["Lt" "Gt" "Eq" "Eq" "Some Lt" "None" "Some Gt" "Gt" "3" "2.5f" "(~ Float.inf)" "False" "True"]
+;; spec 0.17.0: the prelude's comparisons, math.abs and show without if return the same results as before
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (compare False True)) (inspect (compare True False)) (inspect (compare True True)) (inspect (compare False False)) (inspect (partial-compare 1.0f 2.0f)) (inspect (partial-compare 1.0f Float.nan)) (inspect (partial-compare "b" "a")) (inspect (compare 5 2)) (inspect (Math.abs -3)) (inspect (Math.abs -2.5f)) (inspect (~ Float.inf)) (inspect (< True False)) (inspect (max False True))],
+},

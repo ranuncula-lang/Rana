@@ -1,0 +1,9 @@
+;; expect: ["Unit" "True" "Eq" "Some Eq" "False" "IoError \"x\"" "FileNotFound \"a\""]
+;; 0.13.0: Unit has = show <, Error has = show
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect Unit) (inspect (= Unit Unit)) (inspect (compare Unit Unit)) (inspect (partial-compare Unit Unit)) (inspect (= InvalidNumber DivisionByZero)) (inspect (IoError "x")) (inspect (FileNotFound "a"))],
+},

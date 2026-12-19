@@ -1,0 +1,11 @@
+;; expect: ["6" "other"]
+;; A48: line breaks and indentation have no meaning
+project { entry: Main.main, },
+
+total:
+xs |> fold +
+     0,
+xs: [1 2
+3],
+describe: \n. case n | 0 -> "zero" | _ -> "other",
+main: [(inspect total) (describe 5)],

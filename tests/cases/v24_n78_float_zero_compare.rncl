@@ -1,0 +1,9 @@
+;; out: [(Some Eq) (Some Eq)]
+;; decided in 0.24 (N78): Float ~0.0f and 0.0f give some eq (Num 0 and -0 are the same number)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect [(partial-compare -0.0f 0.0f) (partial-compare 0.0f -0.0f)]),
+},

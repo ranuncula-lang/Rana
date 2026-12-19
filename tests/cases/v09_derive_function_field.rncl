@@ -1,0 +1,11 @@
+;; error: E0342
+;; spec "#derive": specifying show for a type whose fields contain function types is an error at definition time
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type F: | F (Num -> Num)
+    derive inspect,
+  main: 1,
+},

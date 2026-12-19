@@ -1,0 +1,9 @@
+;; expect: 1
+;; spec "Rules of arithmetic": ^ 0 0 is 1
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: ^ 0 0,
+},

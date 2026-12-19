@@ -1,0 +1,33 @@
+;; stdin: 21
+;; stdin: x
+;; out: 42
+;; out: error: bad number x
+;; out: error: no input
+;; spec "(has ...)" (A61): Fail (has display) gathers the failures of different types in an Eff computation
+project { entry: Main.main, },
+
+type ParseError: | BadNumber Text,
+display @ParseError: \(BadNumber t). "bad number \(t)",
+type InputError: | NoInput,
+display @InputError: \_. "no input",
+
+parse: Text -> Result ParseError Num,
+parse: \t. case Text.to-num t
+  | Ok n -> Ok n
+  | Err _ -> Err (BadNumber t),
+
+read-number: Eff {Io (Fail (has display))} Num,
+read-number: do {
+  line <- Io.read-line,
+  s <- Fail.from-maybe NoInput line,
+  n <- parse s,
+  pure (* n 2),
+},
+
+once: Eff {Io} Unit,
+once: do {
+  r <- Fail.catch (\e. "error: \(e)") (map display read-number),
+  Io.println r,
+},
+
+main: do { once, once, once, },

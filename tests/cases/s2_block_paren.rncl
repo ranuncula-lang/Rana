@@ -1,0 +1,7 @@
+;; expect: 3
+;; spec 0.2 "{ } blocks": { e } is (e)
+project {
+  entry: Main.main,
+},
+
+main: ( + 1 2 ),

@@ -1,0 +1,6 @@
+;; error: E0388
+;; A50: an uppercase name binds a namespace or a namespace alias, not a value
+project { entry: Main.main, },
+
+Five: 5,
+main: 1,

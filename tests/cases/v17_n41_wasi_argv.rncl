@@ -1,0 +1,14 @@
+;; out: wasm_modules/ext_wasi.wasm
+;; out: one
+;; out: t�o
+;; args: one t\xffo
+;; N41 / spec 0.17.1 "Extensions": WASI argv[0] is the path written in #extern, followed by the same arguments as io.args (argv is returned joined with line feeds)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  argv: Io Text,
+  argv: extern "wasm_modules/ext_wasi.wasm" "argv",
+  main: then (\p1. Io.println p1) argv,
+},

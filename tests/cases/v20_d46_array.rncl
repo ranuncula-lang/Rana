@@ -1,0 +1,10 @@
+;; expect: ["Array.of [1 2 3]" "Array.of [0 1 2 3]" "Array.of [1 2 3 3]" "Array.of [3 1 2]" "Array.of [(Array.of [3 1 2]) (Array.of [3])]" "9" "True" "Array.of [1 2 3]" "Some 3" "Array.of [1 1 2 2]" "True" "Array.of [4 2 6 6]" "Array.of [3 2 1 3]" "Some 1" "None" "Array.of [1 4 7]" "Array.of [0 0]"]
+;; D46 / end of spec "List": arrays get the same functions as array.* except list.iterate
+project {
+  entry: Main.main,
+},
+
+Main: {
+  a: Array.of [3 1 2 3],
+  main: [(inspect (Array.range 1 3)) (inspect (Array.indices a)) (inspect (Array.sort a)) (inspect (Array.unique a)) (inspect (Array.chunk 3 a)) (inspect (Array.sum a)) (inspect (= (Array.split-at 1 a) (Pair (Array.of [3]) (Array.of [1 2 3])))) (inspect (flatten (Array.of [(Array.of [1]) (Array.of [2 3])]))) (inspect (Array.last a)) (inspect (flatten (map (\(p1 Num). Array.of [p1 p1]) (Array.of [1 2])))) (inspect (empty? (filter (\(p2 Num). > p2 5) a))) (inspect (Array.map-with-index (\(p3 Num) (p4 Num). + p3 p4) (Array.of [4 1 4 3]))) (inspect (reverse a)) (inspect (Array.minimum a)) (inspect (Array.find (\(p5 Num). > p5 5) a)) (inspect (Array.range-by 3 1 9)) (inspect (Array.repeat 2 0))],
+},

@@ -1,0 +1,13 @@
+;; expect: Some #record(G.User (name "rei") (age 20))
+project {
+  entry: Main.main,
+},
+
+G: {
+  type U: | User (name Text) (age Num)
+    derive = inspect,
+},
+
+Main: {
+  main: Some #record(G.User (age 20) (name "rei")),
+},

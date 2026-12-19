@@ -1,0 +1,8 @@
+;; error: E0110
+project { entry: Main.main })
+Main: {
+ 
+  #sum(P: (pair Num Num)),
+  (pair a b): pair 1 2,
+  main: 1,
+},

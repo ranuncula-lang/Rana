@@ -1,0 +1,11 @@
+;; expect: [1 0 0]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  first-or-zero: \(m Maybe (List Num)). case m
+      | Some (Cons x _) -> x
+      | _ -> 0,
+  main: [(first-or-zero (Some [1 2])) (first-or-zero (Some [])) (first-or-zero None)],
+},

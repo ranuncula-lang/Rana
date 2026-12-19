@@ -1,0 +1,6 @@
+;; error: E0297
+;; spec "Reserved words" (A2, A43): resume is reserved
+project { entry: Main.main, },
+
+resume: 1,
+main: 1,

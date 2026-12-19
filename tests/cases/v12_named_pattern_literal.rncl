@@ -1,0 +1,13 @@
+;; expect: ["unit square" "4.0f" "1.5f"]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Shape: | Rect (name Text) (x Float) (y Float) (w Float) (h Float) | Circle (name Text) (x Float) (y Float) (r Float),
+  describe: \(s Shape). case s
+      | Rect (name "unit") (w 1.0f) (h 1.0f) -> "unit square"
+      | Rect (w width) (h height) -> inspect (* width height)
+      | Circle (r radius) -> inspect radius,
+  main: [(describe (Rect "unit" 0.0f 0.0f 1.0f 1.0f)) (describe (Rect "b" 0.0f 0.0f 2.0f 2.0f)) (describe (Circle "c" 0.0f 0.0f 1.5f))],
+},

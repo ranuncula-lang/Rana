@@ -1,0 +1,9 @@
+;; error: E0101
+;; D39 / example of spec "Invisible characters": U+200B after x
+project { entry: Main.main, },
+Main: {
+ 
+  x: 1,
+  y: x​,
+  main: y,
+},

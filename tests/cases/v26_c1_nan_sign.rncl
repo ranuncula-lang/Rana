@@ -1,0 +1,12 @@
+;; out: [Gt Gt Gt Gt Gt Gt]
+;; out: [Lt Gt]
+;; 0.26 (C-1) spec "Rules of arithmetic": NaN results of operations have a positive sign. ~ and math.abs change only the sign (~ nan has a negative sign).
+;; so the result of float.total-compare is determined (positive NaN is greater than inf, negative NaN is less than (~ inf))
+project {
+  entry: Main.main,
+},
+
+Main: {
+  t: \(p1 Float). Float.total-compare p1 Float.inf,
+  main: then (\p2. Io.println (inspect [(Float.total-compare (~ Float.nan) (~ Float.inf)) (t (Math.abs (~ Float.nan)))])) (Io.println (inspect [(t (- Float.inf Float.inf)) (t (/ 0.0f 0.0f)) (t (* 0.0f Float.inf)) (t (Math.sqrt -1.0f)) (t (mod Float.inf 1.0f)) (t Float.nan)])),
+},

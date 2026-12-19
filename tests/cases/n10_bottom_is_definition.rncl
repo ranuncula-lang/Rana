@@ -1,0 +1,11 @@
+;; expect: 1
+;; N10 / spec "Definitions and type annotations": bottom : a is a value definition referring to the value a
+project {
+  entry: Main.main,
+},
+
+Main: {
+  a: 1,
+  bottom: a,
+  main: bottom,
+},

@@ -1,0 +1,11 @@
+;; error: runtime error [R0004]: the value requires its own result to be computed (infinite loop)
+;; 0.27 (D65, 0.27.1): text of runtime failures (English only)
+;; 0.4 (A35): a constructor application may refer to itself, but this one needs its own result
+project {
+  entry: Main.main,
+},
+
+Main: {
+  xs: Cons (+ 1 (List.sum xs)) Nil,
+  main: List.sum xs,
+},

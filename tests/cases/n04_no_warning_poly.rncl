@@ -1,0 +1,11 @@
+;; expect: "mine"
+;; warning: W0004
+;; spec "Hiding": a name without instances (not) can be hidden. Since 0.26 (A-4), hiding a prelude name gives a warning
+project {
+  entry: Main.main,
+},
+
+Main: {
+  not: \p1. "mine",
+  main: not 1,
+},

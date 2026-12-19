@@ -1,0 +1,7 @@
+;; error: :6:11: syntax error [E0296]
+;; S4: read as a value, `Rect q 1` does not check either (`q` is not defined), so no hint is given
+project { entry: Main.main, },
+type Rect: | Rect Num Num
+  derive inspect,
+r: Rect q 1,
+main: r,

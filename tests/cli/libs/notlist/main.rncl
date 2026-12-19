@@ -1,0 +1,2 @@
+project { entry: Main.main, libs: nope, },
+main: 1,

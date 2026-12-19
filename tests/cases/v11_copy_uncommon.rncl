@@ -1,0 +1,9 @@
+;; error: E0518
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Shape: | Rect (name Text) (w Float) (h Float) | Circle (name Text) (r Float),
+  main: #copy(Rect (Circle "c" 1.0f) (w 5.0f)),
+},

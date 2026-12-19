@@ -1,0 +1,7 @@
+;; error: E0558
+;; spec "(has ...)" (A61)
+project { entry: Main.main, },
+
+xs: List (has =),
+xs: [1],
+main: 1,

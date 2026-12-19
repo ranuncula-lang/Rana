@@ -1,0 +1,13 @@
+;; expect: "$3 / $6"
+;; reference 0.11 (A71): an implementation of a name of the initial environment (List.sum, inspect) in the namespace of the type
+project { entry: Main.main, },
+
+Money: {
+  type Money: | Money Num,
+  List.sum @Money: \ms. Money (List.sum (map (\(Money m). m) ms)),
+  inspect @Money: \(Money m). cat "$" (display m),
+},
+
+Main: {
+  main: cat (inspect (List.sum [(Money.Money 1) (Money.Money 2)])) (cat " / " (inspect (List.sum [(Money.Money 6)]))),
+},

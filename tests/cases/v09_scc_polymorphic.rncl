@@ -1,0 +1,13 @@
+;; expect: ["1" "a"]
+;; spec "Inferring namespace bindings": definitions without annotation are inferred per group of mutual references and generalized per group
+project {
+  entry: Main.main,
+},
+
+Main: {
+  pick: \p1 p2. case p1
+      | True -> p2
+      | False -> again p1 p2,
+  again: \p3 p4. pick True p4,
+  main: [(inspect (pick False 1)) (pick True "a")],
+},

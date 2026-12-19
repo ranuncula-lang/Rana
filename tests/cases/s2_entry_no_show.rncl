@@ -1,0 +1,7 @@
+;; error: E0545
+;; spec 0.2 "The entry value" (A20-1): neither Io nor a type with show is a check error
+project {
+  entry: Main.main,
+},
+
+main: \x. x,

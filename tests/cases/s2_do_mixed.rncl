@@ -1,0 +1,10 @@
+;; error: E0403
+;; spec 0.2 "do" (A18-4): one do does not mix Maybe, Result e and Io
+project {
+  entry: Main.main,
+},
+
+main: do {
+  x <- Some 1,
+  Io.println "x",
+},

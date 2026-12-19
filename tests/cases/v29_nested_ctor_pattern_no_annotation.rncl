@@ -1,0 +1,19 @@
+;; expect: ["7" "1" "2" "7" "2" "2" "Main.C 1 2" "4"]
+;; nested constructor patterns in a function without a type annotation: the inner value is a sum type value, not a function
+project {
+  entry: Main.main,
+},
+
+type T: | A | C Num Num | D (x Num) (y Num) derive = inspect,
+k: \m. case m
+  | Some (Some x) -> x
+  | Some None -> 1
+  | None -> 2,
+k2: \m. case m
+  | Some (Some x) -> x
+  | _ -> 2,
+f: \p. case p
+  | Pair (C a b) _ -> inspect (C a b)
+  | Pair _ (D (y q)) -> inspect q
+  | _ -> "",
+main: [(inspect (k (Some (Some 7)))) (inspect (k (Some None))) (inspect (k None)) (inspect (k2 (Some (Some 7)))) (inspect (k2 (Some None))) (inspect (k2 None)) (f (Pair (C 1 2) A)) (f (Pair A (D 3 4)))],

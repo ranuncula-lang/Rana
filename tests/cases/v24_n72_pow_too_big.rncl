@@ -1,0 +1,9 @@
+;; error: R0001
+;; decided in 0.24 (N72): a power whose result is too large is an implementation limit (runtime failure)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect (Num.denominator (^ 3 (^ 2 60)))),
+},

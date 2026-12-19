@@ -1,0 +1,13 @@
+;; expect: "%{1 2}"
+;; spec "Namespaces of the initial environment": the names used by expansions always point to the prelude (here %{ } uses the prelude's Map.of, not the user's Map.of)
+project {
+  entry: Main.main,
+},
+
+Map: {
+  of: \p1. 0,
+},
+
+Main: {
+  main: inspect %{1 2},
+},

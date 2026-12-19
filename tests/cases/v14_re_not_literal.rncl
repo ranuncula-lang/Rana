@@ -1,0 +1,10 @@
+;; error: E0275
+;; spec "#re": one string literal inside the brackets
+project {
+  entry: Main.main,
+},
+
+Main: {
+  p: "a",
+  main: #re(p),
+},

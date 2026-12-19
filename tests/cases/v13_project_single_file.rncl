@@ -1,0 +1,11 @@
+;; expect: 7
+;; 0.2 (A14-4, A14-5): a single source can hold project { }; it is read (its spec is compared and warns)
+;; warning: W0010
+project {
+  spec: 0.13,
+  entry: Main.main,
+},
+
+Main: {
+  main: 7,
+},

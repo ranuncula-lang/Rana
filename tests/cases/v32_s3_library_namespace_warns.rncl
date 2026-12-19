@@ -1,0 +1,10 @@
+;; expect: 2
+;; warning: W0005
+;; S3: hiding a namespace of the standard library (List) stays a warning
+project { entry: Main.main, },
+
+List: {
+  two: 2,
+},
+
+main: List.two,

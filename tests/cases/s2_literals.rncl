@@ -1,0 +1,29 @@
+;; out: [1 2 3]
+;; out: []
+;; out: %{"a" 1 "b" 2}
+;; out: Set.of [1 2 3]
+;; out: Array.of [1 2 3]
+;; out: Bytes.of [0 255]
+;; out: #re("a+")
+;; spec 0.2 "Literals" (A10)
+project {
+  entry: Main.main,
+},
+
+xs: [1 2 3],                 ; List
+e: List Num,
+e: [],                       ; empty List
+m: %{"a" 1 "b" 2},          ; Map: keys and values alternate
+s: Set.of [1 2 3],
+a: Array.of [1 2 3],
+b: Bytes.of [0 255],
+r: #re("a+"),                ; regex: a pattern error is a check error
+main: do {
+  Io.println (inspect xs),
+  Io.println (inspect e),
+  Io.println (inspect m),
+  Io.println (inspect s),
+  Io.println (inspect a),
+  Io.println (inspect b),
+  Io.println (inspect r),
+},

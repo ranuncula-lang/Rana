@@ -1,0 +1,13 @@
+;; out: Err (FileNotFound "_no_such_v26/x.txt")
+;; out: True
+;; 0.26 (D-1) spec "io.write-file": err (file-not-found path) if the parent folder is missing, err (io-error ...) if the path is a folder
+project {
+  entry: Main.main,
+},
+
+Main: {
+  io-error?: \(p1 Result Error Unit). case p1
+      | Err (IoError _) -> True
+      | _ -> False,
+  main: then (\p2. then (\p3. then (\p4. Io.println (inspect (io-error? p4))) (Fail.to-result (Io.write-file "cases" "a"))) (Io.println (inspect p2))) (Fail.to-result (Io.write-file "_no_such_v26/x.txt" "a")),
+},

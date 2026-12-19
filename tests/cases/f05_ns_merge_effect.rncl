@@ -1,0 +1,12 @@
+;; expect: "rei"
+;; A50: an effect and a namespace with the same name in the same place are one namespace
+project { entry: Main.main, },
+
+G: {
+  effect Ask a { ask: Unit -> a, },
+  Ask: {
+    with: \v c. handle c
+      | Ask.ask _ -> resume v,
+  },
+},
+main: Eff.run (G.Ask.with "rei" (G.Ask.ask Unit)),

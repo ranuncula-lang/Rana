@@ -1,0 +1,9 @@
+;; expect: ["ababab" "" "" "b🇯🇵a" "ababx" "x00" "xyz" "xyz" "True" "False" "aéaéx"]
+;; D46 / spec "text.repeat", "text.reverse", "text.pad-start", "text.pad-end", "text.empty?": lengths in graphemes; the last repetition is cut
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Text.repeat 3 "ab") (Text.repeat 0 "x") (Text.repeat -1 "x") (reverse "a🇯🇵b") (Text.pad-start 5 "ab" "x") (Text.pad-end 3 "0" "x") (Text.pad-start 1 "0" "xyz") (Text.pad-start 9 "" "xyz") (inspect (empty? "")) (inspect (empty? " ")) (Text.pad-start 5 "aé" "x")],
+},

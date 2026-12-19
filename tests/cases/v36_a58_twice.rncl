@@ -1,0 +1,7 @@
+;; error: E0469
+;; spec 0.10 (A58): two implementations for the same types are an error
+project { entry: Main.main, },
+convert: _a -> _b,
+convert @Num @Text: \n. display n,
+convert @Num @Text: \n. "x",
+main: 1,

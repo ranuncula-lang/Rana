@@ -1,0 +1,12 @@
+;; expect: ["Main.P 1 \"a\"" "Main.Q" "<Main.P 1 \"a\">"]
+;; D41 / spec "#derive": display is the same string as show. Usable in #fmt
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | P Num Text | Q
+    derive inspect display,
+  t: P 1 "a",
+  main: [(display t) (display Q) "<\(t)>"],
+},

@@ -1,0 +1,10 @@
+;; out: Ok ["cases/glob_fixture/sub" "cases/glob_fixture/sub/c.txt" "cases/glob_fixture/sub/deep" "cases/glob_fixture/sub/deep/d.txt" "cases/glob_fixture/sub/deep/e.md"]
+;; out: Ok ["cases/glob_fixture/a.txt" "cases/glob_fixture/sub/c.txt" "cases/glob_fixture/sub/deep/d.txt"]
+;; N64: a trailing ** matches that part itself and every file and folder below it. A leading ** is zero or more folders
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. collect (map (\(p2 Result Error (List Text)). Io.println (inspect p2)) p1)) (collect [(Fail.to-result (Io.glob "cases/glob_fixture/sub/**")) (Fail.to-result (Io.glob "**/glob_fixture/**/*.txt"))]),
+},

@@ -1,0 +1,10 @@
+;; expect: ["3" "\"o\"" "\"e\""]
+;; spec "Io and input/output": the prelude's Run also has accessors Run.code, Run.out and Run.err
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: (Run 3 "o" "e"),
+  main: [(inspect (Run.code r)) (inspect (Run.out r)) (inspect (Run.err r))],
+},

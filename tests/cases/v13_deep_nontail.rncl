@@ -1,0 +1,12 @@
+;; expect: 20000100000
+;; spec "Recursion depth": the depth of non-tail recursion is not limited by the OS stack size
+project {
+  entry: Main.main,
+},
+
+Main: {
+  sum: \(p1 Num). case = p1 0
+      | True -> 0
+      | False -> + p1 (sum (- p1 1)),
+  main: sum 200000,
+},

@@ -1,0 +1,11 @@
+;; error: E0404
+;; spec "Checking value definitions": in a definition of a sum-type value, the return type r is a rigid type variable
+project {
+  entry: Main.main,
+},
+
+Main: {
+  bad: Maybe Num,
+  bad: \p1 p2. 5,
+  main: 0,
+},

@@ -1,0 +1,17 @@
+;; spec 0.5 "Namespaces" (A14, A50)
+;; out: 1
+project { entry: Main.main, },
+
+Geo: {
+  type Rect: | Rect (w Num) (h Num),
+  area: \(Rect w h). * w h,
+  _helper: 1,
+  Shapes: {
+    unit: (Rect 1 1),   ; the specification writes `unit: Rect 1 1` (N104)
+  },
+},
+
+Main: {
+  S: Geo.Shapes,
+  main: Io.println "\(Geo.area S.unit)",
+},

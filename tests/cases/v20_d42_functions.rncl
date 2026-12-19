@@ -1,0 +1,10 @@
+;; expect: ["Set.of [1 2 3 5]" "Set.of [2 3]" "Set.of [1 3]" "True" "False" "Set.of [2 3]" "6" "Set.of [2 3]" "Set.of [4]" "3" "Set.of []" "True"]
+;; D42 / spec "Set": set.* functions (union, intersection, difference, subset?, filter, fold in ascending order, remove, singleton, size)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  s: Set.of [3 1 2],
+  main: [(inspect (Set.union s (Set.of [5 1]))) (inspect (Set.intersection s (Set.of [2 3 9]))) (inspect (Set.difference s (Set.of [2]))) (inspect (Set.subset? (Set.of [1 2]) s)) (inspect (Set.subset? (Set.of [1 4]) s)) (inspect (filter (\(p1 Num). > p1 1) s)) (inspect (fold (\(p3 Num) (p2 Num). + p2 p3) 0 s)) (inspect (Set.remove 1 s)) (inspect (Set.singleton 4)) (inspect (length s)) (inspect (Set.remove 1 (Set.singleton 1))) (inspect (= (to-list (fold (\(p5 Set Num) (p4 Num). Set.insert p4 p5) Set.empty s)) [1 2 3]))],
+},

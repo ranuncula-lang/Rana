@@ -1,0 +1,9 @@
+;; expect: "😀"
+;; Q13 / spec "String literals": \u{...} has 1 to 6 hex digits
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: "😀",
+},

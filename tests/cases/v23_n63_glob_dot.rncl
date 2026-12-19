@@ -1,0 +1,13 @@
+;; out: Ok ["cases/glob_fixture/a.txt"]
+;; out: Ok ["cases/glob_fixture/.hidden.txt"]
+;; out: Ok ["cases/glob_fixture/.hidden.txt"]
+;; out: Ok ["cases/glob_fixture/.hdir/x.txt"]
+;; out: Ok []
+;; N63: * and ** do not match names starting with .. They match only when the pattern part starts with .
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. collect (map (\(p2 Result Error (List Text)). Io.println (inspect p2)) p1)) (collect [(Fail.to-result (Io.glob "cases/glob_fixture/*.txt")) (Fail.to-result (Io.glob "cases/glob_fixture/.*.txt")) (Fail.to-result (Io.glob "cases/glob_fixture/.hidden.txt")) (Fail.to-result (Io.glob "cases/glob_fixture/.hdir/**/*.txt")) (Fail.to-result (Io.glob "cases/glob_fixture/**/x.txt"))]),
+},

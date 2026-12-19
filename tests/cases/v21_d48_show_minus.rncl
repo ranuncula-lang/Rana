@@ -1,0 +1,9 @@
+;; expect: ["-3" "-1.5f" "-1.5e-8f" "(~ Float.inf)" "Some -3" "[-1 2]"]
+;; D48: show prints negative numbers as -3, -1.5, -1.5e-8. Negative infinity stays (~ inf)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect -3) (inspect -1.5f) (inspect -1.5e-8f) (inspect (~ Float.inf)) (inspect (Some -3)) (inspect [-1 2])],
+},

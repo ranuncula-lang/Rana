@@ -1,0 +1,9 @@
+;; error: E0447
+;; spec 0.17.0: if was removed from the prelude. Branches are written with #case
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: if- True 1 2,
+},

@@ -1,0 +1,11 @@
+;; error: E0505
+project {
+  entry: Main.main,
+},
+
+Main: {
+  d: _a -> Text,
+  d @Num: \p1. "i",
+  d: \p2. "x",
+  main: 1,
+},

@@ -1,0 +1,10 @@
+;; out: 1
+;; 0.26 (A-3) spec "Sources to read": the binding sequence is the content of namespace main, so main.x also refers to it
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x: 1,
+  main: Io.println (inspect Main.x),
+},

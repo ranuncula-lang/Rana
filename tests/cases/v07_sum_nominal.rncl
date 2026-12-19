@@ -1,0 +1,12 @@
+;; error: E0403
+;; spec "Nominal types": types with different names are different even if their content has the same shape
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Box a: | Box a,
+  f: Maybe Num -> Num,
+  f: \p1. p1 0 (\p2. p2),
+  main: f (Box 1),
+},

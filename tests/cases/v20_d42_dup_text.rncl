@@ -1,0 +1,9 @@
+;; expect: Set.of ["a"]
+;; 0.2: Set.of and Bytes.of are ordinary functions, so there is no literal check (0.1 test: D42 / spec "#set": "a" and "\u{61}" are literals of the same value)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Set.of ["a" "a"],
+},

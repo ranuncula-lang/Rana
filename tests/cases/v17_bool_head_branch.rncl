@@ -1,0 +1,12 @@
+;; expect: ["yes" "no"]
+;; spec 0.17.0 "Bool": the core style of putting a Bool value at the head of an application remains (c a b is a if c is true)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  pick: \b. case b
+    | True -> "yes"
+    | False -> "no",
+  main: [(pick (= 1 1)) (pick (= 1 2))],
+},

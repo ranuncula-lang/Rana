@@ -1,0 +1,13 @@
+;; expect: ["#record(Main.User (name \"rei\") (age 20))" "#record(Main.User (name \"rei\") (age 20))" "#record(Main.User (name \"rei\") (age 21))" "rei"]
+;; spec 0.2 "#record and #copy" (A17)
+project {
+  entry: Main.main,
+},
+
+type User: | User (name Text) (age Num)
+  derive inspect,
+u: #record(User (name "rei") (age 20)),   ; by name; every field is needed
+v: (User "rei" 20),                        ; by position
+w: #copy(User u (age 21)),                 ; a copy with some fields changed
+n: User.name u,                            ; accessor
+main: [(inspect u) (inspect v) (inspect w) n],

@@ -1,0 +1,18 @@
+;; expect: ["1000" "499500" "[0 1 2]" "500"]
+;; D40: many elements (balanced tree), and after removing half
+project {
+  entry: Main.main,
+},
+
+Main: {
+  build: \(i Num) (m Map Num Num). case = i 1000
+      | True -> m
+      | False -> build (+ i 1) (Map.insert (mod (* i 7919) 1000) (mod (* i 7919) 1000) m),
+  drop: \(i Num) (m Map Num Num). case = i 1000
+      | True -> m
+      | False -> drop (+ i 2) (Map.remove i m),
+  m: build 0 Map.empty,
+  main: [(inspect (length m)) (inspect (fold (\(p3 Num) (p2 Num). + p2 p3) 0 m)) (inspect (case Map.keys m
+      | Cons a (Cons b (Cons c _)) -> [a b c]
+      | _ -> [])) (inspect (length (drop 0 m)))],
+},

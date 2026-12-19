@@ -1,0 +1,16 @@
+;; stdin-esc: a\nb\r
+;; stdin-noeol
+;; out: ["a" "b\r"]
+;; out: ["a" "b\r"]
+;; out: ["x" "y\rz" "w"]
+;; decided in 0.27 (N80): io.read-line keeps \r not followed by \n as line content, as text.lines does
+project {
+  entry: Main.main,
+},
+
+Main: {
+  lines: \u. then (\(p1 Maybe Text). case p1
+      | None -> pure Nil
+      | Some s -> then (\(p2 List Text). pure (Cons s p2)) (lines u)) Io.read-line,
+  main: then (\p3. Io.println (inspect (Text.lines "x\r\ny\rz\nw"))) (then (\p4. Io.println (inspect (Text.lines "a\nb\r"))) (then (\(p5 List Text). Io.println (inspect p5)) (lines 0))),
+},

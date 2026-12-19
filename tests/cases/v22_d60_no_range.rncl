@@ -1,0 +1,9 @@
+;; expect: 8
+;; D60: there are no range comments. Even with ;; after ;;, the comment runs to the end of the line
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: + 3 5,
+},

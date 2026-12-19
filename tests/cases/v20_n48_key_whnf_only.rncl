@@ -1,0 +1,10 @@
+;; out: 1
+;; N48: keys are evaluated only to weak head normal form (k in some k is not evaluated). With nothing to compare against, the inside is not looked at
+project {
+  entry: Main.main,
+},
+
+Main: {
+  k: Debug.trace "forced" 0,
+  main: Io.println (inspect (length (Map.singleton (Some k) "v"))),
+},

@@ -1,0 +1,12 @@
+;; expect: ["[10 21 32]" "[2]" "[4 16]" "[1 1 2 2]" "[3 2 1]" "[1 2 3 4]" "[1 2 3]" "[1 2]" "[3]" "[]" "[1 2 3]" "[1 2]" "[3 1]"]
+;; D46 / spec "List": transforming functions (map-index, filter, filter-map, concat-map, reverse, append, concat, take, drop, take-while, drop-while)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  xs: [1 2 3],
+  main: [(inspect (List.map-with-index (\(p1 Num) (p2 Num). + p1 (* p2 10)) xs)) (inspect (filter (\(p3 Num). = p3 2) xs)) (inspect (List.filter-map (\(p4 Num). case = (mod p4 2) 0
+      | True -> Some (* p4 p4)
+      | False -> None) [1 2 3 4])) (inspect (then (\(p5 Num). [p5 p5]) [1 2])) (inspect (reverse xs)) (inspect (cat xs [4])) (inspect (flatten [[1] [] [2 3]])) (inspect (List.take 2 xs)) (inspect (List.drop 2 xs)) (inspect (List.take -1 xs)) (inspect (List.drop -1 xs)) (inspect (List.take-while (\(p6 Num). < p6 3) xs)) (inspect (List.drop-while (\(p7 Num). < p7 3) [1 3 1]))],
+},

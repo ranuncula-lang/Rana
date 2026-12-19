@@ -1,0 +1,10 @@
+;; expect: ["{x}" "a\tb 1" "" "plain"]
+;; D41 / spec "#fmt": 0.2 (A26): { is an ordinary {; escapes are interpreted normally outside interpolation
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x: 1,
+  main: ["{x}" "a\tb \(x)" "" "plain"],
+},

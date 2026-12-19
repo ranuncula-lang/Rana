@@ -1,0 +1,8 @@
+;; error: E0101
+;; D39: format characters (Cf; the bidi override U+202E) cannot be used in identifiers
+project { entry: Main.main, },
+Main: {
+ 
+  ab‮cd: 1,
+  main: 1,
+},

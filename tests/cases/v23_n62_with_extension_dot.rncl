@@ -1,0 +1,9 @@
+;; out: ["a.json" "a..json" "a" "a.json"]
+;; N62: path.with-extension removes one leading . if the new extension starts with .. Just "." is empty (removes the extension)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect [(Path.with-extension ".json" "a.csv") (Path.with-extension "..json" "a.csv") (Path.with-extension "." "a.csv") (Path.with-extension "json" "a.csv")]),
+},

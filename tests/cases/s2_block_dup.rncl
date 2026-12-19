@@ -1,0 +1,11 @@
+;; error: E0348
+;; spec 0.2 "{ } blocks": the same name bound twice in one { } is an error
+project {
+  entry: Main.main,
+},
+
+main: {
+  x: 1,
+  x: 2,
+  x,
+},

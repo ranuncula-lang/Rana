@@ -1,0 +1,15 @@
+;; expect: "box"
+;; accessor in the constructor's namespace within the same namespace (rect.name)
+project {
+  entry: Main.main,
+},
+
+Geo: {
+  type Shape: | Rect (name Text) (w Float),
+  s: Rect "box" 2.0f,
+  n: Shape.name s,
+},
+
+Main: {
+  main: Geo.n,
+},

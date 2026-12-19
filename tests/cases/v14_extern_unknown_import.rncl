@@ -1,0 +1,11 @@
+;; error: E0435
+;; spec "import": a module with imports that cannot be provided is an error at load time
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: Unit -> Io Unit,
+  f: extern "wasm_modules/ext_envimport.wasm" "f",
+  main: f Unit,
+},

@@ -1,0 +1,10 @@
+;; error: E0445
+;; 0.4 (A37): a private constructor cannot be used in a pattern outside its namespace
+project { entry: Main.main, },
+
+Pos: {
+  type Positive: | _Positive Num,
+  make: _Positive,
+},
+main: case Pos.make 1
+  | Pos._Positive n -> n,

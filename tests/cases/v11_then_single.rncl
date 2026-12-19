@@ -1,0 +1,9 @@
+;; error: E0460
+;; N102: the entry type keeps the type variable of Err, so it is not decided (E0460)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Ok 1,
+},

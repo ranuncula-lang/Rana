@@ -1,0 +1,5 @@
+;; error: E0373
+;; 0.4 (A42): `->` after lambda parameters is an error that suggests `.`
+project { entry: Main.main, },
+
+main: (\x -> x) 1,

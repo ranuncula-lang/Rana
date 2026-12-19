@@ -1,0 +1,14 @@
+;; expect: ["Main.Point 1 2" "#record(Main.Acc (count 1) (items [2]))" "Main.Box [1]" "lazy" "strict" "True" "3"]
+;; spec 0.10 "Strict fields" (A62): `!` fields are evaluated when the constructor's value is; `!` does not change =, inspect or patterns
+project { entry: Main.main, },
+
+type Point: | Point !Num !Num derive inspect =,
+type Acc: | Acc (count !Num) (items (List Num)) derive inspect,
+type Box: | Box !(List Num) derive inspect,
+type Lazy: | Lazy Num,
+
+boom: Debug.trace "forced" 1,
+lz: case (Lazy boom) | Lazy _ -> "lazy",
+st: case (Point boom 2) | Point _ _ -> "strict",
+
+main: [(inspect (Point 1 2)) (inspect (Acc 1 [2])) (inspect (Box [1])) lz st (inspect (= (Point 1 2) (Point 1 2))) (inspect (Acc.count (Acc 3 [])))],

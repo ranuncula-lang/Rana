@@ -1,0 +1,11 @@
+;; out: [stderr] forced
+;; out: 1
+;; N48 (decided in 0.20): keys are always evaluated to weak head normal form when inserted (map.singleton). Evaluating k is traced on standard error (0.2: a value cannot refer to itself, so Debug.trace marks the evaluation)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  k: Debug.trace "forced" 0,
+  main: Io.println (inspect (length (Map.singleton k "v"))),
+},

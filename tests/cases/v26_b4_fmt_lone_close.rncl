@@ -1,0 +1,10 @@
+;; out: 1}y}
+;; 0.26 (B-4) spec "#fmt": 0.2 (A26): } after an interpolation is an ordinary character
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x: 1,
+  main: Io.println "\(x)}y}",
+},

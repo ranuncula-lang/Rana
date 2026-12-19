@@ -1,0 +1,17 @@
+;; expect: ["zero" "other" "help" "other"]
+;; N42 / spec 0.17.1 "Expansion stages", "#case": = for literal patterns points to the prelude's = even if the user defines =
+project {
+  entry: Main.main,
+},
+
+Main: {
+  =: a -> a -> Bool,
+  =: \p1 p2. True,
+  f: \(p3 Num). case p3
+      | 0 -> "zero"
+      | _ -> "other",
+  g: \(p4 Text). case p4
+      | "help" -> "help"
+      | _ -> "other",
+  main: [(f 0) (f 5) (g "help") (g "x")],
+},

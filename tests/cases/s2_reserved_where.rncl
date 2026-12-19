@@ -1,0 +1,8 @@
+;; error: E0297
+;; spec 0.2 "Reserved words": the 12 reserved words cannot be names
+project {
+  entry: Main.main,
+},
+
+where: 1,
+main: 1,

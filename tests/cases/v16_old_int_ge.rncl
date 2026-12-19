@@ -1,0 +1,9 @@
+;; error: E0562
+;; spec 0.16.0: the old name num.ge is not kept (renamed to num.ge?)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Num.ge 1 1,
+},

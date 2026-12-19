@@ -1,0 +1,5 @@
+;; error: E0108
+;; N46 (decided in 0.20): for an invisible character (U+200B) after a digit too, the numeric literal rules take precedence over the invisible character rules
+project { entry: Main.main, },
+Main: {
+  main: 1​}

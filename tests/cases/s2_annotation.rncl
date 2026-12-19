@@ -1,0 +1,9 @@
+;; expect: 5
+;; spec 0.2 "Form" (A13): the type annotation and the definition are two bindings of the same name
+project {
+  entry: Main.main,
+},
+
+add: Num -> Num -> Num,
+add: \x y. + x y,
+main: add 2 3,

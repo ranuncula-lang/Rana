@@ -1,0 +1,18 @@
+;; expect: 5
+;; warning: W0006
+project {
+  entry: Main.main,
+},
+
+Util: {
+  x: 5,
+},
+
+Other: {
+  x: 6,
+},
+
+Main: {
+  Other: Util,
+  main: Other.x,
+},

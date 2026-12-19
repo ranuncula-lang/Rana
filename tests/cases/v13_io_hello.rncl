@@ -1,0 +1,12 @@
+;; out: hello, Taro
+;; stdin: Taro
+;; example of spec "Io and input/output"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. case p1
+      | Some name -> Io.println (cat "hello, " name)
+      | None -> Io.exit 1) Io.read-line,
+},

@@ -1,0 +1,7 @@
+;; error: E0562
+;; reference 0.11 (A68): `Num.to-text` is removed or renamed; the error names what to write instead
+project { entry: Main.main, },
+
+Main: {
+  main: Num.to-text 1,
+},

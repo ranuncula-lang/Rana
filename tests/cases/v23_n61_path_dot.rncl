@@ -1,0 +1,9 @@
+;; out: ["Some \"a\"" "[\"a\" \"b\"]" "Some \"a\"" "None" "[]" "None" "[\"a\" \"..\" \"b\"]" "\"a/./b\"" "Some \"b\"" "Some \"txt\""]
+;; N61: path functions treat . parts as absent (a trailing .. in path.name stays none; path.join just joins strings). .. is not cancelled (path.normalize does that). A path that is only . has no parts
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect [(inspect (Path.name "a/.")) (inspect (Path.split "a/./b")) (inspect (Path.parent "a/./b")) (inspect (Path.name ".")) (inspect (Path.split ".")) (inspect (Path.name "a/..")) (inspect (Path.split "a/../b")) (inspect (Path.join "a/." "b")) (inspect (Path.name "./b/.")) (inspect (Path.extension "./x/a.txt"))]),
+},

@@ -1,0 +1,12 @@
+;; expect: [2 7]
+;; spec 0.10 "Strict fields" (A62): a partial application evaluates nothing; #record and #copy build the same values
+project { entry: Main.main, },
+
+type Acc: | Acc (count !Num) (items (List Num)),
+type Point: | Point !Num !Num,
+
+ps: map (Point (Debug.trace "not shown" 1)) [1 2],
+a: #record(Acc (count 1) (items [])),
+b: #copy(Acc a (count 2)),
+
+main: [(length ps) (case b | Acc n _ -> + n 5)],

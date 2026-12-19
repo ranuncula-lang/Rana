@@ -1,0 +1,14 @@
+;; error: E0466
+;; D46 / spec "list.sum": only the types of the prelude's + instances have an identity (not types for which users add + instances).
+;; 0.26 (C-8): list.sum is a name with instances; user types have no instance, so it is a check error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type V: | V Num,
+  + @V: \p1 p2. case p1
+      | V a -> (case p2
+          | V b -> V (+ a b)),
+  main: List.sum [(V 1)],
+},

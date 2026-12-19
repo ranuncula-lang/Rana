@@ -1,0 +1,8 @@
+;; out: Main.add-texts: Text -> Text -> Eff {(Fail Error)} Num
+;; spec 0.5 "do" (N95): the do decides nothing else, so it is an Eff do
+;; mode: check
+add-texts: \a b. do {
+  x <- Text.to-num a,
+  y <- Text.to-num b,
+  pure (+ x y),
+},

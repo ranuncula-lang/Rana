@@ -1,0 +1,9 @@
+;; error: E0121
+;; D41 / spec "#fmt": 0.2 (A26): an empty interpolation is an empty { } block
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: "a\()",
+},

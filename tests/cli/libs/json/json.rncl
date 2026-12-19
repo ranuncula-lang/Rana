@@ -1,0 +1,4 @@
+Json: {
+  ;;; A JSON string.
+  quote: \t. "\"\(t)\"",
+},

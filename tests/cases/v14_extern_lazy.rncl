@@ -1,0 +1,13 @@
+;; expect: 1
+;; spec "Declarations": called when the result is demanded. Not called if not demanded
+project {
+  entry: Main.main,
+},
+
+Main: {
+  boom: Unit -> Num,
+  boom: extern "wasm_modules/ext_pure.wasm" "boom",
+  main: case Some (boom Unit)
+      | Some _ -> 1
+      | None -> 0,
+},

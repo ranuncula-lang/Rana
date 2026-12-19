@@ -1,0 +1,9 @@
+;; expect: [Pass (Failure "x: actual 1, expected 2")]
+;; spec 0.17.0: test.eq returns the same results without if
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Test.eq "x" 1 1) (Test.eq "x" 1 2)],
+},

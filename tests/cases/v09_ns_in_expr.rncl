@@ -1,0 +1,6 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: spec "Writing style": #ns cannot be placed inside expressions)
+project { entry: Main.main, },
+Main: {
+  main: #list(ns X {
+ ))}

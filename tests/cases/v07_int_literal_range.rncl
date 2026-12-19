@@ -1,0 +1,9 @@
+;; expect: -123456789012345678901234567890
+;; 0.13.0: Num is arbitrary precision, so integer literals beyond 64 bits can be written
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: -123456789012345678901234567890,
+},

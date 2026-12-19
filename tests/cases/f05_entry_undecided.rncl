@@ -1,0 +1,5 @@
+;; error: E0460
+;; N102: the entry's type is not decided
+project { entry: Main.main, },
+
+main: [],

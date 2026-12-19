@@ -1,0 +1,12 @@
+;; expect: 1
+;; warning: W0002
+;; N12: + with an annotation of the same type (-> a a a) followed by a polymorphic definition is a new name in namespace main
+project {
+  entry: Main.main,
+},
+
+Main: {
+  +: a -> a -> a,
+  +: \p1 p2. p1,
+  main: + 1 2,
+},

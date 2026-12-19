@@ -1,0 +1,18 @@
+;; expect: ["hello, rei" "0"]
+;; spec 0.5 "Handlers" (A43-4)
+project { entry: Main.main, },
+
+H: {
+  effect Ask a { ask: Unit -> a, },
+  greet: do {
+    name <- Ask.ask Unit,
+    pure "hello, \(name)",
+  },
+  r: Eff.run (handle greet
+    | Ask.ask _ -> resume "rei"),
+
+  catch: (e -> a) -> Eff {(Fail e) ..r} a -> Eff {..r} a,
+  catch: \h c. handle c
+    | Fail.fail e -> h e,
+},
+main: [H.r (inspect (Eff.run (H.catch (\e. 0) (Fail.fail "x"))))],

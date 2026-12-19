@@ -1,0 +1,4 @@
+;; expect: ["a" "a"]
+;; spec 0.10 "Common names" (A64): Text.graphemes makes a list of grapheme clusters, then filter works on it
+project { entry: Main.main, },
+main: filter (\c. = c "a") (Text.graphemes "abca"),

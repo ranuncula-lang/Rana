@@ -1,0 +1,9 @@
+;; expect: Ok 99999999999999999999
+;; 0.13.0: Num is arbitrary precision, so any integer form is ok regardless of the number of digits
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Text.to-num "99999999999999999999",
+},

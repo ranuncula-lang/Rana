@@ -1,0 +1,13 @@
+;; expect: ["Bytes.of [0 255 1]" "Bytes.of []" "Some (Bytes.of [7])"]
+;; 0.23 (D64) spec "Passing format": Bytes is the byte count (u32) followed by the raw bytes. Round-tripped through a function returning what it receives
+project {
+  entry: Main.main,
+},
+
+Main: {
+  echo: Bytes -> Bytes,
+  echo: extern "wasm_modules/ext_pure.wasm" "echo",
+  echo-m: Maybe Bytes -> Maybe Bytes,
+  echo-m: extern "wasm_modules/ext_pure.wasm" "echo",
+  main: [(inspect (echo (Bytes.of [0 255 1]))) (inspect (echo (Bytes.of []))) (inspect (echo-m (Some (Bytes.of [7]))))],
+},

@@ -1,0 +1,12 @@
+;; expect: 6
+;; no-warning
+;; spec "#deprecated": references from inside the same namespace do not warn
+project {
+  entry: Main.main,
+},
+
+Main: {
+  old: \(p1 Num). * p1 2
+    deprecated "use new",
+  main: old 3,
+},

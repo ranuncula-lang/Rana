@@ -1,0 +1,20 @@
+;; expect: ["Main.Some 1" "Main.Green" "True" "3" "rei" "3"]
+;; warning: W0004
+;; spec 0.2 "Defining types" (A11, A11-1, A17)
+project {
+  entry: Main.main,
+},
+
+type Maybe a: | None | Some a
+  derive inspect,
+type Color:
+  | Red
+  | Green
+  derive inspect =,
+type Point: | Point Num Num,        ; with one constructor, | can be left out
+type User: | User (name Text) (age Num),
+alias Pos: Pair Num Num,
+px: \(Point x _). x,
+pos: Pos,
+pos: (Pair 3 4),
+main: [(inspect (Some 1)) (inspect Green) (inspect (= Red Red)) (inspect (px (Point 3 0))) (User.name (User "rei" 1)) (inspect (Pair.first pos))],

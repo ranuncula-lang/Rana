@@ -1,0 +1,16 @@
+;; out: ["1" "\"a\"" "True"]
+;; out: [1 "a" True]
+;; out: 1 "a" True
+;; spec "(has ...)" (A61): a list of values of different types that all have inspect
+project { entry: Main.main, },
+
+xs: List (has inspect),
+xs: [1 "a" True],
+
+lines: map inspect xs,
+
+main: do {
+  Io.println (inspect lines),
+  Io.println (inspect xs),
+  Io.println "\(Text.join " " lines)",
+},

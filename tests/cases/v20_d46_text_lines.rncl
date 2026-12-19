@@ -1,0 +1,9 @@
+;; expect: ["[\"a\" \"b\"]" "[\"a\" \"b\" \"c\"]" "[\"a\" \"\" \"b\"]" "[\"a\\rb\"]" "[\"a\" \"b\"]" "[\"é\" \"x\"]"]
+;; D46 / spec "text.lines", "text.words", "text.chars": split at \n and \r\n, no empty line after the last line break. words splits at runs of whitespace without empties. chars per grapheme
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Text.lines "a\nb\n")) (inspect (Text.lines "a\r\nb\nc")) (inspect (Text.lines "a\n\nb")) (inspect (Text.lines "a\rb")) (inspect (Text.words "  a \t b\n")) (inspect (Text.graphemes "éx"))],
+},

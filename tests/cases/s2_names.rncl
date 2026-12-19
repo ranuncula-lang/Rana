@@ -1,0 +1,9 @@
+;; expect: ["True" "120"]
+;; spec 0.2 "Names" (A28): lowercase names may hold - and ?
+project {
+  entry: Main.main,
+},
+
+even?: \n. = (mod n 2) 0,
+fact-5: 120,
+main: [(inspect (even? 4)) (inspect fact-5)],

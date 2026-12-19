@@ -1,0 +1,10 @@
+;; expect: ["None" "None" "None" "None" "None" "None" "Some 20"]
+;; 0.23 (D61) spec "Rules of arithmetic": a non-integer position is out of range (none)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  xs: [10 20 30],
+  main: [(inspect (List.get 1/2 xs)) (inspect (Text.get 1/2 "abc")) (inspect (Array.get 3/2 (Array.of [1 2 3]))) (inspect (Array.set 1/2 9 (Array.of [1 2 3]))) (inspect (Text.slice 1/2 2 "abc")) (inspect (Text.slice 0 3/2 "abc")) (inspect (List.get 1 xs))],
+},

@@ -1,0 +1,14 @@
+; app.rncl(失敗の型をそろえる)
+App: {
+  type AppError:
+    | NoInput
+    | Bad Error
+    derive inspect =,
+
+  read-number: do {
+    line <- Io.read-line,
+    s <- Fail.from-maybe NoInput line,
+    n <- Result.map-err Bad (Text.to-num s),
+    pure (* n 2),
+  },
+},

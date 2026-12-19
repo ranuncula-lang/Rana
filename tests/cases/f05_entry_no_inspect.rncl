@@ -1,0 +1,6 @@
+;; error: E0545
+;; N102: the entry's type is decided but has no inspect
+project { entry: Main.main, },
+
+type T: | T,
+main: (T),

@@ -1,0 +1,18 @@
+;; out: ["False" "1" "c"]
+;; no-warning
+;; decided in 0.27 (N79): hiding an initial-environment name with bindings inside expressions (named arguments, pattern variables, local bindings) gives no warning
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \(not Bool). not,
+  g: \(p1 Maybe Num). case p1
+      | Some id -> id
+      | None -> 0,
+  h: \p2. {
+      max: p2,
+      max,
+    },
+  main: Io.println (inspect [(inspect (f False)) (inspect (g (Some 1))) (h "c")]),
+},

@@ -1,0 +1,11 @@
+;; expect: [11 11]
+;; N37 / spec 0.17.0 "Extensions": the state right after loading is the state after creating the instance and calling _initialize
+project {
+  entry: Main.main,
+},
+
+Main: {
+  count: Unit -> Num,
+  count: extern "wasm_modules/ext_init.wasm" "count",
+  main: [(count Unit) (count Unit)],
+},

@@ -1,0 +1,10 @@
+;; error: E0447
+;; N38 / spec 0.17.0 "Comments": the parts before and after a comment do not join (it does not become one name abcd)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  abcd: 1,
+  main: ab cd,
+},

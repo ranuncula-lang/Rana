@@ -1,0 +1,9 @@
+;; expect: [True True False True True True True False True True True True False True True]
+;; spec 0.16.0 "List of built-in functions": comparisons end their names with ? (num.*, float.*, text.*)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(= 1 1) (< 1 2) (> 1 2) (<= 2 2) (>= 3 2) (= 1.0f 1.0f) (< 1.0f 2.0f) (> 1.0f 2.0f) (<= 2.0f 2.0f) (>= 3.0f 2.0f) (= "a" "a") (< "a" "b") (> "a" "b") (<= "b" "b") (>= "c" "b")],
+},

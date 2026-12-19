@@ -1,0 +1,14 @@
+;; expect: "i"
+;; warning: W0002
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. {
+      inspect: a -> Text,
+      inspect: \(p2 Num). "i",
+      inspect p1,
+    },
+  main: f 1,
+},

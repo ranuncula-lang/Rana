@@ -1,0 +1,14 @@
+;; error: E0344
+project {
+  entry: Main.main,
+},
+
+Util: {
+  x: 5,
+},
+
+Main: {
+  U: Util,
+  U: Util,
+  main: 1,
+},

@@ -1,0 +1,9 @@
+;; expect: ["1000000" "1234.5678f" "10000001000000" "1234.5678"]
+;; spec "Numeric literals": one _ may be placed between digits and does not affect the value
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect 1_000_000) (inspect 1_234.567_8f) (inspect 1_000.000_1e1_0) (inspect 1_234.567_8)],
+},

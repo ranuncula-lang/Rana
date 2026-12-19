@@ -1,0 +1,17 @@
+;; expect: 1
+;; example of spec "Inside expressions": g refers to x (1) as of when g was defined
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. {
+      x: 1,
+      g: \p2. x,
+      {
+        x: 2,
+        g 0,
+      },
+    },
+  main: f 0,
+},

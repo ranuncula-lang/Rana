@@ -1,0 +1,12 @@
+;; expect: ["a" "b" "c"]
+;; spec 0.2 "case": a nested case is wrapped in parentheses or { }; otherwise the following | lines belong to the outer case
+project {
+  entry: Main.main,
+},
+
+f: \m n. case m
+  | 0 -> (case n
+    | 0 -> "a"
+    | _ -> "b")
+  | _ -> "c",
+main: [(f 0 0) (f 0 1) (f 1 0)],

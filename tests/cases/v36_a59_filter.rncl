@@ -1,0 +1,14 @@
+;; expect: ["[2 4]" "Array.of [2 4]" "Some 2" "None" "Set.of [2 4]" "%{\"b\" 2 \"d\" 4}"]
+;; spec 0.10 "Common names" (A59): filter for List, Array, Maybe, Set and Map k (by the values; the keys stay)
+project { entry: Main.main, },
+
+even: \x. = (mod x 2) 0,
+
+main: [
+  (inspect (filter even [1 2 3 4]))
+  (inspect (filter even (Array.of [1 2 3 4])))
+  (inspect (filter even (Some 2)))
+  (inspect (filter even (Some 3)))
+  (inspect (filter even (Set.of [4 3 2 1])))
+  (inspect (filter even %{"a" 1 "b" 2 "c" 3 "d" 4}))
+],

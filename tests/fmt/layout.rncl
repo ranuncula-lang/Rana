@@ -1,0 +1,24 @@
+;; parallel elements, comments on their own lines, wide characters and continuation lines
+名前: ["あい" "う"
+  "えお"],
+rows: Bytes.of [0 1 2 3
+     4 5 6 7
+        8 9],
+first-on-next: [
+  10 11 12
+13
+  ],
+pairs: %{ "a" 1  "b" 2 "c" 3 },
+user: #record( User (name "rei")
+(age 20) ),
+older: #copy(User user (age 21)),
+re: #re( "a+" ),
+pick: \ xs. case xs
+    ; empty
+    | [] -> None
+    ; one or more
+    | [ x ..rest ] -> Some x,
+show-it: \x. "x is \(x), next is \(+ x 1)",
+g: inspect  @Num,
+f: a -> Text
+     where a has inspect,

@@ -1,0 +1,16 @@
+;; error: E0445
+;; reference 0.11 (A71): a private name of another namespace cannot be implemented from outside
+project { entry: Main.main, },
+
+Geo: {
+  _area: _a -> Num,
+},
+
+Other: {
+  type T: | T,
+  Geo._area @T: \_. 1,
+},
+
+Main: {
+  main: 0,
+},

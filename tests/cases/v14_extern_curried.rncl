@@ -1,0 +1,12 @@
+;; expect: ["a" "c"]
+;; spec "Declarations": a declared function is an ordinary curried function
+project {
+  entry: Main.main,
+},
+
+Main: {
+  first: Text -> Text -> Text,
+  first: extern "wasm_modules/ext_pure.wasm" "first",
+  f: first "a",
+  main: [(f "b") (first "c" "d")],
+},

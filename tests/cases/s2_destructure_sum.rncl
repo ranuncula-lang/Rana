@@ -1,0 +1,10 @@
+;; error: E0501
+;; spec 0.2 "Destructuring" (A13-3): a type with two or more constructors cannot be destructured (use case)
+project {
+  entry: Main.main,
+},
+
+main: {
+  (Some x): Some 1,
+  x,
+},

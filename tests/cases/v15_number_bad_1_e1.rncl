@@ -1,0 +1,7 @@
+;; error: E0108
+;; spec "Numeric literals": errors in the position of _, after 0x and 0b, after e, and uppercase X, B, E
+project { entry: Main.main, },
+Main: {
+ 
+  main: 1_e1,
+},

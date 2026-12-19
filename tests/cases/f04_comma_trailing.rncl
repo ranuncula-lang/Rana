@@ -1,0 +1,8 @@
+;; expect: 3
+;; 0.4 (A44): `,` may follow any item of a block, also the last one
+project { entry: Main.main, },
+
+main: {
+  a: 1, b: 2,
+  + a b,
+},

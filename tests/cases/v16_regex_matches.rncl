@@ -1,0 +1,9 @@
+;; expect: [True False]
+;; spec 0.16.0 "Regular expressions": regex.matches? (the function name matches in the standard extension module is unchanged)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Regex.matches? #re("[a-z]+") "abc") (Regex.matches? #re("[a-z]+") "ab1")],
+},

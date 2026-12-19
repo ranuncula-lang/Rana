@@ -1,0 +1,8 @@
+;; error: E0299
+;; A50: `ns` is not a reserved word anymore; `ns Name { }` is an error that shows the new form
+project { entry: Main.main, },
+
+ns Geo {
+  x: 1,
+},
+main: 1,

@@ -1,0 +1,22 @@
+;; expect: "5truelist2.5f1iit"
+;; example of spec "Declarations and instances"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  describe: _a -> Text,
+  describe @Num: \p1. display p1,
+  describe @Bool: \p2. case p2
+    | True -> "true"
+    | False -> "false",
+  describe @(List _): \p3. "list",
+  from-int: Num -> _a,
+  from-int @Float: \p4. Num.to-float p4,
+  id: a -> a,
+  id: \p5. p5,
+  conv: _a -> b -> Text,
+  conv @Num: \p6 p7. "ii",
+  conv @Text: \p8 p9. "t",
+  main: cat (describe 5) (cat (describe True) (cat (describe [1]) (cat (inspect (+ (from-int 2) 0.5f)) (cat (inspect (id 1)) (cat (conv 1 2) (conv "a" True)))))),
+},

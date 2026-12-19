@@ -1,0 +1,6 @@
+;; expect: 6
+;; 0.4 (N93): a name starting with a non-ASCII character is a lowercase name
+project { entry: Main.main, },
+
+全: 6,
+main: 全,

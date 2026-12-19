@@ -1,0 +1,15 @@
+;; expect: [(Main.Pair 1 "a") (Main.Pair 1 "c") (Main.Pair 2 "b")]
+;; list.sort-by is a stable sort
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type P: | Pair Num Text
+    derive inspect,
+  key: \(p P). {
+      (Pair k _): p,
+      k,
+    },
+  main: List.sort-by (\p1 p2. compare (key p1) (key p2)) [(Pair 2 "b") (Pair 1 "a") (Pair 1 "c")],
+},

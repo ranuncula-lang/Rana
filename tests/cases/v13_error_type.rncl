@@ -1,0 +1,17 @@
+;; expect: [0 -1 5]
+;; example of spec "Error": kinds of failure are told apart by constructor
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \(s Text). case Text.to-num s
+      | Ok n -> n
+      | Err InvalidNumber -> 0
+      | Err _ -> -1,
+  g: \(r Result Error Num). case r
+      | Ok n -> n
+      | Err InvalidNumber -> 0
+      | Err _ -> -1,
+  main: [(f "x") (g (Num.checked-div 1 0)) (f "5")],
+},

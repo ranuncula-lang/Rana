@@ -1,0 +1,9 @@
+;; error: E0403
+;; spec "Numeric literals": 1e3 is a Float, so it cannot be placed where a Num is expected
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: + 1e3f 1,
+},

@@ -1,0 +1,11 @@
+;; out: [exit 1]
+;; spec "Io and input/output": io.read-line gives none at end of input
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. case p1
+      | Some name -> Io.println name
+      | None -> Io.exit 1) Io.read-line,
+},

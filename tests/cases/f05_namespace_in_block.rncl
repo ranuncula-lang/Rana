@@ -1,0 +1,8 @@
+;; error: E0355
+;; A50: a namespace cannot be bound inside a value block
+project { entry: Main.main, },
+
+main: {
+  G: { x: 1, },
+  G.x,
+},

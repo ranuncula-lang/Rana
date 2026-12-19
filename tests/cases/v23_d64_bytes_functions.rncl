@@ -1,0 +1,10 @@
+;; expect: ["Bytes.of [0 255 16]" "3" "Some 255" "None" "None" "Some (Bytes.of [255 16])" "Some (Bytes.of [])" "None" "None" "00ff10" "Bytes.of [1 2 3]" "[0 255 16]"]
+;; 0.23 (D64) spec "Bytes": length get slice concat to-list to-hex. Positions are handled as in text.get (out of range and non-integer positions give none)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  b: Bytes.of [0 255 0x10],
+  main: [(inspect b) (inspect (length b)) (inspect (Bytes.get 1 b)) (inspect (Bytes.get 1/2 b)) (inspect (Bytes.get 3 b)) (inspect (Bytes.slice 1 3 b)) (inspect (Bytes.slice 3 3 b)) (inspect (Bytes.slice 2 1 b)) (inspect (Bytes.slice 1/2 2 b)) (Bytes.to-hex b) (inspect (cat (Bytes.of [1]) (Bytes.of [2 3]))) (inspect (Bytes.to-nums b))],
+},

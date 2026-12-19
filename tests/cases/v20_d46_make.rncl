@@ -1,0 +1,9 @@
+;; expect: ["[1 2 3]" "[]" "[1 4 7 10]" "[5 3 1]" "[]" "[10 7 4]" "[0 1]" "[\"x\" \"x\"]" "[]" "[1 2 4 8 16]"]
+;; D46 / spec "List": range (end included), range-by (positive, negative or 0 step; the end is included if reached), indices, repeat, iterate
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (List.range 1 3)) (inspect (List.range 3 1)) (inspect (List.range-by 3 1 10)) (inspect (List.range-by -2 5 0)) (inspect (List.range-by 0 1 2)) (inspect (List.range-by -3 10 4)) (inspect (List.indices ["a" "b"])) (inspect (List.repeat 2 "x")) (inspect (List.repeat -1 "x")) (inspect (List.take 5 (List.iterate (\(p1 Num). * p1 2) 1)))],
+},

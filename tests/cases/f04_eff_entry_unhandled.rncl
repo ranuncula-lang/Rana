@@ -1,0 +1,8 @@
+;; error: E0540
+;; spec "The entry value" (A43-13): an effect other than Io left at the entry is a check error
+project { entry: Main.main, },
+
+main: do {
+  Io.println "x",
+  Fail.fail InvalidNumber,
+},

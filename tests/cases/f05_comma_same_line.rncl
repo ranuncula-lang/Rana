@@ -1,0 +1,6 @@
+;; error: E0123
+;; A48: two items on one line without `,`
+project { entry: Main.main, },
+
+a: 1 b: 2,
+main: a,

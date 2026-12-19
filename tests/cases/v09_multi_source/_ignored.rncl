@@ -1,0 +1,8 @@
+;; this file starts with _, so it is not read (if read, namespace main would be duplicated, an error)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: 0,
+},

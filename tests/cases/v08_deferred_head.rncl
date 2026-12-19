@@ -1,0 +1,20 @@
+;; expect: [5 0]
+;; example of spec "Value representation": the decision for %1 is deferred and becomes case analysis once ms shows it is Maybe Num
+project {
+  entry: Main.main,
+},
+
+Main: {
+  map: (a -> b) -> List a -> List b,
+  map: \p1 p2. {
+      f: p1,
+      case p2
+        | Nil -> Nil
+        | Cons p3 p4 -> Cons (f p3) (map f p4),
+    },
+  ms: List (Maybe Num),
+  ms: [(Some 5) None],
+  main: map (\p5. case p5
+    | None -> 0
+    | Some p6 -> p6) ms,
+},

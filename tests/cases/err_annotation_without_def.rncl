@@ -1,0 +1,10 @@
+;; error: E0451
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: Num -> Num,
+  g: 1,
+  main: g,
+},

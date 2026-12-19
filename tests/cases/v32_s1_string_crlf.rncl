@@ -1,0 +1,5 @@
+;; expect: ["a\nb" "a\rb"]
+;; S1: a raw line break in a string is one LF also in a CRLF source; \r gives a CR
+project { entry: Main.main, },
+main: ["a
+b" "a\rb"],

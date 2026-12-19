@@ -1,0 +1,50 @@
+;; out: ["1" "\"two\""]
+;; out: 1 "a" [2 3] Some True
+;; out: it: number 1; it: text x
+;; out: [1 "x"]
+;; out: [1 "s"]
+;; out: 1 ["1" "\"a\""]
+;; out: Some 1 / Pair "k" 2 / %{"a" 1 "b" "c"}
+;; spec "(has ...)" (A61): the places that wrap values: fields of types, parameters, annotations in blocks and do,
+;; values of (has A B) used as (has A), constrained type variables
+project { entry: Main.main, },
+
+type Box: | Box (has inspect),
+boxes: List Box,
+boxes: [(Box 1) (Box "two")],
+show-box: \(Box x). inspect x,
+
+show-all: List (has inspect) -> Text,
+show-all: \xs. Text.join " " (map inspect xs),
+
+describe: Text -> _a -> Text,
+describe @Num: \label n. "\(label): number \(n)",
+describe @Text: \label t. "\(label): text \(t)",
+
+things: List (has describe inspect),
+things: [1 "x"],
+narrow: List (has inspect),
+narrow: things,
+
+wrap: a -> (has inspect) where a has inspect,
+wrap: \x. x,
+
+m: Maybe (has inspect),
+m: Some 1,
+p: Pair Text (has inspect),
+p: (Pair "k" 2),
+mp: Map Text (has inspect),
+mp: %{"a" 1 "b" "c"},
+
+main: do {
+  Io.println (inspect (map show-box boxes)),
+  Io.println (show-all [1 "a" [2 3] (Some True)]),
+  Io.println (Text.join "; " (map (describe "it") things)),
+  Io.println (inspect narrow),
+  Io.println (inspect [(wrap 1) (wrap "s")]),
+  x: (has inspect),
+  x: 1,
+  ys: { z: List (has inspect), z: [1 "a"], map inspect z, },
+  Io.println "\(inspect x) \(ys)",
+  Io.println "\(inspect m) / \(inspect p) / \(inspect mp)",
+},

@@ -1,0 +1,17 @@
+;; out: ok   Main.fact-5
+;; out: ok   Main.greet-test
+;; out: ;; tests: 2, passed: 2
+;; mode: test
+;; spec "Tests" (A20-2, A43-14): the example block
+project { entry: Main.main, },
+
+fact: \n. case n
+  | 0 -> 1
+  | n -> * n (fact (- n 1)),
+greet: do {
+  line <- Io.read-line,
+  Io.println "hello, \(get-or "" line)",
+},
+fact-5: Test.eq "fact 5" (fact 5) 120,
+greet-test: Test.eq "greet" (Test.run-io ["rei"] greet) (Pair ["hello, rei"] Unit),
+main: 1,

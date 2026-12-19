@@ -1,0 +1,9 @@
+;; expect: [1 20]
+;; spec "List of built-in functions": array.to-list
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: to-list (Array.of [1 20]),
+},

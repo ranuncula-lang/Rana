@@ -1,0 +1,18 @@
+;; expect: 6
+;; warning: W0001
+;; example of spec "#deprecated"
+project {
+  entry: Main.main,
+},
+
+Util: {
+  fold-left: \(f a -> b -> a) (z a) (l List b). case l
+      | Nil -> z
+      | Cons x r -> fold-left f (f z x) r,
+  fold: fold-left
+    deprecated "use util.fold-left",
+},
+
+Main: {
+  main: Util.fold + 0 [1 2 3],
+},

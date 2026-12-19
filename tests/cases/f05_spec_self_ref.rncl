@@ -1,0 +1,9 @@
+;; expect: [[1 1 1] [10]]
+;; spec 0.5 "Referring to itself" (A35): the allowed forms
+project { entry: Main.main, },
+
+ones: Cons 1 ones,                     ; allowed
+go: \n. case n
+  | 0 -> 0
+  | n -> + n (go (- n 1)),             ; allowed
+main: [(List.take 3 ones) [(go 4)]],

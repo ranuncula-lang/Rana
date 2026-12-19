@@ -1,0 +1,10 @@
+;; expect: [(Ok 200) (Err InvalidNumber) (Err DivisionByZero)]
+;; example of spec "#then" (0.13.0)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  per-month: \(s Text). then (\p1. Ok (* p1 2)) (then (Num.checked-div 1200) (Text.to-num s)),
+  main: [(per-month "12") (per-month "abc") (per-month "0")],
+},

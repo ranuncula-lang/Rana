@@ -1,0 +1,9 @@
+;; expect: [1267650600228229401496703205376 -1000000000000000000000000000000/7 -142857142857142857142857142858 6 9999999999800000000001]
+;; 0.13.0: numbers are arbitrary precision (0.23: / is exact division, num.quot is the Euclidean quotient)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(^ 2 100) (/ (~ (^ 10 30)) 7) (Num.quot (~ (^ 10 30)) 7) (mod (~ (^ 10 30)) 7) (* 99999999999 99999999999)],
+},

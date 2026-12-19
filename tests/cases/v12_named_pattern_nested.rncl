@@ -1,0 +1,12 @@
+;; expect: 3
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type P: | P (inner Maybe Num) (k Num),
+  f: \p1. case p1
+      | P (inner Some x) -> x
+      | P (k) -> k,
+  main: + (f (P (Some 1) 9)) (f (P None 2)),
+},

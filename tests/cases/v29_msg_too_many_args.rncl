@@ -1,0 +1,8 @@
+;; error: E0547
+;; too many arguments names the function and the count
+project {
+  entry: Main.main,
+},
+
+f: \x. + x 1,
+main: f 1 2,

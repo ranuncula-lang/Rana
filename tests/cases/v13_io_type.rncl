@@ -1,0 +1,9 @@
+;; error: E0403
+;; spec "#io": each stage is a function taking a value and returning Io
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. 1) (Io.println "a"),
+},

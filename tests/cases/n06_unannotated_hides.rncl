@@ -1,0 +1,11 @@
+;; expect: 1
+;; warning: W0002
+;; N6 / spec "Type-directed instance selection": hiding a name with instances warns even for a redefinition without annotation
+project {
+  entry: Main.main,
+},
+
+Main: {
+  +: \p1 p2. p1,
+  main: + 1 2,
+},

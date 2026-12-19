@@ -1,0 +1,10 @@
+;; out: Ok ["ext_abi1.wasm" "ext_envimport.wasm" "ext_init.wasm" "ext_noabi.wasm" "ext_pure.wasm" "ext_wasi.wasm"]
+;; out: Err (FileNotFound "no_such_dir_15")
+;; spec "Io and input/output": io.list-dir returns names in code point order. . and .. are not included
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect p1)) (then (\p2. Fail.to-result (Io.list-dir "no_such_dir_15")) (then (\p3. Io.println (inspect p3)) (Fail.to-result (Io.list-dir "cases/wasm_modules")))),
+},

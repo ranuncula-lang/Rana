@@ -1,0 +1,12 @@
+;; out: done
+;; spec "Declarations": a non-function Io a is not called until that Io runs
+project {
+  entry: Main.main,
+},
+
+Main: {
+  quit: Io Unit,
+  quit: extern "wasm_modules/ext_wasi.wasm" "quit_mid",
+  unused: quit,
+  main: Io.println "done",
+},

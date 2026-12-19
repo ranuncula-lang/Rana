@@ -1,0 +1,9 @@
+;; expect: [(Ok 1/3) (Ok -0.5) (Ok 255) (Ok 1000) (Err InvalidNumber) (Err InvalidNumber) (Err InvalidNumber) (Err InvalidNumber) (Ok 0.25)]
+;; 0.23 (D61) spec "text.to-num": accepts every form of numeric literal without f. Forms with f and fractions with denominator 0 give err
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Text.to-num "1/3") (Text.to-num "-0.5") (Text.to-num "0xff") (Text.to-num "1e3") (Text.to-num "0.1f") (Text.to-num "1/0") (Text.to-num "1 / 3") (Text.to-num "1/3f") (Text.to-num "2/8")],
+},

@@ -1,0 +1,14 @@
+;; expect: "hi"
+;; spec "Declarations": a declared name can be used as a name in the namespace (e.g. crypto.sha256)
+project {
+  entry: Main.main,
+},
+
+Ext: {
+  echo: Text -> Text,
+  echo: extern "wasm_modules/ext_pure.wasm" "echo",
+},
+
+Main: {
+  main: Ext.echo "hi",
+},

@@ -1,0 +1,9 @@
+;; expect: ["out/b.txt" "b" "/" "out/new.csv" "out/new" "out/a.json" "out/a" "x.json" ".bashrc.txt" "/" "a/b.c.d"]
+;; D51: path.with-name, path.with-stem (keeps the extension), path.with-extension (adds if missing, removes if empty). p unchanged if there is no name
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Path.with-name "b.txt" "out/a.csv") (Path.with-name "b" "a") (Path.with-name "b" "/") (Path.with-stem "new" "out/a.csv") (Path.with-stem "new" "out/a") (Path.with-extension "json" "out/a.csv") (Path.with-extension "" "out/a.csv") (Path.with-extension "json" "x") (Path.with-extension "txt" ".bashrc") (Path.with-extension "x" "/") (Path.with-extension "d" "a/b.c.e")],
+},

@@ -1,0 +1,9 @@
+;; error: E0487
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | C (x Num) (y Num),
+  main: #record(C (x 1) (z 2) (y 1)),
+},

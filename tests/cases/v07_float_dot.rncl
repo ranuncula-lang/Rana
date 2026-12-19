@@ -1,0 +1,7 @@
+;; error: E0108
+;; spec "Numeric literals": 1. is a syntax error
+project { entry: Main.main, },
+Main: {
+ 
+  main: 1.,
+},

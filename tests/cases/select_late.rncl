@@ -1,0 +1,12 @@
+;; expect: 5
+;; spec "Type-directed instance selection" rule 4: do not choose while type variables remain; choose once the concrete type is known
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: _a -> _a,
+  f @Num: \p1. p1,
+  g: \p2. f p2,
+  main: g 5,
+},

@@ -1,0 +1,10 @@
+;; error: E0446
+;; fields with the same name but different (written) types are not shared
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | A (v Num) | B (v Text),
+  main: T.v (A 1),
+},

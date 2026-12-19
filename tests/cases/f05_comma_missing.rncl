@@ -1,0 +1,7 @@
+;; error: f05_comma_missing.rncl:5:5: syntax error [E0119]
+;; A48: every item of a block ends with `,` (the error points at the end of the line)
+project { entry: Main.main, },
+
+a: 1
+b: 2,
+main: + a b,

@@ -1,0 +1,11 @@
+;; expect: 3
+;; 0.2 (A14-4): a single source may put loose bindings (the contents of ns Main) next to ns blocks
+project {
+  entry: Main.main,
+},
+
+x: 1,
+Other: {
+  y: 2,
+},
+main: + x Other.y,

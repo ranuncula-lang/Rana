@@ -1,0 +1,13 @@
+;; expect: ["Main.Rgb 1 2 -3" "Main.Pair (Main.Rgb 1 2 3) Main.Red" "True" "False"]
+;; spec "#derive" and "show format": constructors use full names, values with fields are bracketed, negative numbers are not
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Color: | Red | Rgb Num Num Num
+    derive = inspect,
+  type Two: | Pair Color Color
+    derive = inspect,
+  main: [(inspect (Rgb 1 2 -3)) (inspect (Pair (Rgb 1 2 3) Red)) (inspect (= Red Red)) (inspect (= Red (Rgb 1 2 3)))],
+},

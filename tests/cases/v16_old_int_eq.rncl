@@ -1,0 +1,9 @@
+;; error: E0562
+;; spec 0.16.0: the old name num.eq is not kept (renamed to num.eq?)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Num.eq 1 1,
+},

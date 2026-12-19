@@ -1,0 +1,9 @@
+;; expect: ["0.00" "0.00" "0" "-0.01" "-1.00" "0.0"]
+;; N52: float.to-fixed does not add - if the rounded result is 0
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Float.to-fixed 2 -0.001f) (Float.to-fixed 2 -0.0f) (Float.to-fixed 0 -0.4f) (Float.to-fixed 2 -0.005001f) (Float.to-fixed 2 -1.005f) (Float.to-fixed 1 -0.04f)],
+},

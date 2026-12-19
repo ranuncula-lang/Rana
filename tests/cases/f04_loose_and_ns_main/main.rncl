@@ -1,0 +1,7 @@
+;; error: E0616
+;; N105: bindings outside a namespace are the namespace Main, so `Main: { }` in another file binds Main a second time
+project {
+  entry: Main.main,
+},
+
+x: 1,

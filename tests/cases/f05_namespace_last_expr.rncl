@@ -1,0 +1,9 @@
+;; error: E0290
+;; A50: the { } of a namespace has no last expression
+project { entry: Main.main, },
+
+G: {
+  x: 1,
+  + x 1,
+},
+main: 1,

@@ -1,0 +1,11 @@
+;; error: E0364
+;; A50: names made by a type definition and names inside the namespace with the same name clash
+project { entry: Main.main, },
+
+G: {
+  type User: | User (name Text),
+  User: {
+    name: 1,
+  },
+},
+main: 1,

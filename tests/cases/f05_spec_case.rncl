@@ -1,0 +1,10 @@
+;; expect: ["zero" "small" "negative" "other"]
+;; spec 0.5 "case" (A15, A16)
+project { entry: Main.main, },
+
+describe: \n. case n
+  | 0 -> "zero"
+  | 1 | 2 -> "small"
+  | n if (< n 0) -> "negative"
+  | n -> "other",
+main: map describe [0 2 -1 9],

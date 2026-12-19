@@ -1,0 +1,10 @@
+;; expect: #record(Main.User (name "rei") (age 20) (admin False))
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type User: | User (name Text) (age Num) (admin Bool)
+    derive = inspect,
+  main: #record(User (age + 19 1) (name "rei") (admin False)),
+},

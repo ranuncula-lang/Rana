@@ -1,0 +1,9 @@
+;; expect: Set.of [1]
+;; 0.2: Set.of and Bytes.of are ordinary functions, so there is no literal check (0.1 test: D42 / spec "#set": elements that are literals of the same value (1 and 0x1) are an error)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Set.of [1 0x1],
+},

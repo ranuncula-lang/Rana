@@ -1,0 +1,9 @@
+;; expect: [-3.14f -1.0e21f -0.5f -10000000000.0f]
+;; D45 / spec "Numeric literals": Floats of the form -3.14, -1e10. show still uses ~
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [-3.14f -1e21f -0.5f -1e10f],
+},

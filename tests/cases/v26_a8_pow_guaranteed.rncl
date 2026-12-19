@@ -1,0 +1,11 @@
+;; out: True
+;; out: True
+;; 0.26 (A-8) spec "Rules of arithmetic": powers whose result has at most 2^20 bits in numerator and denominator combined are always computed
+;; (^ 2 -1048574) has a 1-bit numerator and a 1048575-bit denominator, 2^20 in total)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect (= (Num.denominator (^ -3/2 600000)) (^ 2 600000)))) (Io.println (inspect (= (* (^ 2 -1048574) (^ 2 1048574)) 1))),
+},

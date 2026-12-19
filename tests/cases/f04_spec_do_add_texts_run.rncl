@@ -1,0 +1,17 @@
+;; expect: [(Ok 3) (Err InvalidNumber) (Ok 3) (Err InvalidNumber)]
+;; spec "do" (A43-8): `<-` on a Result in an Eff do raises Fail.fail on Err
+project { entry: Main.main, },
+
+add-texts: \a b. do {
+  x <- Text.to-num a,
+  y <- Text.to-num b,
+  pure (+ x y),
+},
+as-result: Text -> Text -> Result Error Num,
+as-result: \a b. do {
+  x <- Text.to-num a,
+  y <- Text.to-num b,
+  Ok (+ x y),
+},
+run: \a b. Eff.run (Fail.to-result (add-texts a b)),
+main: [(run "1" "2") (run "1" "x") (as-result "1" "2") (as-result "x" "2")],

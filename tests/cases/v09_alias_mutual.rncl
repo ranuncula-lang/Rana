@@ -1,0 +1,11 @@
+;; error: E0405
+;; spec "Type definitions": aliases containing each other are an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  alias A: Num -> B,
+  alias B: Num -> A,
+  main: 1,
+},

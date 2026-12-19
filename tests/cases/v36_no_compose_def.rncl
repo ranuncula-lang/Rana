@@ -1,0 +1,6 @@
+;; error: E0127
+;; spec 0.10 "Application": `>>` cannot be defined either
+project { entry: Main.main, },
+
+>>: \f g x. g (f x),
+main: 1,

@@ -1,0 +1,11 @@
+;; error: E0433
+;; spec "Declarations": types containing type variables are an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  echo: a -> a,
+  echo: extern "wasm_modules/ext_pure.wasm" "echo",
+  main: 1,
+},

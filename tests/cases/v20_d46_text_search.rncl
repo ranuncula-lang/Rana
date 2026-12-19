@@ -1,0 +1,10 @@
+;; expect: ["True" "True" "True" "False" "False" "Some 2" "None" "Some 0" "None" "Some 2" "\"bba\"" "\"x\"" "\"a-b-c\""]
+;; D46 / spec "text.starts-with?" etc.: positions in graphemes. The empty string gives true / some 0
+;; (decided in N51: only matches with both ends on grapheme boundaries count. contains? "\u{301}" "e\u{301}" is false, index-of "e" "e\u{301}xe" is some 2)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Text.starts-with? "ab" "abc")) (inspect (Text.ends-with? "bc" "abc")) (inspect (Text.contains? "" "x")) (inspect (Text.contains? "́" "é")) (inspect (Text.contains? "x" "abc")) (inspect (Text.index-of "b" "a🇯🇵b")) (inspect (Text.index-of "́" "éx́")) (inspect (Text.index-of "" "x")) (inspect (Text.index-of "z" "x")) (inspect (Text.index-of "e" "éxe")) (inspect (Text.replace "aa" "b" "aaaaa")) (inspect (Text.replace "" "b" "x")) (inspect (Text.replace " " "-" "a b c"))],
+},

@@ -1,0 +1,8 @@
+;; expect: 10
+;; 0.4 (A42): the body of a lambda continues on deeper lines
+project { entry: Main.main, },
+
+f: \x.
+  + x
+    5,
+main: f 5,

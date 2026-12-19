@@ -1,0 +1,9 @@
+;; error: E0447
+;; D41 / spec "#fmt": undefined names are reported at positions inside the string
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: "\(nope)",
+},

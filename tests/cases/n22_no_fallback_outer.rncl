@@ -1,0 +1,18 @@
+;; error: E0447
+;; 0.13.0 (addition to N22): even if the inner namespace a has no x, it does not go back to the outer a
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: B.z,
+  A: {
+    x: 1,
+  },
+  B: {
+    z: A.x,
+    A: {
+      y: 2,
+    },
+  },
+},

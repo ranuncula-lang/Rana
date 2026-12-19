@@ -1,0 +1,12 @@
+;; error: E0470
+;; Q6: implementations where one type contains the other are an error at definition time
+project {
+  entry: Main.main,
+},
+
+Main: {
+  d: _a -> Text,
+  d @(List b): \xs. "list",
+  d @(List Num): \xs. "ints",
+  main: 0,
+},

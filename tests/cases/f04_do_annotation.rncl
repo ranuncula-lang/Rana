@@ -1,0 +1,17 @@
+;; expect: Some 3
+;; 0.4 (A40): type annotations inside do and { }
+project { entry: Main.main, },
+
+f: \a. do {
+  x: Num,
+  x <- a,
+  y: Num,
+  y: + x 1,
+  pure y,
+},
+g: {
+  k: Num,
+  k: 2,
+  k,
+},
+main: f (Some g),

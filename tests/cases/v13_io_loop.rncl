@@ -1,0 +1,12 @@
+;; out: 100000
+;; spec "Tail position" and "Io and input/output": Io loops also run in constant memory
+project {
+  entry: Main.main,
+},
+
+Main: {
+  loop: \(n Num) (acc Num). case = n 0
+      | True -> Io.println (inspect acc)
+      | False -> then (\p1. loop (- n 1) (strict acc (+ acc p1))) (pure 1),
+  main: loop 100000 0,
+},

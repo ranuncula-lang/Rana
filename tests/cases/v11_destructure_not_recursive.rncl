@@ -1,0 +1,14 @@
+;; expect: 1
+;; 0.4 (A35): bindings in { } see each other; a destructuring whose right side is a constructor application may refer to its own names
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type P: | Pair Num Num,
+  g: \p1. {
+      (Pair a b): Pair 1 a,
+      b,
+    },
+  main: g 0,
+},

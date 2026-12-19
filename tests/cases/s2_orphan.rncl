@@ -1,0 +1,13 @@
+;; error: E0506
+;; spec 0.2 "Per-type implementations" (A8-5): an implementation is written in the namespace of the type or of the declaration
+project {
+  entry: Main.main,
+},
+
+Geo: {
+  type Rect: | Rect Num Num,
+},
+Other: {
+  inspect @Geo.Rect: \r. "rect",
+},
+main: 1,

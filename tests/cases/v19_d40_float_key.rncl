@@ -1,0 +1,9 @@
+;; error: E0466
+;; D40 / spec "Map": Float has no compare, so it cannot be a key
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Map.get 1.0f %{1.0f 2},
+},

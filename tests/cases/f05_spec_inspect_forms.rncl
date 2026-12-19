@@ -1,0 +1,27 @@
+;; out: 42   0.25   1/3   -3
+;; out: 0.5f   Float.nan   Float.inf   (~ Float.inf)
+;; out: "a\n{b}\\(c"
+;; out: True   Some 120   Some (Some 1)   Some -3   Pair 1 "a"
+;; out: [1 2 3]   %{"apple" 120 "pear" 90}   Set.of [1 2 3]
+;; out: #record(Main.User (name "rei") (age 20))   Some (P._Positive 5)
+;; out: text
+;; out: 0.5
+;; spec 0.5 "inspect and display" (A32, A53)
+project { entry: Main.main, },
+
+type User: | User (name Text) (age Num)
+  derive inspect,
+P: {
+  type Positive: | _Positive Num
+    derive inspect,
+  five: _Positive 5,
+},
+main: Io.println (Text.join "\n" [
+  (Text.join "   " (map inspect [42 0.25 1/3 -3]))
+  (Text.join "   " (map inspect [0.5f Float.nan Float.inf (~ Float.inf)]))
+  (inspect "a\n{b}\\(c")
+  (Text.join "   " [(inspect True) (inspect (Some 120)) (inspect (Some (Some 1))) (inspect (Some -3)) (inspect (Pair 1 "a"))])
+  (Text.join "   " [(inspect [1 2 3]) (inspect %{"apple" 120 "pear" 90}) (inspect (Set.of [1 2 3]))])
+  (Text.join "   " [(inspect (User "rei" 20)) (inspect (Some P.five))])
+  (display "text") (display 1/2)
+]),

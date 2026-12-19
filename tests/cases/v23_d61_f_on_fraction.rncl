@@ -1,0 +1,7 @@
+;; error: E0108
+;; 0.23 (D61) spec "Numeric literals": the suffix f cannot be added to fractions
+project { entry: Main.main, },
+Main: {
+ 
+  main: 1/3f,
+},

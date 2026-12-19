@@ -1,0 +1,12 @@
+;; expect: 3
+;; #case annotates the analyzed value with the constructor's type, so an argument received with \ _ can be analyzed too. %2 is get's argument
+project {
+  entry: Main.main,
+},
+
+Main: {
+  get: \p1 p2. case p1
+      | None -> p2
+      | Some x -> x,
+  main: get (Some 3) 4,
+},

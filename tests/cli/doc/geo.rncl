@@ -1,0 +1,24 @@
+;; source for the rana doc tests
+Geo: {
+  ;;; Shapes on a plane.
+  ;;; There are rectangles and circles.
+  type Shape:
+    | Rect Float Float
+    | Circle Float,
+
+  ;;; Area of a shape
+  area: Shape -> Float,
+  area: \s. case s
+    | Rect w h -> * w h
+    | Circle r -> * 3.0f (* r r),
+
+  ;; ordinary comments are not docs
+  perimeter: \(s Shape). 0.0f,
+
+  ;;; private names are not shown by default
+  _helper: 1,
+
+  ;;; docs separated by a blank line are not attached
+
+  scale: \(k Float) (s Shape). s,
+},

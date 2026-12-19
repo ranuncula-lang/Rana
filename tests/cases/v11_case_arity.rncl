@@ -1,0 +1,11 @@
+;; error: E0481
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. case p1
+      | None -> 1
+      | Some x y -> 2,
+  main: 1,
+},

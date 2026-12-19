@@ -1,0 +1,10 @@
+;; out: {1}|1}|}1|{x}|{}
+;; 0.26 (B-4) spec "#fmt": the string is read from left to right. {{ and }} are one character; a single { starts an interpolation closed by the next } (}} inside an interpolation is not read as one })
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x: 1,
+  main: Io.println (Text.join "|" ["{\(x)}" "\(x)}" "}\(x)" "{x}" "{}"]),
+},

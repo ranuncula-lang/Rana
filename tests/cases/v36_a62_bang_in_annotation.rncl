@@ -1,0 +1,6 @@
+;; error: E0390
+;; spec 0.10 "Strict fields" (A62): `!` can only be written before a field type of a constructor
+project { entry: Main.main, },
+f: !Num -> Num,
+f: \x. x,
+main: f 1,

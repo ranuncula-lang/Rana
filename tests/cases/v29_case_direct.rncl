@@ -1,0 +1,19 @@
+;; expect: [3 1 10 5 7 0]
+;; simple case expressions (one application of the value to its arms), with shared variable arms
+project {
+  entry: Main.main,
+},
+
+type T: | A | B Num | C Num Num | D,
+f: \t. case t
+  | B n -> n
+  | x -> case x
+    | C a b -> + a b
+    | _ -> 0,
+g: \(m Maybe Text). case m
+  | Some s -> s
+  | None -> "other",
+h: \xs. case xs
+  | [] -> 0
+  | [x ..r] -> + x (h r),
+main: [(f (C 1 2)) (length (g (Some "b"))) (h [1 2 3 4]) (length (g None)) (f (B 7)) (f D)],

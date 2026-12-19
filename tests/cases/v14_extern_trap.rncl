@@ -1,0 +1,11 @@
+;; error: R0008
+;; spec "Failures": a trap is a runtime failure
+project {
+  entry: Main.main,
+},
+
+Main: {
+  boom: Unit -> Num,
+  boom: extern "wasm_modules/ext_pure.wasm" "boom",
+  main: boom Unit,
+},

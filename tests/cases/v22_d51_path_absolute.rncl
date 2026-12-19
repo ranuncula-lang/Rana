@@ -1,0 +1,9 @@
+;; expect: [True False False]
+;; D51: paths starting with / are absolute
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Path.absolute? "/a") (Path.absolute? "a/b") (Path.absolute? "")],
+},

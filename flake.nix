@@ -1,8 +1,6 @@
 {
   description = "Rana-Scala: Rana, the implementation of the Ranuncula language, on the JVM and in the browser";
 
-  # the build reads the prelude from the ranuncula submodule
-  inputs.self.submodules = true;
   inputs.nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz";
   # sbt-derivation (builds sbt projects with their dependencies fixed by a hash), taken as a source
   inputs.sbt-derivation = { url = "git+https://github.com/zaninime/sbt-derivation"; flake = false; };

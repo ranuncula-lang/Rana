@@ -1,0 +1,13 @@
+;; expect: True
+;; reference "Random numbers": draw values from 1 to 6 200 times; all are in range
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: \(s Num) c. Eff.run (Random.with-seed (Random.seed-of s) c),
+  main: r 123 (do {
+    xs <- collect (List.repeat 200 (Random.int 1 6)),
+    pure (List.all? (\v. and (>= v 1) (<= v 6)) xs),
+  }),
+},

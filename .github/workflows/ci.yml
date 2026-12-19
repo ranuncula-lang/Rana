@@ -24,8 +24,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -75,14 +73,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      # the build reads only src/prelude.rncl of the submodule; its test fixtures include a file name that is not
-      # valid UTF-8, which macOS cannot create
-      - name: Submodule (prelude only)
-        run: |
-          rev=$(git rev-parse HEAD:ranuncula)
-          git clone --filter=blob:none --no-checkout "$(git config -f .gitmodules submodule.ranuncula.url)" ranuncula
-          git -C ranuncula sparse-checkout set --no-cone /src/prelude.rncl
-          git -C ranuncula checkout -q "$rev"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

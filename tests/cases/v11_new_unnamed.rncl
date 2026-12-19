@@ -1,0 +1,9 @@
+;; error: E0512
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | C Num,
+  main: #record(C (x 1)),
+},

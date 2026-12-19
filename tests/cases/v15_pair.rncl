@@ -1,0 +1,10 @@
+;; expect: ["Pair 1 \"x\"" "1" "\"x\"" "True" "True" "False"]
+;; spec "Pair": Pair.first and Pair.second, show, =, <
+project {
+  entry: Main.main,
+},
+
+Main: {
+  p: (Pair 1 "x"),
+  main: [(inspect p) (inspect (Pair.first p)) (inspect (Pair.second p)) (inspect (= p (Pair 1 "x"))) (inspect (< (Pair 1 2) (Pair 1 3))) (inspect (< (Pair 2 0) (Pair 1 9)))],
+},

@@ -1,0 +1,193 @@
+;; tests of tokenize (the browser API and src/highlight.ml).
+;; the line after `== name` is the source (<BOM> is replaced with U+FEFF). The following lines are the expected tokens as "kind TAB text"
+== interpolation is code inside a string (A52)
+"a\(x)b{c} \u{7B}\(Config.v)\(+ x 1)"
+string	"a
+interpolation	\(
+identifier	x
+interpolation	)
+string	b{c} 
+escape	\u{7B}
+interpolation	\(
+identifier	Config.v
+interpolation	)
+interpolation	\(
+identifier	+
+identifier	x
+number	1
+interpolation	)
+string	"
+== reserved words are keywords (A2)
+type T: | A | B derive inspect
+keyword	type
+type	T
+symbol	:
+symbol	|
+type	A
+symbol	|
+type	B
+keyword	derive
+identifier	inspect
+== a binding with a type annotation and where
+f: List a -> Text where a has inspect
+identifier	f
+symbol	:
+type	List
+identifier	a
+symbol	->
+type	Text
+keyword	where
+identifier	a
+keyword	has
+identifier	inspect
+== an implementation with @ and a hole
+inspect @(List a): \xs. "list"
+identifier	inspect
+symbol	@
+symbol	(
+type	List
+identifier	a
+symbol	)
+symbol	:
+symbol	\
+identifier	xs
+symbol	.
+string	"list"
+== %{ } and #record( are sugars (A10, A17)
+%{1 "a" k v} #record(User (name n)) #copy(User u (age 1)) #re("a+")
+sugar	%{
+number	1
+string	"a"
+identifier	k
+identifier	v
+symbol	}
+sugar	#record(
+type	User
+symbol	(
+identifier	name
+identifier	n
+symbol	)
+symbol	)
+sugar	#copy(
+type	User
+identifier	u
+symbol	(
+identifier	age
+number	1
+symbol	)
+symbol	)
+sugar	#re(
+string	"a+"
+symbol	)
+== a leading BOM is skipped (N45)
+<BOM>x: 1
+identifier	x
+symbol	:
+number	1
+== a #! line is a comment (D50)
+#!/usr/bin/env rana
+comment	#!/usr/bin/env rana
+== doc comments start with ;;;
+;;; doc
+doc-comment	;;; doc
+== a comment after code
+x: 1 ; comment
+identifier	x
+symbol	:
+number	1
+comment	; comment
+== private names, wildcard and holes
+_x: \_. _a
+private	_x
+symbol	:
+symbol	\
+wildcard	_
+symbol	.
+private	_a
+== numbers, negative numbers and ~
+f -3 1/3 0.5f 0x1F ~ 3
+identifier	f
+number	-3
+number	1/3
+number	0.5f
+number	0x1F
+identifier	~
+number	3
+== case arms, guards and list patterns
+case xs | [a ..r] if (> a 0) -> a | _ -> 0
+keyword	case
+identifier	xs
+symbol	|
+symbol	[
+identifier	a
+symbol	..
+identifier	r
+symbol	]
+keyword	if
+symbol	(
+identifier	>
+identifier	a
+number	0
+symbol	)
+symbol	->
+identifier	a
+symbol	|
+wildcard	_
+symbol	->
+number	0
+== do with <-
+do { x <- Io.read-line }
+keyword	do
+symbol	{
+identifier	x
+symbol	<-
+identifier	Io.read-line
+symbol	}
+== an unclosed string runs to the end
+x: "abc
+identifier	x
+symbol	:
+string	"abc
+== project with a version form
+project { spec: 0.2.1, }
+keyword	project
+symbol	{
+identifier	spec
+symbol	:
+number	0.2.1
+symbol	,
+symbol	}
+== the `.` of a lambda, ranges, effects and `,` (A42, A34, A43, A48)
+f: \x.+ x 1, r: [1..5] [a ..= b], e: handle c | Ask.ask _ -> resume 1
+identifier	f
+symbol	:
+symbol	\
+identifier	x
+symbol	.
+identifier	+
+identifier	x
+number	1
+symbol	,
+identifier	r
+symbol	:
+symbol	[
+number	1
+symbol	..
+number	5
+symbol	]
+symbol	[
+identifier	a
+symbol	..=
+identifier	b
+symbol	]
+symbol	,
+identifier	e
+symbol	:
+keyword	handle
+identifier	c
+symbol	|
+identifier	Ask.ask
+wildcard	_
+symbol	->
+keyword	resume
+number	1

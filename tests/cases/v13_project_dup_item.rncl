@@ -1,0 +1,5 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: spec "#project": duplicate keys are an error)
+#project((spec "0.13") (spec "0.13"))
+Main: {
+  main: 1}

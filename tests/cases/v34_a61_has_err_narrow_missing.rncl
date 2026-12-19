@@ -1,0 +1,9 @@
+;; error: E0559
+;; spec "(has ...)" (A61)
+project { entry: Main.main, },
+
+x: (has inspect),
+x: 1,
+y: (has display),
+y: x,
+main: 1,

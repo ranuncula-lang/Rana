@@ -1,0 +1,9 @@
+;; expect: 3
+;; spec "String literals": raw line breaks are allowed in strings (three graphemes: a, line break, b)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: length "a\nb",
+},

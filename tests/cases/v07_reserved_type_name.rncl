@@ -1,0 +1,10 @@
+;; error: E0415
+;; spec "Types are values": defining a type name of the language core is an error (0.26, A-4)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  alias Num: Text,
+  main: 0,
+},

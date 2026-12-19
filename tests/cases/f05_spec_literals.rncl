@@ -1,0 +1,11 @@
+;; expect: ["[1 2 3]" "[1 2 3 4]" "[1 2 3 4 5]" "%{\"a\" 1 \"b\" 2}" "Set.of [1 2 3]" "False"]
+;; spec 0.5 "Literals" (A10, A34)
+project { entry: Main.main, },
+
+xs: [1 2 3],
+r1: [1 .. 5],          ; [1 2 3 4]
+r2: [1 ..= 5],         ; [1 2 3 4 5]
+m: %{"a" 1 "b" 2},
+s: Set.of [1 2 3],
+re: #re("a+"),
+main: [(inspect xs) (inspect r1) (inspect r2) (inspect m) (inspect s) (inspect (Regex.matches? re "caat"))],

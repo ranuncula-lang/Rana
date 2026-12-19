@@ -1,0 +1,5 @@
+;; error: E0120
+;; a carriage return must be followed by a line feed
+project { entry: Main.main, },
+
+main: 1 ,

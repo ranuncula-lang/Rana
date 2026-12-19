@@ -1,0 +1,11 @@
+;; out: True
+;; out: Some "rei@rei78.cc"
+;; N31 (decided in 0.15): the corrected spec example gives true and some "rei@rei78.cc" as is
+project {
+  entry: Main.main,
+},
+
+Main: {
+  email: #re("([a-z]+)@([a-z0-9.]+)"),
+  main: then (\p1. Io.println (inspect (Regex.find email "to: rei@rei78.cc"))) (Io.println (inspect (Regex.matches? email "rei@rei78.cc"))),
+},

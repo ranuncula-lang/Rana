@@ -1,0 +1,13 @@
+;; expect: 2
+;; A50: an alias `S: Geo.Shapes,` can be used in its namespace in any order
+project { entry: Main.main, },
+
+Main: {
+  main: S.two,
+  S: Geo.Shapes,
+},
+Geo: {
+  Shapes: {
+    two: 2,
+  },
+},

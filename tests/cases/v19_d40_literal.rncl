@@ -1,0 +1,11 @@
+;; expect: ["%{\"apple\" 2 \"pear\" 1}" "%{}" "%{1 (Some 2) 3 None}" "%{-2 \"b\" 5 \"a\"}"]
+;; D40 / example of spec "#map" and the show format (ascending keys, bracket rule, empty Map)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  e: Map Num Num,
+  e: Map.empty,
+  main: [(inspect %{"pear" 1 "apple" 2}) (inspect e) (inspect %{3 None 1 (Some 2)}) (inspect %{5 "a" -2 "b"})],
+},

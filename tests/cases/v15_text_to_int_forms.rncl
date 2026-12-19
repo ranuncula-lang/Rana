@@ -1,0 +1,9 @@
+;; expect: [(Ok 255) (Ok -3) (Ok 1000) (Ok 1000) (Err InvalidNumber) (Err InvalidNumber) (Ok 1) (Ok 340282366920938463463374607431768211456)]
+;; spec "text.to-num": also accepts hex, binary, digit separators, decimals and exponent notation. Invalid forms and surrounding whitespace give err
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Text.to-num "0xff") (Text.to-num "~0b11") (Text.to-num "1_000") (Text.to-num "1e3") (Text.to-num "1_") (Text.to-num " 1") (Text.to-num "1.0") (Text.to-num "0x1_0000_0000_0000_0000_0000_0000_0000_0000")],
+},

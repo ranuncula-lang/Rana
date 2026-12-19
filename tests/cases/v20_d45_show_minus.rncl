@@ -1,0 +1,9 @@
+;; expect: ["-3" "-3" "-1.5f" "True"]
+;; D48: show and num.to-text print negative numbers with -. text.to-num (num.to-text n) is ok n
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect -3) (display -3) (inspect -1.5f) (inspect (= (Text.to-num (display -7)) (Ok -7)))],
+},

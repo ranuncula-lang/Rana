@@ -1,0 +1,19 @@
+;; out: Ok Unit
+;; out: Ok Unit
+;; out: Err (FileNotFound "_v20_no_such/x")
+;; out: Ok Unit
+;; out: Err (IoError "_v20_file.tmp: a file with the same name exists")
+;; out: Ok Unit
+;; out: Err (FileNotFound "_v20_file.tmp")
+;; out: Err (IoError "_v20_dir.tmp: is a folder (io.remove-file only removes files)")
+;; D43 / spec "io.make-dir", "io.remove-file": ok if a folder of that name exists, intermediate folders are not created, io-error if a file of that name exists.
+;; remove-file removes only files; file-not-found if missing
+project {
+  entry: Main.main,
+},
+
+Main: {
+  d: "_v20_dir.tmp",
+  f: "_v20_file.tmp",
+  main: then (\p1. Io.println (inspect p1)) (then (\p2. Fail.to-result (Io.remove-file d)) (then (\p3. Io.println (inspect p3)) (then (\p4. Fail.to-result (Io.remove-file f)) (then (\p5. Io.println (inspect p5)) (then (\p6. Fail.to-result (Io.remove-file f)) (then (\p7. Io.println (inspect p7)) (then (\p8. Fail.to-result (Io.make-dir f)) (then (\p9. Io.println (inspect p9)) (then (\p10. Fail.to-result (Io.write-file f "a")) (then (\p11. Io.println (inspect p11)) (then (\p12. Fail.to-result (Io.make-dir "_v20_no_such/x")) (then (\p13. Io.println (inspect p13)) (then (\p14. Fail.to-result (Io.make-dir d)) (then (\p15. Io.println (inspect p15)) (Fail.to-result (Io.make-dir d)))))))))))))))),
+},

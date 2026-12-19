@@ -1,0 +1,10 @@
+;; expect: [(Some 20) None]
+;; spec "List of built-in functions": the target (array) is the last argument. Out-of-range positions give none
+project {
+  entry: Main.main,
+},
+
+Main: {
+  a: Array.push 20 (Array.push 1 Array.empty),
+  main: [(Array.get 1 a) (Array.get 5 a)],
+},

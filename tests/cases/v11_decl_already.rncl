@@ -1,0 +1,9 @@
+;; error: E0476
+project {
+  entry: Main.main,
+},
+
+Main: {
+  inspect: _a -> Text,
+  main: 1,
+},

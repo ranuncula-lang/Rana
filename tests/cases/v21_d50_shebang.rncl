@@ -1,0 +1,5 @@
+#!/usr/bin/env -S rana run
+;; out: 3
+;; D50: a #! line at the start of the source is a comment
+project { entry: Main.main, },
+main: + 1 2,

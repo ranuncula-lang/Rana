@@ -1,0 +1,33 @@
+;; expect: ["[1 2 3]" "Array.of [1 2]" "Some 1" "Err \"e\"" "Some [1 2]" "None" "Ok [1 2]" "Err \"x\"" "[1 2]" "0" "7" "True False True True True True True" "[3 2 1] Array.of [2 1] \"cba\"" "[1 2] Array.of [1 2] \"ab\" Bytes.of [1 2]" "2"]
+;; reference 0.11 "Common names" (A68): flatten, collect, get-or, empty?, reverse, cat, and length for Bytes
+project { entry: Main.main, },
+
+Main: {
+  e1: List Num,
+  e1: [],
+  ok-e: Result Text Num,
+  ok-e: Err "e",
+  r12: List (Result Text Num),
+  r12: [(Ok 1) (Ok 2)],
+  rx: List (Result Text Num),
+  rx: [(Ok 1) (Err "x") (Err "y")],
+  m0: Map Num Num,
+  m0: %{},
+  main: [
+    (inspect (flatten [[1] [] [2 3]]))
+    (inspect (flatten (Array.of [(Array.of [1]) (Array.of [2])])))
+    (inspect (flatten (Some (Some 1))))
+    (inspect (flatten (Ok ok-e)))
+    (inspect (collect [(Some 1) (Some 2)]))
+    (inspect (collect [(Some 1) None (Some 3)]))
+    (inspect (collect r12))
+    (inspect (collect rx))
+    (inspect (Eff.run (collect [(pure 1) (pure 2)])))
+    (inspect (get-or 0 None))
+    (inspect (get-or 0 (Ok 7)))
+    (Text.join " " (map inspect [(empty? e1) (empty? (Some 1)) (empty? "") (empty? (Array.of e1)) (empty? m0) (empty? (Set.of e1)) (empty? (Bytes.of []))]))
+    (Text.join " " [(inspect (reverse [1 2 3])) (inspect (reverse (Array.of [1 2]))) (inspect (reverse "abc"))])
+    (Text.join " " [(inspect (cat [1] [2])) (inspect (cat (Array.of [1]) (Array.of [2]))) (inspect (cat "a" "b")) (inspect (cat (Bytes.of [1]) (Bytes.of [2])))])
+    (inspect (length (Bytes.of [1 2])))
+  ],
+},

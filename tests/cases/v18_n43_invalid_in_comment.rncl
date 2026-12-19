@@ -1,0 +1,8 @@
+;; error: E0104
+;; N43 / spec 0.18.0 "Source encoding": invalid bytes inside a range comment (a truncated 3-byte sequence) are an error too
+project { entry: Main.main, },
+Main: {
+ 
+  main: 1, ;; „Å ;;
+  x: 2,
+},

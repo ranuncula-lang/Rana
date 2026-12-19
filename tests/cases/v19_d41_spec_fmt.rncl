@@ -1,0 +1,15 @@
+;; expect: ["rei は 20 歳" "版は 0.1" "集合 {20}"]
+;; D41 / example of spec "#fmt"
+project {
+  entry: Main.main,
+},
+
+Config: {
+  version: "0.1",
+},
+
+Main: {
+  name: "rei",
+  age: 20,
+  main: ["\(name) は \(age) 歳" "版は \(Config.version)" "集合 {\(age)}"],
+},

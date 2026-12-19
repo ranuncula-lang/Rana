@@ -1,0 +1,9 @@
+;; expect: Bytes.of [255]
+;; 0.2: Set.of and Bytes.of are ordinary functions, so there is no literal check (0.1 test: 0.23 (D64) spec "#bytes": negative literals are an error)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Bytes.of [-1],
+},

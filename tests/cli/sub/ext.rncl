@@ -1,0 +1,11 @@
+;; D49: the program folder is the folder of the file being run (extern paths are relative to it).
+;; relative paths of Io.read-file are relative to the current folder
+project {
+  entry: Main.main,
+},
+first: Text -> Text -> Text,
+first: extern "../../cases/wasm_modules/ext_pure.wasm" "first",
+main: do {
+  r <- Fail.to-result (Io.read-file "cli/data.txt"),
+  Io.println (inspect [(first "a" "b") (inspect r)]),
+},

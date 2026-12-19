@@ -1,0 +1,7 @@
+;; error: E0425
+;; spec "(has ...)" (A61)
+project { entry: Main.main, },
+
+w: a -> (has inspect),
+w: \x. x,
+main: 1,

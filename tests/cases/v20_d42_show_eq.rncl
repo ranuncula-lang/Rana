@@ -1,0 +1,11 @@
+;; expect: ["Set.of [-2 3]" "Set.of [\"a\" \"b\"]" "True" "False" "Set.of [\"x\"]" "Set.of []"]
+;; D42 / spec "show format": #set(...) in ascending order. = is true for the same elements. display is the same as show
+project {
+  entry: Main.main,
+},
+
+Main: {
+  e: Set Num,
+  e: Set.empty,
+  main: [(inspect (Set.of [3 -2])) (inspect (Set.of ["b" "a"])) (inspect (= (Set.of [1 2]) (Set.insert 1 (Set.singleton 2)))) (inspect (= (Set.of [1]) (Set.of [2]))) (display (Set.of ["x"])) (inspect e)],
+},

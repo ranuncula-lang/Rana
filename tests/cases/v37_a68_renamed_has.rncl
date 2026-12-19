@@ -1,0 +1,7 @@
+;; error: E0562
+;; reference 0.11 (A68): `Map.has?` is removed or renamed; the error names what to write instead
+project { entry: Main.main, },
+
+Main: {
+  main: Map.has? 1 %{1 2},
+},

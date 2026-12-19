@@ -1,0 +1,7 @@
+;; error: E0125
+;; an unclosed ( is reported at the (
+project {
+  entry: Main.main,
+},
+
+main: (+ 1 2

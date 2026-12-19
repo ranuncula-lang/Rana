@@ -1,0 +1,9 @@
+;; error: E0515
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | C (x Num) (y Num),
+  main: #copy(C (C 1 2) (x 1) (x 2)),
+},

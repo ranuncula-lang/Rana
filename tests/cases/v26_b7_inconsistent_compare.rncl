@@ -1,0 +1,26 @@
+;; out: [20 20 20 20 40 40]
+;; out: True
+;; 0.26 (B-7) spec "Ordering": even with an inconsistent compare instance (here a non-transitive comparison), the implementation does not stop and returns a value.
+;; list.sort returns a permutation of the original elements; Map and Set lose no elements (the comparison never calls elements equal, so all remain)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type K: | K Num
+    derive = inspect,
+  compare @K: \p1 p2. case p1
+      | K a -> (case p2
+          | K b -> (case = a b
+              | True -> Eq
+              | False -> (case = (mod (- a b) 3) 1
+                  | True -> Lt
+                  | False -> Gt))),
+  partial-compare @K: \p3 p4. Some (compare p3 p4),
+  ks: map K (List.range 1 20),
+  ks2: map K (List.range 21 40),
+  s: Set.of ks,
+  m: Map.of (map (\(p5 K). Pair p5 0) ks),
+  main: collect [(Io.println (inspect [(length (List.sort ks)) (length s) (length m) (length (to-list (fold (\b a. Set.insert a b) Set.empty ks))) (length (Set.union s (Set.of ks2))) (length (Map.union-with (\p6 p7. p6) m (Map.of (map (\(p8 K). Pair p8 0) ks2))))])) (Io.println (inspect (= (List.sort (map (\(p9 K). case p9
+      | K n -> n) (List.sort ks))) (List.range 1 20))))],
+},

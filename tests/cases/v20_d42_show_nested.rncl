@@ -1,0 +1,9 @@
+;; expect: "%{1 (Set.of [2 3])}"
+;; D42 / spec "show format": #set(...) is not bracketed
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: inspect %{1 (Set.of [3 2])},
+},

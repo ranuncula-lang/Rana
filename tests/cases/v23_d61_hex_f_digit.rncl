@@ -1,0 +1,9 @@
+;; expect: [31 255]
+;; 0.23 (D61) spec "Numeric literals": a trailing f in hex is a digit (not the Float suffix)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [0x1f 0xff],
+},

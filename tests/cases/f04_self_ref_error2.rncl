@@ -1,0 +1,6 @@
+;; error: E0530
+;; spec "Self-reference" (A35)
+project { entry: Main.main, },
+
+x: + x 1,
+main: x,

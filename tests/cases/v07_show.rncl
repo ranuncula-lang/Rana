@@ -1,0 +1,9 @@
+;; expect: ["1" "1.5f" "\"x\"" "True"]
+;; spec "show": the prelude has instances for Num, Float, Text and Bool (the format is implementation-defined)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect 1) (inspect 1.5f) (inspect "x") (inspect True)],
+},

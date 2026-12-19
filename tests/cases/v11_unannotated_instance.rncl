@@ -1,0 +1,13 @@
+;; expect: "R"
+;; an instance can be added with a definition without annotation show : \ Color , ...
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Color: | Red | Green,
+  inspect @Color: \p1. case p1
+    | Red -> "R"
+    | Green -> "G",
+  main: inspect Red,
+},

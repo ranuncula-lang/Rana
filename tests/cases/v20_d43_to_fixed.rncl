@@ -1,0 +1,9 @@
+;; expect: ["3.14" "2" "-1.00" "4" "0.2" "8" "nan" "inf" "-inf" "0.10000000000000000555" "1000000000000000000000" "0.00"]
+;; D43 / spec "float.to-fixed": rounds the exact binary value (ties to even), negative numbers use -, 0 if n is negative, no exponent notation
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Float.to-fixed 2 3.14159f) (Float.to-fixed 0 2.5f) (Float.to-fixed 2 -1.005f) (Float.to-fixed 0 3.5f) (Float.to-fixed 1 0.25f) (Float.to-fixed -3 7.7f) (Float.to-fixed 3 Float.nan) (Float.to-fixed 1 Float.inf) (Float.to-fixed 1 (~ Float.inf)) (Float.to-fixed 20 0.1f) (Float.to-fixed 0 1e21f) (Float.to-fixed 2 -0.0f)],
+},

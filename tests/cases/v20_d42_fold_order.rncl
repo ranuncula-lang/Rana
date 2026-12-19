@@ -1,0 +1,9 @@
+;; expect: "cba"
+;; D42 / spec "Set": set.fold accumulates f element acc in ascending order
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: fold (\(p2 Text) (p1 Text). cat p1 p2) "" (Set.of ["b" "c" "a"]),
+},

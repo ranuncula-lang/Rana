@@ -1,0 +1,20 @@
+;; expect: [3 2 1 4 1 7]
+;; N108: strict-deep evaluates a value and everything inside it, and returns it; a loop with it keeps no unevaluated fields
+project {
+  entry: Main.main,
+},
+
+type P: | P (x Num) (y Num),
+step: \(P x y). P (+ x y) (- y 1),
+iter: \(n Num) p. strict (strict-deep p) (case n
+  | 0 -> p
+  | _ -> iter (- n 1) (step p)),
+
+main: [
+  (length (strict-deep [1 2 (+ 1 2)]))
+  (length (strict-deep %{"a" 1 "b" (+ 1 1)}))
+  (length (get-or "" (strict-deep (Some "a"))))
+  (P.x (iter 2 (P 1 2)))
+  (length (strict-deep (Array.of [(- 2 1)])))
+  ((strict-deep (\x. + x 1)) 6)
+],

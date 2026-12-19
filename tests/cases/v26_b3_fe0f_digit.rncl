@@ -1,0 +1,9 @@
+;; error: E0101
+;; 0.26 (B-3) spec "Invisible characters": U+FE0F in identifiers only right after a character with Extended_Pictographic.
+;; not allowed right after the digit 1 (which has Emoji but not Extended_Pictographic)
+project { entry: Main.main, },
+Main: {
+ 
+  x1️: 1,
+  main: io.println (show x1️),
+},

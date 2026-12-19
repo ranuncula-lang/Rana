@@ -1,0 +1,10 @@
+;; out: [1 1]
+;; N48 (decided in 0.20): values stay lazy (size can be computed even with values whose evaluation never ends)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  k: Debug.trace "forced" 0,
+  main: Io.println (inspect ([(length (Map.singleton 1 k)) (length (Map.insert 2 k Map.empty))])),
+},

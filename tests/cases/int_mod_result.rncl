@@ -1,0 +1,9 @@
+;; expect: [(Ok 1) (Err DivisionByZero)]
+;; spec "Rules of arithmetic": num.checked-mod returns Result
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Num.checked-mod -7 2) (Num.checked-mod 1 0)],
+},

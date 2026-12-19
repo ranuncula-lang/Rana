@@ -1,0 +1,27 @@
+;; mode: test
+;; out: ok   Main.fact-5
+;; out: FAIL Main.wrong: 2 + 2: actual 4, expected 5
+;; out: ok   Main.empty
+;; out: ok   Main.Inner.nested
+;; out: ;; tests: 4, passed: 3
+;; spec "Running tests": top-level definitions of type Test in every namespace (including nested ones) are reported by full name.
+;; constructors and definitions not of type Test are not collected. main.main is not evaluated
+project {
+  entry: Main.main,
+},
+
+Main: {
+  fact: Num -> Num,
+  fact: \p1. case = p1 0
+      | True -> 1
+      | False -> * p1 (fact (- p1 1)),
+  fact-5: Test.eq "fact 5" (fact 5) 120,
+  wrong: Test.eq "2 + 2" (+ 2 2) 5,
+  empty: Test.check "empty" (= (length "") 0),
+  not-a-test: 1,
+  type Mine: | Mine,
+  main: 1,
+  Inner: {
+    nested: Test.check "nested" True,
+  },
+},

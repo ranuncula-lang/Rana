@@ -1,0 +1,8 @@
+;; error: E0566
+;; spec 0.10 (A58): `where a has convert` cannot be written for a name with two or more kinds of holes
+project { entry: Main.main, },
+convert: _a -> _b,
+convert @Num @Text: \n. display n,
+f: a -> Text where a has convert,
+f: \x. convert x,
+main: f 1,

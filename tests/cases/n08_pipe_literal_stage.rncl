@@ -1,0 +1,9 @@
+;; error: E0403
+;; N8 / spec "#pipe and #pipef": any atom can be a stage. #pipe(1 2) becomes 2 1, a type error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: 1 |> 2,
+},

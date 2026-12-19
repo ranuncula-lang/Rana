@@ -1,0 +1,9 @@
+;; error: E0553
+;; spec 0.16.0: the old name regex.matches is not kept
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Regex.matches #re("a") "a",
+},

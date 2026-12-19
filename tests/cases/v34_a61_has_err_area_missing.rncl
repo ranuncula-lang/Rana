@@ -1,0 +1,8 @@
+;; error: E0560
+;; spec "(has ...)" (A61)
+project { entry: Main.main, },
+
+area: _a -> Num,
+xs: List (has area),
+xs: [1],
+main: 1,

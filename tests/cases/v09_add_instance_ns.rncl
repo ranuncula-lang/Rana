@@ -1,0 +1,16 @@
+;; expect: ["red" "green"]
+;; example of spec "Names with instances and instance groups": adding an instance to the prelude's show inside a namespace makes it usable in the whole program
+project {
+  entry: Main.main,
+},
+
+Colors: {
+  type Color: | Red | Green,
+  inspect @Color: \p1. case p1
+    | Red -> "red"
+    | Green -> "green",
+},
+
+Main: {
+  main: [(inspect Colors.Red) (inspect Colors.Green)],
+},

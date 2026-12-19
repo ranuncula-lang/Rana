@@ -1,0 +1,8 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: spec "#sum: defining sum types": #sum can only be placed at top level)
+project { entry: Main.main, },
+Main: {
+ 
+  f: \x. #sum(X: (a))  1,
+  main: 0,
+},

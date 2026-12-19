@@ -1,0 +1,8 @@
+;; error: E0567
+;; spec 0.10 (A58): a name with two or more kinds of holes cannot be listed in (has ...)
+project { entry: Main.main, },
+convert: _a -> _b,
+convert @Num @Text: \n. display n,
+xs: List (has convert),
+xs: [1],
+main: 1,

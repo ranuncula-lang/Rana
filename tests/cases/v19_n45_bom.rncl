@@ -1,0 +1,4 @@
+﻿;; expect: 3
+;; N45: only one BOM at the start of the source is skipped
+project { entry: Main.main, },
+main: + 1 2,

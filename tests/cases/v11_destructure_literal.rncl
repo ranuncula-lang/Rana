@@ -1,0 +1,13 @@
+;; error: E0500
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type P: | Pair Num Num,
+  g: \p1. {
+      (Pair 0 x): p1,
+      x,
+    },
+  main: 1,
+},

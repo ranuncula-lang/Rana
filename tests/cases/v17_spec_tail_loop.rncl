@@ -1,0 +1,15 @@
+;; expect: 300000
+;; spec 0.17.0 example of "Tail position": evaluating the arm chosen by #case is in tail position (combined with strict)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  loop: \(n Num) (acc Num). {
+      next: + acc 1,
+      strict next (case = n 0
+        | True -> acc
+        | False -> loop (- n 1) next),
+    },
+  main: loop 300000 0,
+},

@@ -1,0 +1,5 @@
+;; error: E0124
+;; A48: `,` that ends no item
+project { entry: Main.main, },
+
+main: 1,,

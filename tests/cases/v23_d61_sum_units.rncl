@@ -1,0 +1,11 @@
+;; expect: ["0" "0.0f" "1" "1.0f" "11/6" "2.5f"]
+;; 0.23 (D61) spec "List": list.sum and list.product of the empty list are 0 and 1 for Num, 0.0f and 1.0f for Float
+project {
+  entry: Main.main,
+},
+
+Main: {
+  ns-: List.take 0 [1],
+  fs: List.take 0 [1f],
+  main: [(inspect (List.sum ns-)) (inspect (List.sum fs)) (inspect (List.product ns-)) (inspect (List.product fs)) (inspect (List.sum [1 1/2 1/3])) (inspect (List.sum [1f 1.5f]))],
+},

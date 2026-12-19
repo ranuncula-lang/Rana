@@ -1,0 +1,5 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: spec "#project": values are literals only)
+#project((entry (+ "main." "main")))
+Main: {
+  main: 1}

@@ -1,0 +1,10 @@
+;; expect: ["Ok (Bytes.of [0 255 160])" "Err InvalidNumber" "Err InvalidNumber" "Ok (Bytes.of [])" "Err InvalidUtf8" "Ok \"あ\"" "Bytes.of [227 129 130]" "Bytes.of [0 255 3 1]"]
+;; 0.23 (D64) spec "Bytes": of-hex (uppercase allowed; odd length and non-hex characters give invalid-number), to-text (invalid-utf8 unless UTF-8),
+;; of-text, of-list (truncated, modulo 256)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect (Bytes.of-hex "00FFa0")) (inspect (Bytes.of-hex "0")) (inspect (Bytes.of-hex "zz")) (inspect (Bytes.of-hex "")) (inspect (Bytes.to-text (Bytes.of [255]))) (inspect (Bytes.to-text (Bytes.of-text "あ"))) (inspect (Bytes.of-text "あ")) (inspect (Bytes.of [256 -1 3.7 -255]))],
+},

@@ -1,0 +1,10 @@
+;; expect: 3
+;; spec "Definitions and type annotations" rule 4: a leading `\` token inside brackets marks a definition
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x: \(p1 Num). p1,
+  main: x 3,
+},

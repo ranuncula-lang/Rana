@@ -1,0 +1,9 @@
+;; expect: 1
+;; D60: the rule making ; right after a closing ;; an error is gone
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: 1,
+},

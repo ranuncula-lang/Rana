@@ -1,0 +1,9 @@
+;; expect: [False True False]
+;; reference 0.11 "Common names": empty? can be listed in (has ...)
+project { entry: Main.main, },
+
+Main: {
+  xs: List (has empty?),
+  xs: ["a" "" [1]],
+  main: map empty? xs,
+},

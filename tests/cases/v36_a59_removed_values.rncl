@@ -1,0 +1,4 @@
+;; error: E0562
+;; spec 0.10 "Common names" (A59): Map.values is removed; the message names `to-list`
+project { entry: Main.main, },
+main: Map.values %{"a" 1},

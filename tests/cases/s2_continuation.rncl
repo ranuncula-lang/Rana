@@ -1,0 +1,16 @@
+;; expect: ["9" "zero" "other"]
+;; spec 0.2 "Separating bindings" (A1-1, A21): lines starting with |> and | continue the previous line
+project {
+  entry: Main.main,
+},
+
+xs: [1 2 3],
+total: xs
+  |> map (+ 1)
+  |> List.sum,
+
+describe: \n. case n
+  | 0 -> "zero"
+  | n -> "other",
+
+main: [(inspect total) (describe 0) (describe 5)],

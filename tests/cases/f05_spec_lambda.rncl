@@ -1,0 +1,9 @@
+;; expect: [3 6 25 7]
+;; spec 0.5 "Lambdas" (A6, A24, A42)
+project { entry: Main.main, },
+
+add: \x y. + x y,
+area: \(w Num) (h Num). * w h,
+dist: \(Pair x y). + (* x x) (* y y),
+const: \x _. x,
+main: [(add 1 2) (area 2 3) (dist (Pair 3 4)) (const 7 8)],

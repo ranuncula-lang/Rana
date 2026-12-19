@@ -1,0 +1,19 @@
+Util: {
+  get-or: Maybe a -> a -> a,
+  get-or: \m d. case m
+    | None -> d
+    | Some x -> x,
+  fold: (b -> a -> b) -> b -> List a -> b,
+  fold: \f acc xs. case xs
+    | [] -> acc
+    | [x ..r] -> fold f (f acc x) r,
+  reduce: (a -> a -> a) -> List a -> Maybe a,
+  reduce: \f xs. case xs
+    | [] -> None
+    | [x ..r] -> Some (fold f x r),
+},
+
+Colors: {
+  type Color: | Red | Green
+    derive = inspect,
+},

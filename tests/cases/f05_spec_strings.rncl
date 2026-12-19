@@ -1,0 +1,9 @@
+;; expect: ["x is 4, next is 5" "total: 6" "{\"a\": 1}"]
+;; spec 0.5 "Strings" (A52): \( expression ), { } are plain characters
+project { entry: Main.main, },
+
+x: 4, a: 1, b: 2,
+msg: "x is \(x), next is \(+ x 1)",
+total: "total: \({ s: + a b, * s 2, })",
+json: "{\"a\": 1}",
+main: [msg total json],

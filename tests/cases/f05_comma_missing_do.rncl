@@ -1,0 +1,10 @@
+;; error: f05_comma_missing_do.rncl:6:17: syntax error [E0119]
+;; A48: the line break is the hint for where the missing `,` belongs (here inside do { })
+project { entry: Main.main, },
+g: do {
+  a <- Io.read-line,
+  Io.println "x"
+  b <- Io.read-line,
+  pure b,
+},
+main: 1,

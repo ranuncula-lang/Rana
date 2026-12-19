@@ -1,0 +1,14 @@
+;; expect: "x"
+;; warning: W0002
+;; spec "Type-directed instance selection": defining the same name inside an expression also warns if it hides a name with instances
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. {
+      inspect: \p2. "x",
+      inspect p1,
+    },
+  main: f 1,
+},

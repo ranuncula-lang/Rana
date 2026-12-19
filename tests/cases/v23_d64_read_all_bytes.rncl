@@ -1,0 +1,11 @@
+;; out: Bytes.of [97 255 98 10 120 10]
+;; stdin-esc: a\xffb
+;; stdin: x
+;; 0.23 (D64) spec "Io and input/output": io.read-all-bytes reads the rest of standard input as raw bytes (no U+FFFD)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect p1)) Io.read-all-bytes,
+},

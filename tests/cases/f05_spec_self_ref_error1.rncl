@@ -1,0 +1,6 @@
+;; error: E0530
+;; spec 0.5 "Referring to itself" (A35): f refers to itself outside a lambda
+project { entry: Main.main, },
+
+f: get-or (\x. x) (Some f),      ; error
+main: 1,

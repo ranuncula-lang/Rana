@@ -1,0 +1,9 @@
+;; error: E0562
+;; spec 0.16.0: the old name float.eq is not kept (renamed to float.eq?)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Float.eq 1.0f 1.0f,
+},

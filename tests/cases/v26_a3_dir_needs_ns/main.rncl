@@ -1,0 +1,7 @@
+;; error: E0615
+;; 0.4 (A14-4, N92): bindings outside `ns` can be written in only one file of a program
+project {
+  entry: Main.main,
+},
+
+x: 1,

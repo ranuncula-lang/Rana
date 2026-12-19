@@ -1,0 +1,10 @@
+;; expect: 11
+;; spec "#pipe and #pipef": a bracket holding a single atom is applied to the previous result as a function
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1 p2. + p1 p2,
+  main: 1 |> (f 10),
+},

@@ -1,0 +1,18 @@
+;; expect: 6
+;; spec 0.2 "Aliases" (A14-3)
+project {
+  entry: Main.main,
+},
+
+Geo: {
+  Shapes: {
+    type Rect: | Rect Num Num,
+    area: \(Rect w h). * w h,
+  },
+},
+Main: {
+  S: Geo.Shapes,
+  s: (Geo.Shapes.Rect 2 3),
+  a: S.area s,
+  main: a,
+},

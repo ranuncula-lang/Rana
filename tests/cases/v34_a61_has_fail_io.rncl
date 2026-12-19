@@ -1,0 +1,22 @@
+;; out: Err "FileNotFound \"v34-missing.txt\""
+;; out: Pair [] (Err "bad")
+;; spec "(has ...)" (A61): the Fail Error of Io functions as Fail (has display); Test.run-io of it
+project { entry: Main.main, },
+
+load: Text -> Eff {Io (Fail (has display))} Text,
+load: \path. do {
+  s <- Io.read-file path,
+  pure s,
+},
+
+check: Eff {Io (Fail (has display))} Num,
+check: do {
+  _ <- Fail.from-result (Err "bad"),
+  pure 1,
+},
+
+main: do {
+  r <- Fail.to-result (load "v34-missing.txt"),
+  Io.println (inspect (Result.map-err display r)),
+  Io.println (inspect (Test.run-io [] (map (Result.map-err display) (Fail.to-result check)))),
+},

@@ -1,0 +1,3 @@
+project { entry: Main.main, libs: ["../geo-lib"], },
+Geo: { x: 1, },
+main: 1,

@@ -1,0 +1,12 @@
+;; out: [0 0 0]
+;; out: [0.0f 0.0f]
+;; 0.26 (B-1) spec "Evaluation": a lazy recursive list (0.2: through a function, A1) does not fail even for a binding with dictionary arguments.
+;; zeros depends on list.sum's instance through a type variable, so it has a dictionary argument and is evaluated per dictionary (usable separately for Num and Float)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  zeros: \u. Cons (List.sum []) (zeros u),
+  main: collect [(Io.println (inspect (List.take 3 (map (\(p1 Num). p1) (zeros 0))))) (Io.println (inspect (List.take 2 (map (\(p2 Float). p2) (zeros 0)))))],
+},

@@ -1,0 +1,17 @@
+;; mode: test
+;; out: ok   Main.fact-5
+;; out: ok   Main.sum-empty
+;; out: ;; tests: 2, passed: 2
+;; spec 0.2 "Tests" (A20-2)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  fact: \n. case n
+    | 0 -> 1
+    | n -> * n (fact (- n 1)),
+  fact-5: Test.eq "fact 5" (fact 5) 120,
+  sum-empty: Test.check "empty sum is 0" (= (List.sum []) 0),
+  main: 1,
+},

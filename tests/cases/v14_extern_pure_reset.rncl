@@ -1,0 +1,11 @@
+;; expect: [1 1 1]
+;; spec "Purity": functions of modules without imports reset the module state on every call
+project {
+  entry: Main.main,
+},
+
+Main: {
+  count: Unit -> Num,
+  count: extern "wasm_modules/ext_pure.wasm" "count",
+  main: [(count Unit) (count Unit) (count Unit)],
+},

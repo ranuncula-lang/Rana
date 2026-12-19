@@ -1,0 +1,7 @@
+;; mode: test
+;; out: ok   Lib.t
+;; out: ;; tests: 1, passed: 1
+;; spec "Running tests": the test command does not report an error without main.main
+Lib: {
+  t: Test.check "t" True,
+},

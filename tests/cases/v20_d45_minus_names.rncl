@@ -1,0 +1,12 @@
+;; expect: [1 2 9]
+;; D45 / spec "Numeric literals": tokens where - is not directly followed by a digit (-, ->, -x) stay identifiers
+project {
+  entry: Main.main,
+},
+
+Main: {
+  -x: 1,
+  f: Num -> Num,
+  f: \(p1 Num). - p1 1,
+  main: [-x (f 3) (- 10 1)],
+},

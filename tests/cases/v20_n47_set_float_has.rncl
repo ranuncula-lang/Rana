@@ -1,0 +1,9 @@
+;; error: E0466
+;; N47 / D42: functions comparing Set elements (set.has?) require compare
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Set.contains? 1.0f (Set.singleton 1.0f),
+},

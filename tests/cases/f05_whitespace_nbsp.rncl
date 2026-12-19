@@ -1,0 +1,5 @@
+;; error: E0105
+;; whitespace is only space, tab and line break: U+00A0 outside strings and comments is an error
+project { entry: Main.main, },
+
+main: 1  ,

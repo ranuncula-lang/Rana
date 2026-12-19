@@ -1,0 +1,5 @@
+;; error: E0392
+;; spec 0.10 "Strict fields" (A62): after `!` comes a type atom; an applied type is written in parentheses
+project { entry: Main.main, },
+type Acc: | Acc (items !List Num),
+main: 1,

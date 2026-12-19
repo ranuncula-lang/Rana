@@ -1,0 +1,12 @@
+;; expect: [3 0 4]
+;; spec 0.17.0 "Bool" example: abs written with #case
+project {
+  entry: Main.main,
+},
+
+Main: {
+  abs: \(p1 Num). case < p1 0
+      | True -> ~ p1
+      | False -> p1,
+  main: [(abs -3) (abs 0) (abs 4)],
+},

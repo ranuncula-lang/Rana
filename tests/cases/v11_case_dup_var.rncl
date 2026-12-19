@@ -1,0 +1,11 @@
+;; error: E0494
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type P: | Pair Num Num,
+  f: \p1. case p1
+      | Pair x x -> 1,
+  main: 1,
+},

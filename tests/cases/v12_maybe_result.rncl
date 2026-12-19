@@ -1,0 +1,10 @@
+;; expect: ["Some 2" "None" "Some 1" "None" "Err \"3\"" "Ok 1" "Err 2"]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: \(p1 Result Num Num). p1,
+  main: [(inspect (then (\p2. Some (+ p2 1)) (Some 1))) (inspect (then (\(p3 Num). Some p3) None)) (inspect (flatten (Some (Some 1)))) (inspect (map (\(p4 Num). p4) (flatten (Some None)))) (inspect (Result.map-err display (r (Err 3)))) (inspect (flatten (Ok (r (Ok 1))))) (inspect (flatten (r2 (Err 2))))],
+  r2: \(p5 Result Num (Result Num Num)). p5,
+},

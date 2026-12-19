@@ -1,0 +1,18 @@
+;; expect: "red"
+;; N14 / example of spec "Names with instances and instance groups" (with #derive(Color =) added in 0.10.0)
+project {
+  entry: Main.main,
+},
+
+Colors: {
+  type Color: | Red | Green
+    derive =,
+  inspect @Color: \p1. case p1
+    | Red -> "red"
+    | Green -> "green",
+},
+
+Main: {
+  t: Test.eq "色" Colors.Red Colors.Red,
+  main: inspect Colors.Red,
+},

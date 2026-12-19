@@ -1,0 +1,7 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: spec "Writing style": a binding-position sugar at an atom position is an error)
+project { entry: Main.main, },
+Main: {
+ 
+  main: #list(#sum(X: (a))),
+},

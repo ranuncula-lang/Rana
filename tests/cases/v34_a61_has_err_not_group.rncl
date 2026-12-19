@@ -1,0 +1,7 @@
+;; error: E0556
+;; spec "(has ...)" (A61)
+project { entry: Main.main, },
+
+xs: List (has foo),
+xs: [1],
+main: 1,

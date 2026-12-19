@@ -1,0 +1,12 @@
+;; error: E0468
+;; spec 0.2 "Per-type implementations": an error when the type is not decided and no implementation can be chosen (write @)
+project {
+  entry: Main.main,
+},
+
+parse: Text -> Maybe _a,
+parse @Num: \s. Result.to-maybe (Text.to-num s),
+parse @Text: \s. Some s,
+main: case parse "1"
+  | None -> 0
+  | Some _ -> 1,

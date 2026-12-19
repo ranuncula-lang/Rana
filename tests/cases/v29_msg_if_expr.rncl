@@ -1,0 +1,7 @@
+;; error: E0126
+;; if in expression position explains guards and case
+project {
+  entry: Main.main,
+},
+
+main: if True 1 2,

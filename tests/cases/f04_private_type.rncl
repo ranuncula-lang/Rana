@@ -1,0 +1,11 @@
+;; error: E0445
+;; 0.4 (A37): a private type name cannot be used outside its namespace
+project { entry: Main.main, },
+
+Pos: {
+  type _Secret: | Secret Num,
+  make: Secret 1,
+},
+x: Pos._Secret,
+x: Pos.make,
+main: 1,

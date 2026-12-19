@@ -1,0 +1,10 @@
+;; error: E0403
+;; example of spec "Value representation": the argument type of get-zero is never decided and becomes a function type, so (some 1) cannot be passed
+project {
+  entry: Main.main,
+},
+
+Main: {
+  get-zero: \p1. p1 0 (\p2. p2),
+  main: get-zero (Some 1),
+},

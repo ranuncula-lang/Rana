@@ -1,0 +1,8 @@
+;; error: E0101
+;; D39: U+FE0F only right after a character with the Emoji property
+project { entry: Main.main, },
+Main: {
+ 
+  a️: 1,
+  main: 1,
+},

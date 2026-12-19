@@ -1,0 +1,10 @@
+;; expect: ["1" "[1.5f]" "[2]" "Set.of [1.5f]"]
+;; N47 (decided in 0.20): map.singleton, map.keys, map.values, map.map, map.filter, map.fold, set.singleton, set.to-list, set.fold do not require compare
+project {
+  entry: Main.main,
+},
+
+Main: {
+  m: Map.singleton 1.5f 1,
+  main: [(inspect (length (filter (\(p2 Num). True) m))) (inspect (Map.keys m)) (inspect (to-list (map (\(p3 Num). + p3 1) m))) (inspect (Set.singleton 1.5f))],
+},

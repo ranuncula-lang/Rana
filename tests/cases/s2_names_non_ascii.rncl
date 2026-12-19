@@ -1,0 +1,15 @@
+;; names that start with a character other than an ASCII letter (allowed in 0.1 identifiers) are lowercase names:
+;; parameters, pattern variables, local bindings and type variables
+;; expect: ["3" "全角" "6"]
+project {
+  entry: Main.main,
+},
+f: \(全 Num) (𝒳 Num). + 全 𝒳,
+g: \xs. case xs
+  | [名前 .._] -> 名前
+  | [] -> "",
+h: \p. {
+  (Pair ä ö): p,
+  * ä ö,
+},
+main: [(inspect (f 1 2)) (g ["全角" "x"]) (inspect (h (Pair 2 3)))],

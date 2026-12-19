@@ -1,0 +1,16 @@
+;; out: ok   Main.a
+;; out: FAIL Main.b: runtime error [R0009]: `resume` was used twice for the same operation (an operation can be resumed at most once)
+;; out: ok   Main.c
+;; out: ;; tests: 3, passed: 2
+;; mode: test
+;; N99: a runtime failure in a test fails that test and the other tests continue (exit code 3)
+effect Ask a { ask: Unit -> a, },
+twice: Eff.run (handle (Ask.ask Unit)
+  | Ask.ask _ -> do {
+    a <- resume 1,
+    b <- resume 2,
+    pure (+ a b),
+  }),
+a: Test.eq "a" 1 1,
+b: Test.eq "b" twice 1,
+c: Test.eq "c" 2 2,

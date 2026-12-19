@@ -1,0 +1,4 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: 0.26 (A-3) spec "Grammar": mixing a binding sequence and #project in one source is an error)
+main: io.println "a"
+#project((spec "0.26")}

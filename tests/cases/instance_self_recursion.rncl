@@ -1,0 +1,14 @@
+;; expect: 3
+;; an instance directly calling itself at the same type
+project {
+  entry: Main.main,
+},
+
+Main: {
+  sz: _a -> Num,
+  sz @(List a): \p1. case p1
+    | Nil -> 0
+    | Cons p2 p3 -> + (sz p2) (sz p3),
+  sz @Num: \p4. 1,
+  main: sz (Cons 1 (Cons 2 (Cons 3 Nil))),
+},

@@ -1,0 +1,12 @@
+;; expect: 5
+;; constructors with named fields can also be written positionally
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | C (x Num) (y Num),
+  f: \p1. case p1
+      | C _ y -> y,
+  main: f (C 4 5),
+},

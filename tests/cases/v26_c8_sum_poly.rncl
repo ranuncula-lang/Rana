@@ -1,0 +1,10 @@
+;; out: 6 6.0f
+;; 0.26 (C-8) spec "list.sum": list.sum is a name with instances, so it can be received through a dictionary inside polymorphic functions
+project {
+  entry: Main.main,
+},
+
+Main: {
+  total: \(p1 List a). List.sum p1,
+  main: Io.println (Text.join " " [(inspect (total [1 2 3])) (inspect (total [1.0f 2.0f 3.0f]))]),
+},

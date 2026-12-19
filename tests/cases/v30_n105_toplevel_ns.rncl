@@ -1,0 +1,15 @@
+;; expect: [1 2 3]
+;; N105: a namespace bound directly in a file is a top-level namespace, not inside Main; only value bindings go into Main
+project {
+  entry: Main.main,
+},
+
+Geo: {
+  x: 1,
+  Inner: {
+    y: 2,
+  },
+},
+
+z: 3,
+main: [Geo.x Geo.Inner.y Main.z],

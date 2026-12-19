@@ -1,0 +1,9 @@
+;; expect: [True False False True False True True]
+;; < > <= >= are ordinary functions using partial-compare. Comparisons involving nan are false
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(< "a" "b") (< Float.nan 1.0f) (>= Float.nan 1.0f) (<= 2 2) (> 1 2) (< False True) (< Lt Gt)],
+},

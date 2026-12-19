@@ -1,0 +1,9 @@
+;; expect: [97 12354 127471 127477]
+;; spec "Counting strings": text.code-points is the sequence of code points
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Text.code-points "aあ🇯🇵",
+},

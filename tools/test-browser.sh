@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run the OCaml rana's browser tests (ranuncula/browser/test) on Node.js against the browser build of this rana:
+# Run the browser tests of the OCaml rana 0.11.0 (browser/test) on Node.js against the browser build of this rana:
 # the four files of a release, laid out by tools/dist-browser.sh (web/rana.js, the contract of the OCaml rana.js,
 # with the Scala.js output). Build first: sbt ranaJS/fullLinkJS.
 #   1. tests/cases through run, check and test (run_tests.mjs, with the browser expectations of browser_cases.mjs)
@@ -11,7 +11,7 @@ set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 dist="$root/target/browser-dist"
 "$root/tools/dist-browser.sh" "$dist" > /dev/null || exit 1
-cd "$root/ranuncula"
+cd "$root"
 status=0
 for t in "run_tests.mjs $dist tests/cases" "large.mjs $dist" "tokenize.mjs $dist" "exit_codes.mjs $dist" \
          "diagnostics.mjs $dist" "sample.mjs $dist examples/sample"; do

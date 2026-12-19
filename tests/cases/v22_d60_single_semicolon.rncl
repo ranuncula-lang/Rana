@@ -1,0 +1,9 @@
+;; expect: [1 2 3]
+; D60: a single ; is a comment too. The number of ; makes no difference
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [1 2 3],
+},

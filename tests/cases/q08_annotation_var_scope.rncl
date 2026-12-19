@@ -1,0 +1,20 @@
+;; expect: 10
+;; Q8 / spec "Scope of type variables": the annotation's type variables mean the same in annotations inside the body
+project {
+  entry: Main.main,
+},
+
+Main: {
+  sum-all: List a -> a -> a where a has +,
+  sum-all: \p1 p2. {
+      go: List a -> a -> a,
+      go: \p3 p4. {
+        acc: p4,
+        case p3
+          | Nil -> acc
+          | Cons p5 p6 -> go p6 (+ acc p5),
+      },
+      go p1 p2,
+    },
+  main: sum-all [1 2 3 4] 0,
+},

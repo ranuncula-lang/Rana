@@ -1,0 +1,4 @@
+;; error: E0466
+;; spec 0.10 "Common names" (A66): Set has no common map (the result needs comparison); Set.map stays
+project { entry: Main.main, },
+main: map (\x. + x 1) (Set.of [1 2]),

@@ -1,0 +1,11 @@
+;; out: [exit 200]
+;; N36 (decided in 0.15): proc_exit inside an extension ends the program with that exit code (126 or more too)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  quit: Unit -> Io Unit,
+  quit: extern "wasm_modules/ext_wasi.wasm" "quit_mid",
+  main: then (\p1. Io.println "not reached") (quit Unit),
+},

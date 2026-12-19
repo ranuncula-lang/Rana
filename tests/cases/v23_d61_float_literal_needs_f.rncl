@@ -1,0 +1,9 @@
+;; error: E0403
+;; 0.23 (D61) spec "Rules of arithmetic": no implicit conversion between Num and Float (write f literals for Float)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: + 1.5f 0.5,
+},

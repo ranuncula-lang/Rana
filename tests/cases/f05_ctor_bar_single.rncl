@@ -1,0 +1,7 @@
+;; expect: "Main.Point 1 2"
+;; A49: one constructor is written with `|` too
+project { entry: Main.main, },
+
+type Point: | Point Num Num
+  derive inspect,
+main: inspect (Point 1 2),

@@ -1,0 +1,15 @@
+;; error: E0404
+;; N7 / spec "Classifying annotated definitions": at the classification stage, nothing is shared with annotations inside expressions
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: a -> a,
+  f: \p1. {
+      g: a -> a,
+      g: \(p2 Num). p2,
+      p1,
+    },
+  main: f 1,
+},

@@ -1,0 +1,10 @@
+;; out: Ok ["cases/glob_fixture/a.txt"]
+;; out: Ok ["cases/glob_fixture/a.txt"]
+;; decided in 0.24 (N71): io.glob treats . parts of the pattern as absent and does not prefix results with ./
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. then (\p2. then (\p3. Io.println (inspect p3)) (Fail.to-result (Io.glob "./cases/./glob_fixture/a.txt"))) (Io.println (inspect p1))) (Fail.to-result (Io.glob "./cases/glob_fixture/*.txt")),
+},

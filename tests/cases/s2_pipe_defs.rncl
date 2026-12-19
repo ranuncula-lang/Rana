@@ -1,0 +1,10 @@
+;; expect: 4
+;; warning: W0004
+;; spec 0.2 "Application and operators": |> is an ordinary name defined in the prelude (redefined here, so it warns)
+project {
+  entry: Main.main,
+},
+
+|>: a -> (a -> b) -> b,
+|>: \x f. f x,
+main: |> 3 (+ 1),

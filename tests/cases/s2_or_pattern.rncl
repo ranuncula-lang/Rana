@@ -1,0 +1,10 @@
+;; error: E0502
+;; spec 0.2 "case": both sides of an or-pattern bind the same names
+project {
+  entry: Main.main,
+},
+
+f: \m. case m
+  | Pair 0 x | Pair y 0 -> 1
+  | _ -> 0,
+main: f (Pair 0 1),

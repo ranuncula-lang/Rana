@@ -1,0 +1,7 @@
+;; error: E0561
+;; spec "(has ...)" (A61): Maybe Rect needs inspect of Rect to be packed as (has inspect)
+project { entry: Main.main, },
+type Rect: | Rect Num Num,
+xs: List (has inspect),
+xs: [1 (Some (Rect 1 2))],
+main: map inspect xs,

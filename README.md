@@ -8,7 +8,7 @@ rana 0.11.0): namespaces, type definitions with `!` fields, all patterns, `do`, 
 OCaml checker.ml (Hindley-Milner with levels, per-type implementations chosen by type, effect rows,
 exhaustiveness). Wasm extensions (`extern`) and the standard regex extension run on Chicory (JVM) or
 the host's WebAssembly (browser). Diagnostics carry the same codes and layout as the OCaml rana.
-The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` submodule.
+The prelude, `rana/shared/src/main/rncl/prelude.rncl`, is the OCaml rana's `src/prelude.rncl` (0.11.0).
 
 ## Layout
 
@@ -87,11 +87,10 @@ Firefox and Safari; Node.js 24 or later).
 
 - `tools/test-programs.sh` — `tests/programs/*.rncl` on the JVM and on Node.js; the expected
   output was made with the OCaml rana 0.11.0.
-- `tools/test-cases.sh [PREFIX]` — the cases of the OCaml rana, from the `ranuncula` submodule
-  (ranuncula-lang/Ranuncula, pinned at the commit of Ranuncula 0.11 / rana 0.11.0; its
-  `docs/reference.typ` is the authority). After cloning: `git submodule update --init`. The exit code is 0
-  when every failing case is listed in `tests/known-failures.txt`.
-  981 of the 982 cases pass on the JVM (see `docs/todo.md` for the one left).
+- `tools/test-cases.sh [PREFIX]` — the cases of the OCaml rana 0.11.0 (`tests/cases`) and this
+  implementation's own (`tests/scala-cases`, 19). The exit code is 0 when every failing case is listed in
+  `tests/known-failures.txt`. 981 of the 982 cases pass on the JVM (see `docs/todo.md` for the one left).
+  The tests taken from the OCaml rana, with their expected results, are listed in `tests/UPSTREAM.md`.
 - `tools/test-ocaml-tools.sh [cli|lsp|adversarial]` — the OCaml rana's harnesses `tests/cli_test.ml`,
   `tests/lsp_test.ml` and `tests/adversarial_test.ml`, compiled as they are with OCaml (ocamlfind and
   the unix library) and run against `tools/rana-jvm`. All pass: 170, 56 and 20.
@@ -105,7 +104,7 @@ Firefox and Safari; Node.js 24 or later).
   the simplifier.
 - `rana.CaseRunner DIR` — cases in the format of the OCaml `tests/cases` (`;; expect:`, `;; error:`,
   `;; out:`, `;; warning:` …):
-  `java -Xss64m -cp $(cat rana/jvm/target/classpath.txt) rana.CaseRunner tests/cases`
+  `(cd tests && java -Xss64m -cp $(cat ../rana/jvm/target/classpath.txt) rana.CaseRunner cases)`
 - `tools/test-wasi.sh` — WASI 0.1: `tests/wasi/*.rncl` call a test extension that uses files, folders, links,
   clocks, random numbers, standard input and output and proc_exit; the output is compared with the OCaml rana's
   (wasmtime), recorded in `tests/wasi/expected` (`RANA_OCAML=path` records it again).

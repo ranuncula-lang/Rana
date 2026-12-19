@@ -1,0 +1,9 @@
+;; error: :5:1: type error [E0508]
+;; S3: the name of a core type (Io, Eff, Num, Text and the others) cannot be the name of a namespace
+project { entry: Main.main, },
+
+Io: {
+  x: 1,
+},
+
+main: 1,

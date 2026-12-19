@@ -1,0 +1,12 @@
+;; error: E0283
+;; N16 / spec "Definitions and type annotations": `.` cannot be used in names of bindings inside expressions either
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: {
+      A.b: 1,
+      A.b,
+    },
+},

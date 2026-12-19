@@ -1,0 +1,9 @@
+;; error: E0562
+;; reference 0.11 (A68-29): `inf` without a namespace is removed; it is `Float.inf`
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: inf,
+},

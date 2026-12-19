@@ -1,0 +1,11 @@
+;; expect: "ll"
+;; N24 (decided in 0.12.0): _ inside types assigned to the same type variable may unify with each other
+project {
+  entry: Main.main,
+},
+
+Main: {
+  same: _a -> _a -> Text,
+  same @(List _): \p1 p2. "ll",
+  main: same [1] [2],
+},

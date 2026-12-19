@@ -1,0 +1,10 @@
+;; expect: 1
+;; D39: combining characters (U+3099) are treated as visible characters
+project {
+  entry: Main.main,
+},
+
+Main: {
+  が: 1,
+  main: が,
+},

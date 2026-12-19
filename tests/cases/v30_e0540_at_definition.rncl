@@ -1,0 +1,12 @@
+;; error: :9:1: type error [E0540]
+;; E0540 points at the definition of the entry, not at `entry:` in project { }
+project {
+  entry: Main.main,
+},
+
+effect Ask a { ask: Unit -> a, },
+
+main: do {
+  x <- Ask.ask Unit,
+  Io.println x,
+},

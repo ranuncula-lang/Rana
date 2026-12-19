@@ -1,0 +1,14 @@
+; geo.rncl
+Geo: {
+  type Rect: | Rect (w Num) (h Num),
+  type Circle: | Circle (r Num),
+
+  area: _a -> Num,
+  area @Rect: \(Rect w h). * w h,
+  area @Circle: \(Circle r). * (* r r) 355/113,
+
+  total-area: List a -> Num where a has area,
+  total-area: \xs. xs
+    |> map area
+    |> fold + 0,
+},

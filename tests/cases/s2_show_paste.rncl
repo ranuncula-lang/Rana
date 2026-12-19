@@ -1,0 +1,11 @@
+;; expect: True
+;; spec 0.2 "The form of show" (A32): pasting the shown form gives the same value
+project {
+  entry: Main.main,
+},
+
+type User: | User (name Text) (age Num)
+  derive inspect =,
+v: [(Some (Pair 1 "a")) None],
+pasted: [(Some (Pair 1 "a")) None],
+main: and (= (inspect v) (inspect pasted)) (= #record(User (name "rei") (age 20)) (User "rei" 20)),

@@ -1,0 +1,5 @@
+;; expect: "a\u{3000}b"
+;; U+3000 inside a string is a character
+project { entry: Main.main, },
+
+main: "a　b",

@@ -1,0 +1,2 @@
+project { entry: Main.main, libs: ["../loose"], },
+main: 1,

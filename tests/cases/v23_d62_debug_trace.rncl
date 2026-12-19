@@ -1,0 +1,16 @@
+;; out: [stderr] fact 3
+;; out: [stderr] fact 2
+;; out: [stderr] fact 1
+;; out: [stderr] fact 0
+;; out: 6
+;; 0.23 (D62) spec "Debugging": debug.trace msg x writes msg to standard error when evaluated and returns x
+project {
+  entry: Main.main,
+},
+
+Main: {
+  fact: \(p1 Num). Debug.trace "fact \(p1)" (case = p1 0
+      | True -> 1
+      | False -> * p1 (fact (- p1 1))),
+  main: Io.println (inspect (fact 3)),
+},

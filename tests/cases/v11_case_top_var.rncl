@@ -1,0 +1,11 @@
+;; expect: 1
+;; 0.2 (A15): a variable pattern at the top of an arm matches anything
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \p1. case p1
+      | v -> 1,
+  main: 1,
+},

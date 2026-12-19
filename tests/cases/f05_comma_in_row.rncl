@@ -1,0 +1,7 @@
+;; error: E0386
+;; A48, A51: `,` in an effect row is an error
+project { entry: Main.main, },
+
+f: Eff {Io, (Fail Error)} Num,
+f: pure 1,
+main: 1,

@@ -1,0 +1,12 @@
+;; error: E0505
+;; 0.2 (A8-3): a name declared with a hole takes only `name @Type:` implementations
+project {
+  entry: Main.main,
+},
+
+Main: {
+  d: _a -> Text,
+  d: \p1. "x",
+  e: 1,
+  main: 1,
+},

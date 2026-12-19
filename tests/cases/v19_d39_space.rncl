@@ -1,0 +1,6 @@
+;; error: E0105
+;; D39 and spec "Whitespace": whitespace other than the four (Zs) is a whitespace error
+Main: {
+ 
+  main :　1,
+},

@@ -1,0 +1,9 @@
+;; out: [exit 1]
+;; 0.26 (A-5, N76) spec "io.exit": a non-integer value gives exit code 1 (not truncated)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.exit 255.5,
+},

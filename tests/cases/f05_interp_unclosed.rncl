@@ -1,0 +1,5 @@
+;; error: E0122
+;; A52: an unclosed \( is an error
+project { entry: Main.main, },
+
+main: "a \(+ 1 2",

@@ -1,0 +1,12 @@
+;; expect: Pair ["a" "b" "rest: [\"2\" \"3\"]"] 3
+;; spec "Tests" (A43-14): Test.run-io gives input lines and returns the output lines and the result
+project { entry: Main.main, },
+
+prog: do {
+  Io.print "a\nb\n",
+  x <- Io.read-line,
+  rest <- Io.read-lines,
+  Io.println "rest: \(inspect rest)",
+  pure (+ 2 (length rest |> \n. - n 1)),
+},
+main: Test.run-io ["1" "2" "3"] prog,

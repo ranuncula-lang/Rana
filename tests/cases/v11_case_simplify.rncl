@@ -1,0 +1,16 @@
+;; expect: Main.Num 7
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Expr: | Num Num | Add Expr Expr | Mul Expr Expr
+    derive = inspect,
+  simplify: \(e Expr). case e
+      | Add (Num 0) x -> simplify x
+      | Add x (Num 0) -> simplify x
+      | Mul (Num 1) x -> simplify x
+      | Mul (Num 0) _ -> Num 0
+      | _ -> e,
+  main: simplify (Add (Num 0) (Mul (Num 1) (Num 7))),
+},

@@ -1,0 +1,9 @@
+;; error: E0304
+;; D40 / spec "#map": "a" and "\u{61}" are literals of the same value
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: %{"a" 1 "a" 2},
+},

@@ -1,0 +1,2 @@
+project { entry: Main.main, libs: ["../json" "../json"], },
+main: 1,

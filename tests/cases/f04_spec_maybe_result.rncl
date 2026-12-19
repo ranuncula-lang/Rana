@@ -1,0 +1,23 @@
+;; expect: ["1" "2" "Some 3" "None" "Ok 1" "Err \"e\"" "Err 3" "5" "6" "Ok 7" "Err \"x\"" "Some 8" "None"]
+;; spec "Maybe and Result" (A46): the listed functions
+project { entry: Main.main, },
+
+r: Result Text Num,
+r: Err "x",
+rr: Result Text (Result Text Num),
+rr: Ok (Ok 7),
+main: [
+  (inspect (get-or 1 None))
+  (inspect (get-or 1 (Some 2)))
+  (inspect (flatten (Some (Some 3))))
+  (inspect (flatten (Some None) |> map (\x. + x 1)))
+  (inspect (Maybe.to-result "e" (Some 1)))
+  (inspect (Maybe.to-result "e" None |> map (\x. + x 1)))
+  (inspect (Result.map-err length (Err "abc") |> map (\x. + x 1)))
+  (inspect (get-or 5 r))
+  (inspect (get-or 5 (Ok 6) |> \x. x))
+  (inspect (flatten rr))
+  (inspect (flatten (Ok r)))
+  (inspect (Result.to-maybe (Ok 8) |> map (\x. x)))
+  (inspect (Result.to-maybe r))
+],

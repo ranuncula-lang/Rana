@@ -1,0 +1,7 @@
+;; error: E0546
+;; words from other languages get a hint
+project {
+  entry: Main.main,
+},
+
+main: let x 1,

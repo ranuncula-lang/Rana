@@ -1,0 +1,7 @@
+;;; Points in the plane.
+Geo: {
+  type Point: | Point Num Num derive inspect,
+
+  ;;; The squared distance from the origin.
+  dist2: \(Point a b). + (* a a) (* b b),
+},

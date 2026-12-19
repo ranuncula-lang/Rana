@@ -1,0 +1,15 @@
+;; error: E0506
+;; reference 0.11 (A71): a full name on the left does not lift the orphan rule (neither the name nor the type is defined here)
+project { entry: Main.main, },
+
+Geo: {
+  area: _a -> Num,
+},
+
+Other: {
+  Geo.area @Num: \x. x,
+},
+
+Main: {
+  main: 0,
+},

@@ -1,0 +1,10 @@
+;; expect: [3 6 1 5]
+;; 0.4 (A42): the parameters of a lambda end with `.`
+project { entry: Main.main, },
+
+add: \x y. + x y,
+area: \(w Num) (h Num). * w h,
+dist: \(Pair x y). + x y,
+const: \x _. x,
+inc: \x.+ x 1,
+main: [(add 1 2) (area 2 3) (const 1 2) (inc (dist (Pair 1 3)))],

@@ -1,0 +1,13 @@
+;; expect: [(Ok 30) (Err "small")]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  check: \p1. case > p1 2
+      | True -> Ok (* p1 10)
+      | False -> Err "small",
+  pair: Result Text Num -> Result Text Num -> List (Result Text Num),
+  pair: \p2 p3. Cons p2 (Cons p3 Nil),
+  main: pair (then check (Ok 3)) (then check (Ok 1)),
+},

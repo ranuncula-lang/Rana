@@ -1,0 +1,12 @@
+;; error: E0549
+;; positions split by literals need an arm with a _ or variable pattern
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: \(n Num). case n
+      | 0 -> "zero"
+      | 1 -> "one",
+  main: 1,
+},

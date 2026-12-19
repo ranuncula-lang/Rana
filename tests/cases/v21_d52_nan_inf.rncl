@@ -1,0 +1,9 @@
+;; expect: ["Float.nan" "Float.inf" "(~ Float.inf)"]
+;; D52: nan and inf remain
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(inspect Float.nan) (inspect Float.inf) (inspect (~ Float.inf))],
+},

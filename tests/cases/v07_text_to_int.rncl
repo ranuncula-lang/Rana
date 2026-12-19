@@ -1,0 +1,9 @@
+;; expect: [(Ok -12) (Ok 7) (Ok 1.5) (Err InvalidNumber)]
+;; spec "List of built-in functions": text.to-num accepts every form of numeric literal without f. Surrounding whitespace is not accepted
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Text.to-num "~12") (Text.to-num "007") (Text.to-num "1.5") (Text.to-num " 1")],
+},

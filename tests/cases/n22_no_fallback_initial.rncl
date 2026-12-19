@@ -1,0 +1,13 @@
+;; error: E0447
+;; 0.13.0 (addition to N22): even if the found namespace List has no sum, it does not go back to the initial environment's List
+project {
+  entry: Main.main,
+},
+
+List: {
+  x: 1,
+},
+
+Main: {
+  main: List.sum [1],
+},

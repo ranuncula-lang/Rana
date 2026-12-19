@@ -1,0 +1,11 @@
+;; expect: ["True" "Main.T 1"]
+;; fields of type variables require compare on the using side
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T a: | T a
+    derive = inspect <,
+  main: [(inspect (< (T 1) (T 2))) (inspect (min (T 1) (T 3)))],
+},

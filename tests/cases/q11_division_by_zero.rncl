@@ -1,0 +1,9 @@
+;; expect: [(Err DivisionByZero) (Err DivisionByZero)]
+;; Q11 / spec "Rules of arithmetic": the failure reason for division by 0 is "division by zero"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Num.checked-div 1 0) (Num.checked-mod 1 0)],
+},

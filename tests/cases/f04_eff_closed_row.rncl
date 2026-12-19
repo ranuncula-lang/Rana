@@ -1,0 +1,10 @@
+;; error: E0404
+;; spec "Inference and annotations" (A43-7): a closed row in an annotation allows only those effects
+project { entry: Main.main, },
+
+f: Eff {Io} Num,
+f: do {
+  Io.println "x",
+  Fail.fail InvalidNumber,
+},
+main: f,

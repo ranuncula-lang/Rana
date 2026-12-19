@@ -1,0 +1,13 @@
+;; expect: 0
+;; Q9 (changed in 0.12.0): a function with a type annotation may call itself at another type (polymorphic recursion)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: a -> Num,
+  f: \p1. case True
+      | True -> 0
+      | False -> f (Some p1),
+  main: f 1,
+},

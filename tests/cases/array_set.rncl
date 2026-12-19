@@ -1,0 +1,10 @@
+;; expect: [(Some (Array.of [1 99])) None]
+;; spec "List of built-in functions": array.set returns Maybe (Array a). Out-of-range positions give none
+project {
+  entry: Main.main,
+},
+
+Main: {
+  a: Array.push 20 (Array.push 1 Array.empty),
+  main: [(Array.set 1 99 a) (Array.set 2 99 a)],
+},

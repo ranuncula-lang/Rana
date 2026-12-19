@@ -1,0 +1,14 @@
+;; expect: [-1 0 1]
+;; spec 0.17.0 example of "Conventions", "Conditional branches"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  sign: \(p1 Num). case < p1 0
+      | True -> -1
+      | False -> (case = p1 0
+          | True -> 0
+          | False -> 1),
+  main: [(sign -5) (sign 0) (sign 7)],
+},

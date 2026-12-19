@@ -1,0 +1,27 @@
+;; expect: ["hello, rei" "Err no"]
+;; spec "Effect declarations" (A43-1, A43-3): Ask and a user Fail-like effect; the op type variable `a` of fail is decided per call
+project { entry: Main.main, },
+
+Ex: {
+  effect Ask a {
+    ask: Unit -> a,
+  },
+
+  effect Fail e {
+    fail: e -> a,
+  },
+
+  greet: do {
+    name <- Ask.ask Unit,
+    pure "hello, \(name)",
+  },
+  n: do {
+    x <- Fail.fail "no",
+    pure (+ x 1),
+  },
+  to-text: \c. Eff.run (handle c
+    | Fail.fail e -> "Err \(e)"
+    | pure x -> "Ok \(x)"),
+},
+main: [(Eff.run (handle Ex.greet
+  | Ex.Ask.ask _ -> resume "rei")) (Ex.to-text Ex.n)],

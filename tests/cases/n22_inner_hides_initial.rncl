@@ -1,0 +1,12 @@
+;; expect: 7
+;; N22: the nested namespace List is also found before the initial-environment namespace List
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: List.add 1 2,
+  List: {
+    add: \p1 p2. 7,
+  },
+},

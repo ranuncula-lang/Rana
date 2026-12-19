@@ -1,0 +1,10 @@
+;; error: E0545
+;; 0.2 (A20-1): the entry value needs show; Color has no derive show, so this is a check error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Color: | Red | Rgb Num Num Num,
+  main: [Red (Rgb 1 2 3)],
+},

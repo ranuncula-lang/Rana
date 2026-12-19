@@ -1,0 +1,9 @@
+;; expect: ["a/c" "../a" "/" "/b" "." "." "../.." "a" "/a/b"]
+;; D51: path.normalize (repeated separators, ., .., trailing separators. Leading .. of relative paths stay, /.. of absolute paths is /. "." if empty)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Path.normalize "a//b/../c/") (Path.normalize "../a") (Path.normalize "/..") (Path.normalize "/../b") (Path.normalize "") (Path.normalize "a/..") (Path.normalize "../../") (Path.normalize "./a/.") (Path.normalize "//a///b//")],
+},

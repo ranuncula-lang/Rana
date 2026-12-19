@@ -1,0 +1,9 @@
+;; error: E0304
+;; D40 / spec "#map": keys that are literals of the same value (1 and 0x1) are an error
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: %{1 "a" 0x1 "b"},
+},

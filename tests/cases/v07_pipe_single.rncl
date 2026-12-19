@@ -1,0 +1,9 @@
+;; expect: 3
+;; spec "#pipe and #pipef": #pipe(x) is x
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: 3,
+},

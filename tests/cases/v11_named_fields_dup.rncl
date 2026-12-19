@@ -1,0 +1,9 @@
+;; error: E0334
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | C (x Num) (x Num),
+  main: 1,
+},

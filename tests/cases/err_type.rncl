@@ -1,0 +1,8 @@
+;; error: E0403
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: + 1 "x",
+},

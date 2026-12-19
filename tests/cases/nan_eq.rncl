@@ -1,0 +1,8 @@
+;; expect: False
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: = Float.nan Float.nan,
+},

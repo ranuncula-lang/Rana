@@ -1,0 +1,9 @@
+;; out: [exit 1]
+;; N30 (decided in 0.15): if the value of io.exit is outside 0 to 255, the exit code is 1
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.exit 256,
+},

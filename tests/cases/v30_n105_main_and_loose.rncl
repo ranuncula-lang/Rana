@@ -1,0 +1,15 @@
+;; error: E0616
+;; N105: bindings outside a namespace and `Main: { }` in the same file both bind Main (reported at `Main: { }`)
+project {
+  entry: Main.main,
+},
+
+Outer: {
+  x: 1,
+},
+
+main: Outer.x,
+
+Main: {
+  z: 2,
+},

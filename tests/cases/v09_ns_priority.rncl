@@ -1,0 +1,11 @@
+;; expect: "mine"
+;; warning: W0004
+;; spec "Inside namespaces": names in a namespace take precedence over the same names in the initial environment
+project {
+  entry: Main.main,
+},
+
+Main: {
+  not: \p1. "mine",
+  main: not 1,
+},

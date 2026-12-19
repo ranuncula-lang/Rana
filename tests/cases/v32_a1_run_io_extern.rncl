@@ -1,0 +1,12 @@
+;; error: R0010
+;; A1: Test.run-io allows an operation by the operation itself, not by its name: an extern Io function is never allowed,
+;; whatever its name (here `println`, as the standard operation)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  println: Unit -> Io Num,
+  println: extern "wasm_modules/ext_wasi.wasm" "count",
+  main: Pair.second (Test.run-io [] (println Unit)),
+},

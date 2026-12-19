@@ -1,0 +1,9 @@
+;; expect: [True False]
+;; D40: = of Map compares contents (regardless of construction order)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(= %{1 "a" 2 "b"} (Map.insert 1 "a" (Map.singleton 2 "b"))) (= %{1 "a"} %{1 "b"})],
+},

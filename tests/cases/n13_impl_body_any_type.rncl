@@ -1,0 +1,14 @@
+;; expect: 0
+;; N13 / spec "Instance selection": inside an instance body, the same name can be used at any type (mutually using instances can be written)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  g: _a -> Num,
+  g @Num: \p1. case = p1 0
+      | True -> 0
+      | False -> g "x",
+  g @Text: \p2. g 0,
+  main: g 5,
+},

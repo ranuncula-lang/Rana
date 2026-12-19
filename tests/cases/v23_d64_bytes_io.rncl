@@ -1,0 +1,15 @@
+;; out: Ok Unit
+;; out: Ok (Bytes.of [0 255 10 128])
+;; out: Err (IoError "_v23_bytes.tmp: not valid UTF-8")
+;; out: Err (FileNotFound "_no_such_dir/x.bin")
+;; out: Err (FileNotFound "_no_such_dir/x.bin")
+;; out: Ok Unit
+;; 0.23 (D64) spec "Io and input/output": io.write-bytes and io.read-bytes use raw bytes. Failures are handled as in io.read-file
+project {
+  entry: Main.main,
+},
+
+Main: {
+  path: "_v23_bytes.tmp",
+  main: then (\p1. Io.println (inspect p1)) (then (\p2. Fail.to-result (Io.remove-file path)) (then (\p3. Io.println (inspect p3)) (then (\p4. Fail.to-result (Io.write-bytes "_no_such_dir/x.bin" (Bytes.of []))) (then (\p5. Io.println (inspect p5)) (then (\p6. Fail.to-result (Io.read-bytes "_no_such_dir/x.bin")) (then (\p7. Io.println (inspect p7)) (then (\p8. Fail.to-result (Io.read-file path)) (then (\p9. Io.println (inspect p9)) (then (\p10. Fail.to-result (Io.read-bytes path)) (then (\p11. Io.println (inspect p11)) (Fail.to-result (Io.write-bytes path (Bytes.of [0 255 10 128]))))))))))))),
+},

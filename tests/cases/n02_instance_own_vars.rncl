@@ -1,0 +1,11 @@
+;; expect: "list"
+;; N2: an implementation's type variables are its own (this a is the implementation's own type variable)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  kind: _a -> Text,
+  kind @(List a): \xs. "list",
+  main: kind [1],
+},

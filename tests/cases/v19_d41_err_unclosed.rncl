@@ -1,0 +1,5 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: D41 / spec "#fmt": unclosed {)
+project { entry: Main.main, },
+Main: {
+  main: #fmt("a{x")}

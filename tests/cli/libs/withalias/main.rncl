@@ -1,0 +1,2 @@
+project { entry: Main.main, libs: ["../aliaslib"], },
+main: Geo2.x,

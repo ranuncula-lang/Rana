@@ -1,0 +1,9 @@
+;; expect: 3
+;; spec 0.2 "Reserved words": entry and spec are item names of project { }, not reserved words
+project {
+  entry: Main.main,
+},
+
+entry: 1,
+spec: 2,
+main: + entry spec,

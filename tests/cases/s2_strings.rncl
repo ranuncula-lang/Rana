@@ -1,0 +1,10 @@
+;; expect: ["x is 4, next is 5" "braces: { and }"]
+;; spec 0.2 "Strings" (A26): interpolation is a block; { is a brace; } outside an interpolation is an ordinary character
+project {
+  entry: Main.main,
+},
+
+x: 4,
+msg: "x is \(x), next is \(+ x 1)",
+lit: "braces: { and }",
+main: [msg lit],

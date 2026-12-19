@@ -1,0 +1,12 @@
+;; expect: 7
+;; example of spec "#pipe and #pipef": (y : 2 , + y) 5 gives 7
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: 5 |> {
+      y: 2,
+      + y,
+    },
+},

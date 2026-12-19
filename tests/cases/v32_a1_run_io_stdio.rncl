@@ -1,0 +1,11 @@
+;; expect: Pair ["a" "b"] Unit
+;; A1: the standard operations are still allowed
+project {
+  entry: Main.main,
+},
+
+main: Test.run-io ["b"] (do {
+  Io.println "a",
+  l <- Io.read-line,
+  Io.print (get-or "" l),
+}),

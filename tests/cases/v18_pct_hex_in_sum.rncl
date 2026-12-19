@@ -1,0 +1,8 @@
+;; error: E0110
+;; 0.2: the 0.1 form below is not read (0.1 test: spec "Lexical rules": tokens starting with `%` must be %n (a decimal not starting with 0). Anything else is an error wherever it is (inside #sum too))
+project { entry: Main.main, },
+Main: {
+ 
+  #sum(Box: \ Type  (box %0x1)),
+  main: 1,
+},

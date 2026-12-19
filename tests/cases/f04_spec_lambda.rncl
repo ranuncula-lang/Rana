@@ -1,0 +1,11 @@
+;; expect: ["3" "6" "a 1" "25" "1"]
+;; spec "Lambda" (A6, A24, A42): all the example forms
+project { entry: Main.main, },
+
+add: \x y. + x y,
+area: \(w Num) (h Num). * w h,          ; name and type
+swap: \(p (Pair Num Text)). case p
+  | Pair n t -> "\(t) \(n)",
+dist: \(Pair x y). + (* x x) (* y y),   ; destructuring
+const: \x _. x,
+main: [(inspect (add 1 2)) (inspect (area 2 3)) (swap (Pair 1 "a")) (inspect (dist (Pair 3 4))) (inspect (const 1 2))],

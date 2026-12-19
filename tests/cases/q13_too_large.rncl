@@ -1,0 +1,7 @@
+;; error: E0103
+;; Q13 / spec "String literals": values above 10FFFF are a syntax error
+project { entry: Main.main, },
+Main: {
+ 
+  main: "\u{110000}",
+},

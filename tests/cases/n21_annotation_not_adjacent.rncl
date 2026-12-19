@@ -1,0 +1,12 @@
+;; expect: 2
+;; 0.2: the type annotation and the definition need not be adjacent (bindings are in no order)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: Num -> Num,
+  x: 1,
+  f: \p1. + p1 x,
+  main: f 1,
+},

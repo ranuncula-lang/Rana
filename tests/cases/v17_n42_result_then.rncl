@@ -1,0 +1,15 @@
+;; expect: [(Ok 12) (Err "small")]
+;; N42 / spec 0.17.1 "Expansion stages": result.then inserted by #then points to the prelude's even if the user defines the same name
+project {
+  entry: Main.main,
+},
+
+Main: {
+  check: \(p1 Num). case > p1 2
+      | True -> Ok p1
+      | False -> Err "small",
+  main: [(then (\p2. Ok (* p2 4)) (check 3)) (then (\p3. Ok (* p3 4)) (check 1))],
+  Result: {
+    then: \p4 p5. Err "user",
+  },
+},

@@ -1,0 +1,10 @@
+;; expect: 1
+;; spec "Comments" (D60): ; starts a comment even in the middle of a token, up to the end of the line
+project {
+  entry: Main.main,
+},
+
+Main: {
+  x: 1,
+  main: x,
+},

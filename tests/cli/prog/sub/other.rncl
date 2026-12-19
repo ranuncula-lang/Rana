@@ -1,0 +1,4 @@
+;; subfolders are not read
+Lib: {
+  x: 2,
+},

@@ -1,0 +1,13 @@
+;; expect: ["0" "[]" "%{}" "0" "Set.of []"]
+;; N47 (decided in 0.20): functions that do not compare keys (map.empty, map.size, map.to-list, set.empty, set.size) do not require compare
+project {
+  entry: Main.main,
+},
+
+Main: {
+  m: Map Float Num,
+  m: Map.empty,
+  s: Set Float,
+  s: Set.empty,
+  main: [(inspect (length m)) (inspect (Map.to-pairs m)) (inspect m) (inspect (length s)) (inspect s)],
+},

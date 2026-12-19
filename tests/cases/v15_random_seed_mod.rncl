@@ -1,0 +1,11 @@
+;; expect: True
+;; reference "Random numbers": seed-of n uses n modulo 2^64 (-1 and 2^64 - 1 are the same seed)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: \(s Num) c. Eff.run (Random.with-seed (Random.seed-of s) c),
+  f: \(p1 Num). r p1 (Random.int 0 1000000),
+  main: = (f -1) (f 18446744073709551615),
+},

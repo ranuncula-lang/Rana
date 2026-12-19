@@ -1,0 +1,9 @@
+;; out: True
+;; spec "Io and input/output": io.now is milliseconds since 1970-01-01T00:00:00Z
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect (> p1 1700000000000))) Io.now,
+},

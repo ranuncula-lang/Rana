@@ -1,0 +1,11 @@
+;; error: E0403
+;; spec "Checking value definitions": a function-typed value not checked against an annotation is not treated as a sum-type value
+project {
+  entry: Main.main,
+},
+
+Main: {
+  f: Maybe Num -> Num,
+  f: \p1. p1 0 (\p2. p2),
+  main: f (\p3 p4. 5),
+},

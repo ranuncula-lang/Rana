@@ -1,0 +1,9 @@
+;; out: [True True False]
+;; spec "Io and input/output" (paths are relative to tests, the folder the tests run in): io.exists? returns whether a file or folder exists
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect p1)) (collect [(Io.exists? "cases/v15_io_exists.rncl") (Io.exists? "cases/wasm_modules") (Io.exists? "no_such_file_15")]),
+},

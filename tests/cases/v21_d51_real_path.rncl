@@ -1,0 +1,17 @@
+;; out: ["True" "True" "Err (FileNotFound \"_no_such_v21/x\")"]
+;; D51: io.real-path is the absolute path without . and ... err (file-not-found path) if nothing is at the path
+project {
+  entry: Main.main,
+},
+
+Main: {
+  absolute?: Result Error Text -> Bool,
+  absolute?: \p1. case p1
+      | Ok p -> Text.starts-with? "/" p
+      | Err _ -> False,
+  report: List (Result Error Text) -> Io Unit,
+  report: \p2. case p2
+      | Cons a (Cons b (Cons c Nil)) -> Io.println (inspect [(inspect (= a b)) (inspect (absolute? a)) (inspect c)])
+      | _ -> Io.println "?",
+  main: then (\p3. report p3) (collect [(Fail.to-result (Io.real-path "cases/wasm_modules/../wasm_modules/./ext_pure.wasm")) (Fail.to-result (Io.real-path "cases/wasm_modules/ext_pure.wasm")) (Fail.to-result (Io.real-path "_no_such_v21/x"))]),
+},

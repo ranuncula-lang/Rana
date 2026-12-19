@@ -1,0 +1,8 @@
+;; error: E0445
+;; 0.4 (A37): a private constructor cannot be used outside its namespace
+project { entry: Main.main, },
+
+Pos: {
+  type Positive: | _Positive Num,
+},
+main: Pos._Positive 5,

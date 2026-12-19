@@ -1,0 +1,6 @@
+;; error: E0110
+project { entry: Main.main })
+Main: {
+ 
+  main: #list (1 2),
+},

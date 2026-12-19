@@ -1,0 +1,22 @@
+;; expect: [4 12 9]
+;; reference 0.11 "Where implementations can be written" (A71): the left side of an implementation can be a full name,
+;; also through a namespace alias, for a name declared in another namespace
+project { entry: Main.main, },
+
+Geo: {
+  area: _a -> Num,
+  perimeter: _a -> Num,
+  type Sq: | Sq Num,
+  area @Sq: \(Sq s). * s s,
+},
+
+Shapes: {
+  G: Geo,
+  type Hex: | Hex Num,
+  Geo.area @Hex: \(Hex s). * s s,
+  G.perimeter @Hex: \(Hex s). * 6 s,
+},
+
+Main: {
+  main: [(Geo.area (Shapes.Hex 2)) (Geo.perimeter (Shapes.Hex 2)) (Geo.area (Geo.Sq 3))],
+},

@@ -1,0 +1,8 @@
+;; expect: [True False True]
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Cons (= True True) (Cons (= True False) (Cons (= False False) Nil)),
+},

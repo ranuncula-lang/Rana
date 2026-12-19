@@ -1,0 +1,13 @@
+;; error: E0302
+project {
+  entry: Main.main,
+},
+
+Util: {
+  x: 5,
+},
+
+Main: {
+  U: Util.X,
+  main: 1,
+},

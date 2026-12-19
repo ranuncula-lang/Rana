@@ -1,0 +1,16 @@
+;; out: [a (a b) (x , y)  ([1] 2) [1] -inf "s" (()]
+;; out: Some a Some (a b) Some (x , y) Some  Some #record(X (a 1))
+;; 0.26 (C-4) spec "show format": the bracket rule reads the result of show with the lexical and grammar rules; if it reads as one atom,
+;; it is not bracketed. Everything else (2 or more atoms, anything containing `,`, anything syntactically invalid) is bracketed. The empty string is not bracketed.
+;; this applies to hand-written show instances too
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type T: | T Text,
+  inspect @T: \t. case t
+    | T s -> s,
+  ts: ["a" "a b" "x , y" "" "[1] 2" "[1]" "-inf" "\"s\"" "("],
+  main: collect [(Io.println (inspect (map T ts))) (Io.println (Text.join " " (map (\(p3 Text). inspect (Some (T p3))) ["a" "a b" "x , y" "" "#record(X (a 1))"])))],
+},

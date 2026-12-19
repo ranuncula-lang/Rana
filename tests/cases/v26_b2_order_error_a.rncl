@@ -1,0 +1,19 @@
+;; error: E0465
+;; 0.26 (B-2) spec "Instance selection": an error if, when inference ends, the required type is Box a (headed by a type name) and the only instance is Box Num.
+;; the result is the same even if the use is written first (only the order differs from v26_b2_order_error_b below)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Box a: | Box a,
+  describe: _a -> Text,
+  describe @(Box Num): \p1. "num box",
+  f: \p2. {
+      d: describe p2,
+      n: case p2
+        | Box x -> x,
+      d,
+    },
+  main: Io.println (f (Box 2)),
+},

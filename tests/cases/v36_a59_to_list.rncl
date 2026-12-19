@@ -1,0 +1,12 @@
+;; expect: [[1 2] [1 2] [1 2 3] [1] [] [10 20]]
+;; spec 0.10 "Common names" (A59): to-list for List, Array, Set (in order), Maybe and Map k (the values in the order of the keys)
+project { entry: Main.main, },
+
+main: [
+  (to-list [1 2])
+  (to-list (Array.of [1 2]))
+  (to-list (Set.of [3 1 2]))
+  (to-list (Some 1))
+  (to-list None)
+  (to-list %{"b" 20 "a" 10})
+],

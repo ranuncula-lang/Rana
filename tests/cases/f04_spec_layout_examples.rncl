@@ -1,0 +1,21 @@
+;; expect: ["14" "other" "3"]
+;; examples of the spec section "Separating items" (A44)
+project { entry: Main.main, },
+
+type Circle: | Circle Num,
+
+total: [1 2 3]
+  |> map (\x. * x x)
+  |> fold + 0,
+
+area: _a -> Num,
+area @Circle: \(Circle r).
+  * (* r r) 355/113,
+
+describe: \n. case n
+  | 0 -> "zero"
+  | n -> "other",
+
+small: { a: 1, b: 2, + a b, },
+
+main: [(inspect total) (describe 5) (inspect small)],

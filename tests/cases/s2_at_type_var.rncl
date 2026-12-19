@@ -1,0 +1,9 @@
+;; error: E0424
+;; spec 0.2 "Per-type implementations": @ is only for holes; @ with a type variable is an error
+project {
+  entry: Main.main,
+},
+
+d: _a -> Text,
+d @a: \x. "x",
+main: 1,

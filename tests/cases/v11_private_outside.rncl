@@ -1,0 +1,12 @@
+;; error: E0445
+project {
+  entry: Main.main,
+},
+
+Util: {
+  _sq: \(p1 Num). * p1 p1,
+},
+
+Main: {
+  main: Util._sq 3,
+},

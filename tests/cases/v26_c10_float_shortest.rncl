@@ -1,0 +1,10 @@
+;; out: [5.0e-324f 1.0e-323f 0.1f 0.3f 1.7976931348623157e308f 2.2250738585072014e-308f 9007199254740992.0f 1.0e23f]
+;; 0.26 (C-10) spec "show format": Float uses the fewest digits that round-trip. If there are several candidates, the nearest; if equal, the one with an even last digit
+;; (the smallest subnormal is 5.0e-324f. 4.9e-324f etc. also round-trip, but the single digit 5 is the shortest)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect [5e-324f 1e-323f 0.1f (Num.to-float 3/10) 1.7976931348623157e308f 2.2250738585072014e-308f 9007199254740992.0f 1e23f]),
+},

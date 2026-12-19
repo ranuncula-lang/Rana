@@ -1,0 +1,7 @@
+;; error: E0560
+;; spec "(has ...)" (A61): a user type without inspect cannot be packed as (has inspect)
+project { entry: Main.main, },
+type Rect: | Rect Num Num,
+xs: List (has inspect),
+xs: [1 (Rect 1 2)],
+main: map inspect xs,

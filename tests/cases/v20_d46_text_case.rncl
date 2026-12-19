@@ -1,0 +1,9 @@
+;; expect: ["x y" "x y \n" " \t x y" "AßǄÉ" "àσ" "ΑΒ" "ǆ"]
+;; D46 / spec "text.trim", "text.upper", "text.lower": remove surrounding whitespace (space, tab, line feed, carriage return). Case uses simple mapping (ß is unchanged)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Text.trim " \t x y \n") (Text.trim-start " \t x y \n") (Text.trim-end " \t x y \n") (Text.upper "aßǅé") (Text.lower "ÀΣ") (Text.upper "αβ") (Text.lower "ǅ")],
+},

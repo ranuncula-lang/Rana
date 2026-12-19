@@ -1,0 +1,15 @@
+;; out: True
+;; out: True
+;; reference "Random numbers": Random.seed-of uses the mathematical remainder of the integer truncated toward 0 modulo 2^64 (0 or more even for negative n)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  r: \(s Num) c. Eff.run (Random.with-seed (Random.seed-of s) c),
+  first: \(p1 Num). r p1 (Random.int 0 1000000),
+  main: do {
+    Io.println (inspect (= (first -1) (first (- (^ 2 64) 1)))),
+    Io.println (inspect (= (first -5/2) (first (- (^ 2 64) 2)))),
+  },
+},

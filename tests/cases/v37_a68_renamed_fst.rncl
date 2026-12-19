@@ -1,0 +1,7 @@
+;; error: E0562
+;; reference 0.11 (A68): `Pair.fst` is removed or renamed; the error names what to write instead
+project { entry: Main.main, },
+
+Main: {
+  main: Pair.fst (Pair 1 2),
+},

@@ -1,0 +1,12 @@
+;; error: E0466
+;; if there is a Float field, only partial-compare is made
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type F: | F Float
+    derive = <,
+  ok: < (F 1.0f) (F 2.0f),
+  main: min (F 1.0f) (F 2.0f),
+},

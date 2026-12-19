@@ -1,0 +1,11 @@
+;; out: Ok ["cases/glob_fixture/a.txt"]
+;; out: Ok []
+;; out: Ok []
+;; N66: a pattern without * gives one result if the path exists, otherwise the empty list (no err even if the folder of the fixed part is missing)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. collect (map (\(p2 Result Error (List Text)). Io.println (inspect p2)) p1)) (collect [(Fail.to-result (Io.glob "cases/glob_fixture/a.txt")) (Fail.to-result (Io.glob "cases/glob_fixture/none.txt")) (Fail.to-result (Io.glob "cases/no_such_v23/x.txt"))]),
+},

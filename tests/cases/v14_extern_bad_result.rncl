@@ -1,0 +1,11 @@
+;; error: R0007
+;; spec "Failures": returned bytes that do not match the declared type are also a runtime failure
+project {
+  entry: Main.main,
+},
+
+Main: {
+  junk: Unit -> Text,
+  junk: extern "wasm_modules/ext_pure.wasm" "junk",
+  main: junk Unit,
+},

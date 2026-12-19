@@ -1,0 +1,9 @@
+;; error: E0558
+;; spec "(has ...)" (A61): a name whose hole is in the result cannot be listed
+project { entry: Main.main, },
+
+make: Num -> _a,
+make @Num: \n. n,
+x: (has make),
+x: 1,
+main: 1,

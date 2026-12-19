@@ -1,0 +1,12 @@
+; pos.rncl
+Pos: {
+  type Positive: | _Positive Num
+    derive inspect =,
+
+  make: Num -> Maybe Positive,
+  make: \n. case n
+    | n if (< 0 n) -> Some (_Positive n)
+    | _ -> None,
+
+  value: \(_Positive n). n,
+},

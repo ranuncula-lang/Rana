@@ -1,0 +1,14 @@
+;; expect: 2
+;; example of spec "Polymorphic recursion"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Nested a: | Flat a | Nest (Nested (List a)),
+  depth: Nested a -> Num,
+  depth: \n. case n
+      | Flat _ -> 0
+      | Nest m -> + 1 (depth m),
+  main: depth (Nest (Nest (Flat [[1]]))),
+},

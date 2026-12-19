@@ -2,7 +2,7 @@ package rana
 
 import rana.tools.Highlight
 
-/** Ports of the OCaml rana's tests that call the library directly, run from ranuncula/tests:
+/** Ports of the OCaml rana's tests that call the library directly, run from tests:
   * `large` (tests/large_test.ml: stack use must not grow with the size of the input) and `tokenize`
   * (tests/tokenize_test.ml: Highlight against tests/tokenize_cases.txt). */
 object LibTests:
@@ -105,7 +105,7 @@ object LibTests:
     report("prelude snapshot", snap.exists(b => rana.check.Snapshot.read(b, PreludeSource.text, () => Driver.preludeSource).isDefined),
       snap.fold("missing")(b => s"${b.length} bytes"))
     // programs give the same results with and without the snapshot, and with and without the simplifier
-    val dir = new java.io.File("../../tests/programs")
+    val dir = new java.io.File("programs")
     val files = Option(dir.listFiles()).toList.flatten.filter(_.getName.endsWith(".rncl")).sortBy(_.getName)
     def out(f: java.io.File, snapshot: Boolean, opt: Boolean): String =
       Driver.useSnapshot = snapshot

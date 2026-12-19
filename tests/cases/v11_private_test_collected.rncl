@@ -1,0 +1,8 @@
+;; mode: test
+;; out: ok   Main._t
+;; out: ;; tests: 1, passed: 1
+;; tests with private names are collected too. Accessors are not collected
+Main: {
+  type Pair a b: | Pair (fst a) (snd b),
+  _t: Test.check "x" True,
+},

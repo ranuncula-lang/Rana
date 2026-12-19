@@ -1,0 +1,9 @@
+;; 0.5: one space after the `.` of a lambda, none before it; a line that continues an item is indented 2 more
+inc: \x.+ x 1,
+add: \x y .+ x y,
+dist: \(Pair x y).+ (* x x) (* y y),
+curried: \x.\y.  + x y,
+area @Circle: \(Circle r).
+      * (* r r) 355/113,
+small: { a: 1, b: 2, + a b, },
+r: [1 .. 5],

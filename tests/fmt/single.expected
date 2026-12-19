@@ -1,0 +1,8 @@
+﻿#!/usr/bin/env -S rana run
+;; single source: fractions, literals, comments, BOM and #!
+x: 1/3,   ;; tail comment
+;;; doc comment
+z: Bytes.of [1 2 3],
+v: 1_000,
+q: -3/4,
+main: (+ x 1),

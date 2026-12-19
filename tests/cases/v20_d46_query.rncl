@@ -1,0 +1,12 @@
+;; expect: ["3" "True" "False" "Some 1" "None" "Some 3" "Some 2" "None" "None" "Some 4" "True" "False" "True" "True" "False" "2"]
+;; D46 / spec "List": lookup functions (none if no element matches)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  xs: [1 2 3],
+  e: List Num,
+  e: [],
+  main: [(inspect (length xs)) (inspect (empty? e)) (inspect (empty? xs)) (inspect (List.head xs)) (inspect (List.head e)) (inspect (List.last xs)) (inspect (List.get 1 xs)) (inspect (List.get 3 xs)) (inspect (List.get -1 xs)) (inspect (List.find (\(p1 Num). > p1 3) [1 4 5])) (inspect (List.contains? 2 xs)) (inspect (List.contains? 9 xs)) (inspect (List.any? (\(p2 Num). > p2 2) xs)) (inspect (List.all? (\(p3 Num). > p3 0) xs)) (inspect (List.all? (\(p4 Num). > p4 1) xs)) (inspect (List.count (\(p5 Num). > p5 1) xs))],
+},

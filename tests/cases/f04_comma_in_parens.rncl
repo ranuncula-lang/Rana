@@ -1,0 +1,5 @@
+;; error: E0117
+;; 0.4 (A44): `,` inside brackets is an error
+project { entry: Main.main, },
+
+main: [1, 2]

@@ -1,0 +1,5 @@
+;; error: E0111
+;; D50: #! not at the start is still a syntax error
+#!/usr/bin/env rana
+project { entry: Main.main, },
+main: 1

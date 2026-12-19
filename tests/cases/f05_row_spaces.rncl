@@ -1,0 +1,14 @@
+;; out: Main.f: Eff {Io (Fail Error) (Main.Log Text)} Num
+;; out: Main.g: a -> Eff {(Main.Log a)} Unit
+;; out: Main.Log.log: a -> Eff {(Main.Log a) ..r} Unit
+;; mode: check
+;; A51 and N96: effects separated by spaces, Io first, the rest in the order of their names
+effect Log a { log: a -> Unit, },
+f: Eff {(Log Text) Io (Fail Error)} Num,
+f: do {
+  Log.log "x",
+  n <- Text.to-num "1",
+  Io.println "y",
+  pure n,
+},
+g: \x. Log.log x,

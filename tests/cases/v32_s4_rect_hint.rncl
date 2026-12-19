@@ -1,0 +1,8 @@
+;; error: :7:9: syntax error [E0296]
+;; note: `r: Rect 1 1` is read as a type annotation, because its right side starts with a type name; if it is meant as a value, wrap the right side in parentheses: `r: (Rect 1 1)`
+;; S4, N121: `r: Rect 1 1` is not a correct type; read as a value it checks, so the hint is given as a note at the binding, and the error keeps its code
+project { entry: Main.main, },
+type Rect: | Rect Num Num
+  derive inspect,
+r: Rect 1 1,
+main: r,

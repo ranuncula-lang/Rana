@@ -1,0 +1,4 @@
+;; error: E0403
+;; spec 0.10 "Common names" (A64): Text has no filter (it takes no type argument); use Text.graphemes first
+project { entry: Main.main, },
+main: filter (\c. = c "a") "abc",

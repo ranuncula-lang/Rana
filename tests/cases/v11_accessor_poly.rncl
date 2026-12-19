@@ -1,0 +1,9 @@
+;; expect: "x"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  type Pair a b: | Pair (fst a) (snd b),
+  main: Pair.snd (Pair 1 "x"),
+},

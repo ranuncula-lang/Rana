@@ -1,0 +1,11 @@
+;; out: [stderr] a
+;; out: [stderr] b
+;; out: 3
+;; decided in 0.24 (N74): debug.trace writes a line break after the message
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: Io.println (inspect (+ (Debug.trace "a" 1) (Debug.trace "b" 2))),
+},
