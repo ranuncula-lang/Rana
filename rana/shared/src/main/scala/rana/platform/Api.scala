@@ -16,11 +16,30 @@ object Async:
     def now = Some(r)
     def onDone(ok: A => Unit, fail: String => Unit): Unit = r.fold(fail, ok)
 
-/** An instantiated wasm extension module (reference "Extensions", passing format version 2). */
+/** A loaded wasm extension module (reference "Extensions", passing format version 2). */
 trait WasmInstance:
+  /** imports as (module name, name) */
+  def imports: Seq[(String, String)]
+  /** names of exported functions */
   def exports: Seq[String]
-  /** call an exported function (i32 offset, i32 length) -> i32 with argument bytes; returns the result bytes */
-  def call(fname: String, args: Array[Byte]): Array[Byte]
+  /** the result of ranuncula_abi_version : () -> i32, read on an instance made only for that */
+  def abiVersion: WasmAbi
+  /** arguments (with argv[0]) and environment variables ("name=value") for WASI, and where its standard output and
+    * error go. Called before the first call */
+  def setWasi(args: Seq[String], env: Seq[String], out: Array[Byte] => Unit, err: Array[Byte] => Unit): Unit
+  /** call an exported function (i32 offset, i32 length) -> i32 with argument bytes. Functions declared with Io (and
+    * every function of a module with imports) use one kept instance; others a fresh instance per call */
+  def call(fname: String, args: Array[Byte], io: Boolean): WasmOutcome
+
+enum WasmAbi:
+  case Version(v: Int)
+  case Missing
+  case Trap(msg: String)
+
+enum WasmOutcome:
+  case Done(bytes: Array[Byte])
+  case Trap(msg: String)
+  case Exit(code: Int)
 
 /** Operations on big integers that the platform provides (type Platform.Big). */
 trait BigOps[B]:
@@ -42,3 +61,19 @@ trait BigOps[B]:
   def toLong(a: B): Long
   def show(a: B): String
   def pow10(k: Int): B
+  def pow(a: B, k: Int): B
+  def shiftLeft(a: B, k: Int): B
+  /** bits of |a| (0 for 0) */
+  def bitLength(a: B): Int
+  /** the nearest double (ties to even) */
+  def toDouble(a: B): Double
+  /** an integral double, exactly */
+  def ofDouble(d: Double): B
+  /** bytes of |a|, least significant first, without trailing zero bytes */
+  def magnitudeLE(a: B): Array[Byte]
+  def ofMagnitudeLE(bytes: Array[Byte]): B
+
+/** why a file system operation failed */
+enum SysErr:
+  case NotFound, Denied
+  case Other(msg: String)

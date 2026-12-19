@@ -1,6 +1,6 @@
 package rana
 
-import rana.eval.{Io, Output, Show}
+import rana.eval.{Output, Show, Text}
 import rana.platform.Platform
 
 /** Runs test cases written like Rana's tests/cases (OCaml version): the first `;; expect: ` or `;; error: ` line, or the
@@ -15,31 +15,68 @@ object CaseRunner:
     def err(s: String): Unit = buf.append("[stderr] ").append(s)
     def text: String = if buf.nonEmpty && buf.last == '\n' then buf.substring(0, buf.length - 1) else buf.toString
 
-  /** Right(output) or Left((code, rendered error)), and the warnings (code, rendered) */
-  def runSources(sources: List[(String, String)], base: String): (Either[(String, String), String], List[(String, String)]) =
+  /** Right(output) or Left((code, rendered error)), and the warnings (code, rendered). When the program ran Io, the
+    * result is what it wrote; Io.exit adds `[exit N]`. */
+  def runSources(sources: List[(String, String)], base: String, input: String = "", args: List[String] = Nil,
+                 mode: Driver.Mode = Driver.Mode.Run): (Either[(String, String), String], List[(String, String)]) =
     var warns = List.empty[(String, String)]
     val r =
       try
-        val l = Driver.load(sources, base)
+        val l = Driver.load(sources, base, mode)
         warns = l.warnings.map(w => (w.code, w.render))
         val cap = new Capture
         val s = new Driver.Session(l.program, cap)
         val m = s.machine
-        l.program.entry match
+        var pos = 0
+        s.runtime.readLine = () =>
+          if pos >= input.length then None
+          else
+            val e = input.indexOf('\n', pos) match { case -1 => input.length; case k => k + 1 }
+            val line = input.substring(pos, e)
+            pos = e
+            Some(line.getBytes("ISO-8859-1"))
+        s.runtime.readAll = () =>
+          val rest = input.substring(math.min(pos, input.length))
+          pos = input.length
+          rest.getBytes("ISO-8859-1")
+        s.runtime.args = args
+        if mode == Driver.Mode.Check then Right(l.report.map((n, d) => s"$n: $d").mkString("\n"))
+        else if mode == Driver.Mode.Test then Right(s.runTests(l.tests)._1)
+        else l.program.entry match
           case None => Left(("E0459", "no entry"))
           case Some((key, _)) =>
             try
-              val t = s.globalThunk(key)
-              m.force(t) match
-                case _: Io => m.runMain(t); Right(cap.text)
-                case v => Right(Show.inspect(m, v))
+              l.program.inspect match
+                case Some(ik) => m.force(s.globalThunk(ik)) match
+                  case t: Text => Right(t.s)
+                  case v => Right(Show.inspect(m, v))
+                case None => m.runMain(s.globalThunk(key)); Right(cap.text)
             catch
               case e: Diag.Runtime => Left((e.code, e.render))
+              case e: rana.eval.ExitCode => Right((if cap.text.isEmpty then "" else cap.text + "\n") + s"[exit ${e.code}]")
               case _: StackOverflowError => Left(("R0998", "host stack overflow"))
       catch
-        case e: Diag.Error => Left((e.code, e.render))
+        case e: Diag.Error =>
+          warns = e.warnings.map(w => (w.code, w.render))
+          Left((e.code, e.render))
         case _: StackOverflowError => Left(("E0601", "nested too deeply"))
     (r, warns)
+
+  /** OCaml string escapes (\xff, \n, \\) in `;; stdin-esc:` and `;; args:` lines; the result holds one char per byte */
+  private def unescape(s: String): String =
+    val b = new StringBuilder
+    var i = 0
+    while i < s.length do
+      if s(i) == '\\' && i + 1 < s.length then
+        s(i + 1) match
+          case 'x' if i + 3 < s.length => b += Integer.parseInt(s.substring(i + 2, i + 4), 16).toChar; i += 4
+          case 'n' => b += '\n'; i += 2
+          case 'r' => b += '\r'; i += 2
+          case 't' => b += '\t'; i += 2
+          case c => b += c; i += 2
+      else { b ++= new String(s.substring(i, i + 1).getBytes("UTF-8"), "ISO-8859-1"); i += 1 }
+    b.toString
+  private def latin1(s: String): String = new String(s.getBytes("UTF-8"), "ISO-8859-1")
 
   def runCase(path: String): (Boolean, String) =
     val isDir = Platform.isDir(path)
@@ -56,7 +93,21 @@ object CaseRunner:
     val base = if isDir then path else Platform.dirOf(path)
     val (result, warns) = sources match
       case Left(e) => (Left(e), Nil)
-      case Right(srcs) => runSources(srcs, base)
+      case Right(srcs) =>
+        val stdin = lines.flatMap { l =>
+          if l.startsWith(";; stdin: ") then Some(latin1(l.substring(10)))
+          else if l.startsWith(";; stdin-esc: ") then Some(unescape(l.substring(14)))
+          else None
+        }
+        val noeol = lines.contains(";; stdin-noeol")
+        val input = stdin.mkString("\n") + (if stdin.isEmpty || noeol then "" else "\n")
+        val args = lines.filter(_.startsWith(";; args: ")).flatMap(l => unescape(l.substring(9)).split(' ').filter(_.nonEmpty))
+          .map(a => Driver.decodeLossy(a.getBytes("ISO-8859-1")))
+        val mode =
+          if lines.contains(";; mode: test") then Driver.Mode.Test
+          else if lines.contains(";; mode: check") then Driver.Mode.Check
+          else Driver.Mode.Run
+        runSources(srcs, base, input, args, mode)
     def show(r: Either[(String, String), String]) = r match
       case Right(s) => "output " + s
       case Left((_, e)) => "error " + e

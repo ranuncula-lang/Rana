@@ -31,10 +31,12 @@ final class IoOp(val key: String, val args: Array[Thunk]) extends Io
 final class IoAct(val act: Action, val args: Array[Thunk]) extends Io
 final class IoHandle(val comp: Thunk, val h: Handler) extends Io
 final class IoResume(val r: Resumption, val v: Thunk) extends Io
+final class IoAll(val list: Thunk) extends Io
 
 /** Arms of a handler: operation keys, the arm functions (taking the operation's arguments and resume), and the
   * optional `pure` arm (null if absent). */
-final class Handler(val keys: Array[String], val fns: Array[Thunk], val pure: Thunk):
+final class Handler(val keys: Array[String], val fns: Array[Thunk], val wraps: Array[Boolean], val pure: Thunk,
+                    val pureWrap: Boolean):
   def find(key: String): Int =
     var i = 0
     while i < keys.length do
@@ -48,7 +50,7 @@ final class Resumption(val frames: Array[AnyRef]):
 
 /** An operation of `Io` that the host performs. `run` returns a Value, or a Pending for an operation that finishes
   * later (browser: a Promise). With `fails`, the result is a `Result Error a` and `Err e` becomes `Fail.fail e`. */
-final class Action(val key: String, val fails: Boolean, val run: (Machine, Array[Thunk]) => AnyRef)
+final class Action(val key: String, val fails: Boolean, val run: (Machine, Array[Thunk]) => AnyRef, val stdio: Boolean = false)
 
 /** A host operation that has not finished: the machine stops, and the host resumes it with the result. */
 abstract class Pending:
@@ -92,6 +94,23 @@ object FloatV:
       var exp = exp0 + ip.length - 1 - lead // exponent of the first significant digit
       digits = digits.reverse.dropWhile(_ == '0').reverse
       if digits.isEmpty then digits = "0"
+      // the host keeps at least two digits (Java: 4.9E-324); try fewer digits that still read back as x, taking
+      // the candidate closest to x (ties: even last digit)
+      var shorter = true
+      while shorter && digits.length > 1 do
+        shorter = false
+        val cut = BigInt(digits.substring(0, digits.length - 1))
+        val e10 = exp - (digits.length - 2) // exponent of the last kept digit
+        def back(c: BigInt) = c > 0 && s"${c}e$e10".toDouble == x0
+        val cands = List(cut, cut + 1).filter(back)
+        if cands.nonEmpty then
+          val exact = BigDecimal(x0)
+          def dist(c: BigInt) = (BigDecimal(c) * BigDecimal(10).pow(e10) - exact).abs
+          val best = cands.reduce((a, b) => { val c = dist(a).compare(dist(b)); if c < 0 || (c == 0 && a % 2 == 0) then a else b })
+          val ds = best.toString
+          exp = e10 + ds.length - 1
+          digits = ds.reverse.dropWhile(_ == '0').reverse
+          shorter = true
       if x0 >= 1e21 || x0 < 1e-7 then
         val m = if digits.length == 1 then digits + ".0" else digits.head.toString + "." + digits.tail
         m + "e" + exp

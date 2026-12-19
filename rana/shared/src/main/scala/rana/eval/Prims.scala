@@ -2,142 +2,525 @@ package rana.eval
 
 import rana.Diag
 import rana.core.CtorInfo
-import rana.platform.Platform
-import rana.text.Grapheme
+import rana.platform.{Platform, SysErr}
+import rana.platform.Platform.{Big, big}
+import rana.text.{Grapheme, PathFns, TextFns, UnicodeData, Xoshiro}
 
-/** Built-ins named `#name` in the prelude. */
+/** Built-ins (the names the prelude uses, as in the OCaml version's prims.ml, coll.ml and extern.ml). */
 object Prims:
-  private def strict(ps: Int*): Int = ps.foldLeft(0)((m, i) => m | (1 << i))
-  private val S0 = strict(0)
-  private val S01 = strict(0, 1)
-
-  private def num(m: Machine, t: Thunk, what: String): Num = t.value match
-    case n: Num => n
-    case v => Diag.runtime(s"$what expected a number but got ${Show.kind(v)}")
-  private def text(t: Thunk, what: String): String = t.value match
-    case s: Text => s.s
-    case v => Diag.runtime(s"$what expected a text but got ${Show.kind(v)}")
-  private def forcedText(m: Machine, t: Thunk, what: String): String = m.force(t) match
-    case s: Text => s.s
-    case v => Diag.runtime(s"$what expected a text but got ${Show.kind(v)}")
+  def strictBits(arity: Int, lazyArgs: List[Int]): Int =
+    (0 until arity).foldLeft(0)((m, i) => if lazyArgs.contains(i) then m else m | (1 << i))
 
   def ctorFn(info: CtorInfo): PrimDef = new PrimDef(info.name, info.arity, 0, (_, a) => new Con(info, a))
 
+  private def outOfMemory(): Nothing = Diag.runtimeCode("R0001", "out of memory")
+
+  // ---- reading arguments (strict arguments are already evaluated) ----
+  private def num(m: Machine, t: Thunk): Num = m.force(t) match
+    case n: Num => n
+    case v => Diag.internal(s"not a Num: ${Show.kind(v)}")
+  private def flt(m: Machine, t: Thunk): Double = m.force(t) match
+    case f: FloatV => f.v
+    case v => Diag.internal(s"not a Float: ${Show.kind(v)}")
+  private def txt(m: Machine, t: Thunk): String = m.force(t) match
+    case s: Text => s.s
+    case v => Diag.internal(s"not a Text: ${Show.kind(v)}")
+  private def byt(m: Machine, t: Thunk): Array[Byte] = m.force(t) match
+    case b: BytesV => b.b
+    case v => Diag.internal(s"not a Bytes: ${Show.kind(v)}")
+  private def arr(m: Machine, t: Thunk): Array[Thunk] = m.force(t) match
+    case a: ArrayV => a.a
+    case v => Diag.internal(s"not an Array: ${Show.kind(v)}")
+  /** counts and sizes: truncated toward 0 */
+  private def int(m: Machine, t: Thunk): Big = Num.truncB(num(m, t))
+  /** positions: None if not an integer */
+  private def index(m: Machine, t: Thunk): Option[Big] = num(m, t) match
+    case s: Small => Some(big.ofLong(s.v))
+    case q if Num.isInt(q) => Some(Num.num(q))
+    case _ => None
+  private def smallInt(b: Big): Option[Int] =
+    if big.fitsLong(b) then { val l = big.toLong(b); if l >= Int.MinValue && l <= Int.MaxValue then Some(l.toInt) else None } else None
+  private def idx(m: Machine, t: Thunk): Option[Int] = index(m, t).flatMap(smallInt)
+  private def digitsCount(n: Big): Int =
+    if big.signum(n) < 0 then 0 else if big.compare(n, big.ofLong(100000)) > 0 then outOfMemory() else big.toLong(n).toInt
+
+  private def canon(x: Double): Double = if x.isNaN then Double.NaN else x
+  def roundEven(x: Double): Double = if x.isNaN || x.isInfinite then x else Math.rint(x)
+  def roundAway(x: Double): Double =
+    if x.isNaN || x.isInfinite || x == Math.floor(x) then x
+    else
+      val a = Math.abs(x)
+      val f = Math.floor(a)
+      Math.copySign(if a - f >= 0.5 then f + 1 else f, x)
+  private def totalKey(x: Double): Long =
+    val k = java.lang.Double.doubleToRawLongBits(x)
+    if k < 0 then k ^ Long.MaxValue else k
+
+  def floatText(x: Double): String = FloatV.repr(x)
+  /** Float.to-fixed: the exact binary value rounded to n fractional digits (ties to even) */
+  def floatToFixed(n0: Big, x: Double): String =
+    if x.isNaN then "nan" else if x == Double.PositiveInfinity then "inf" else if x == Double.NegativeInfinity then "-inf"
+    else
+      val n = digitsCount(n0)
+      val body = Num.toFixed(n, Num.ofFloat(Math.abs(x)))
+      if x < 0 && body.exists(c => c >= '1' && c <= '9') then "-" + body else body
+
+  /** the inspect form of Text: quotes, escapes, invisible characters as \u{..} */
+  def quoteText(s: String): String =
+    val sb = new java.lang.StringBuilder(s.length + 2)
+    sb.append('"')
+    var i = 0
+    while i < s.length do
+      val c = s.codePointAt(i)
+      c match
+        case 0x22 => sb.append("\\\"")
+        case 0x5c => sb.append("\\\\")
+        case 0x0a => sb.append("\\n")
+        case 0x09 => sb.append("\\t")
+        case 0x0d => sb.append("\\r")
+        case 0x20 | 0x200d | 0xfe0f => sb.appendCodePoint(c)
+        case _ if c >= 0xe0020 && c <= 0xe007f => sb.appendCodePoint(c)
+        case _ if c < 0x20 || (c >= 0x7f && c <= 0x9f) || Grapheme.inRanges(UnicodeData.invisible, c) =>
+          sb.append("\\u{").append(Integer.toHexString(c).toUpperCase).append('}')
+        case _ => sb.appendCodePoint(c)
+      i += Character.charCount(c)
+    sb.append('"')
+    sb.toString
+
+  /** whether the text reads as one atom (the bracket rule of reference "inspect format") */
+  def isOneAtom(s: String): Boolean =
+    import rana.syntax.{Lexer, Tok}
+    val toks = try Some(Lexer.tokenize(new rana.Source("inspect", s)).toArray) catch case _: Exception => None
+    toks match
+      case None => false
+      case Some(ts) =>
+        val n = ts.length
+        val opens = Set("(", "[", "{", "%{", "#record(", "#copy(", "#re(")
+        ts(0).tok match
+          case _: Tok.Name | _: Tok.NumT | _: Tok.FloatT | _: Tok.Str | _: Tok.Interp => n == 2
+          case Tok.Sym(o) if o != "{" && opens.contains(o) =>
+            var depth = 0
+            var close = -1
+            var j = 0
+            while j < n do
+              ts(j).tok match
+                case Tok.Sym(x) if opens.contains(x) => depth += 1
+                case Tok.Sym(")" | "]" | "}") =>
+                  depth -= 1
+                  if depth == 0 && close < 0 then close = j
+                case _ =>
+              j += 1
+            close == n - 2
+          case _ => false
+  def showField(s: String): String = if s.isEmpty || isOneAtom(s) then s else "(" + s + ")"
+
+  private def hexOf(b: Array[Byte]): String = b.map(x => f"${x & 0xff}%02x").mkString
+  private def compareBytes(a: Array[Byte], b: Array[Byte]): Int =
+    val n = math.min(a.length, b.length)
+    var i = 0
+    while i < n do
+      val c = (a(i) & 0xff) - (b(i) & 0xff)
+      if c != 0 then return c
+      i += 1
+    a.length - b.length
+
+  private val two64: Big = big.shiftLeft(big.one, 64)
+  private val two63: Big = big.shiftLeft(big.one, 63)
+  private def erem(a: Big, b: Big): Big = { val r = big.rem(a, b); if big.signum(r) < 0 then big.add(r, b) else r }
+  private def u64(v: Long): Big = if v >= 0 then big.ofLong(v) else big.add(big.ofLong(v), two64)
+  private def low64(n: Big): Long =
+    val r = erem(n, two64)
+    big.toLong(if big.compare(r, two63) >= 0 then big.sub(r, two64) else r)
+
+  /** Random.int lo hi: concatenate k 64-bit values, with rejection (reference "Random numbers") */
+  private def randomInt(lo0: Big, hi0: Big, s0: Array[Long]): (Big, Array[Long]) =
+    val (lo, hi) = if big.compare(lo0, hi0) > 0 then (hi0, lo0) else (lo0, hi0)
+    val n = big.add(big.sub(hi, lo), big.one)
+    val k = (big.bitLength(n) + 63) / 64
+    val total = big.shiftLeft(big.one, 64 * k)
+    val limit = big.sub(total, big.rem(total, n))
+    var s = s0
+    while true do
+      var x = big.ofLong(0)
+      var i = 0
+      while i < k do
+        val (v, s2) = Xoshiro.next(s)
+        s = s2
+        x = big.add(big.shiftLeft(x, 64), u64(v))
+        i += 1
+      if big.compare(x, limit) < 0 then return (big.add(lo, big.rem(x, n)), s)
+    null
+
+  /** values outside 0..255 (and non-integers) give 1 */
+  def exitCode(v: Value): Int = v match
+    case s: Small if s.v >= 0 && s.v <= 255 => s.v.toInt
+    case _ => 1
+
+  /** standard input lines: \n or \r\n at the end removed */
+  private def stripCr(s: String): String =
+    if s.endsWith("\r\n") then s.dropRight(2) else if s.endsWith("\n") then s.dropRight(1) else s
+
+  private def lossy(b: Array[Byte]): String = TextFns.decodeLossy(b)
+
+  /** `(has ...)` values and the like, whose names carry numbers */
+  def dynamic(name: String): Option[PrimDef] =
+    if name.startsWith("#has-get:") then
+      val i = name.substring(9).toInt
+      Some(new PrimDef(name, 1, 1, (m, a) => a(0).value match
+        case x: ArrayV => m.tailForce(x.a(i))
+        case _ => Diag.internal("(has ...) value")))
+    else if name.startsWith("#has-pack:") then
+      Some(new PrimDef(name, name.substring(10).toInt, 0, (_, a) => new ArrayV(a.clone())))
+    else if name.startsWith("#has-narrow:") then
+      val ix = name.substring(12).split(",").filter(_.nonEmpty).map(_.toInt)
+      Some(new PrimDef(name, 1, 1, (_, a) => a(0).value match
+        case x: ArrayV => new ArrayV(x.a(0) +: ix.map(x.a(_)))
+        case _ => Diag.internal("(has ...) value")))
+    else None
+
   def table(rt: Runtime): Map[String, PrimDef] =
-    def p(name: String, arity: Int, s: Int)(f: (Machine, Array[Thunk]) => Value) = name -> new PrimDef(name, arity, s, f)
-    def arith(name: String, op: (Num, Num) => Num) = p(name, 2, S01)((m, a) => op(num(m, a(0), name), num(m, a(1), name)))
-    def compare(name: String, ok: Int => Boolean) = p(name, 2, S01) { (m, a) =>
-      (a(0).value, a(1).value) match
-        case (x: Num, y: Num) => rt.bool(ok(Num.compare(x, y)))
-        case (x: Text, y: Text) => rt.bool(ok(x.s.compareTo(y.s)))
-        case (x: FloatV, y: FloatV) => rt.bool(ok(java.lang.Double.compare(x.v, y.v)))
-        case (x, _) => Diag.runtime(s"`$name` cannot compare ${Show.kind(x)}")
+    val defs = scala.collection.mutable.LinkedHashMap[String, PrimDef]()
+    def p(name: String, arity: Int, lz: List[Int] = Nil)(f: (Machine, Array[Thunk]) => Value): Unit =
+      defs(name) = new PrimDef(name, arity, strictBits(arity, lz), f)
+    /** a constant (arity 0): a value computed once */
+    def const(name: String)(v: => Value): Unit =
+      lazy val x = v
+      defs(name) = new PrimDef(name, 0, 0, (_, _) => x)
+    def nb(name: String)(op: (Num, Num) => Value): Unit = p(name, 2)((m, a) => op(num(m, a(0)), num(m, a(1))))
+    def nu(name: String)(op: Num => Value): Unit = p(name, 1)((m, a) => op(num(m, a(0))))
+    def fb(name: String)(op: (Double, Double) => Double): Unit = p(name, 2)((m, a) => new FloatV(canon(op(flt(m, a(0)), flt(m, a(1))))))
+    def fu(name: String)(op: Double => Double): Unit = p(name, 1)((m, a) => new FloatV(canon(op(flt(m, a(0))))))
+    def fc(name: String)(op: (Double, Double) => Boolean): Unit = p(name, 2)((m, a) => rt.bool(op(flt(m, a(0)), flt(m, a(1)))))
+    def tb(name: String)(op: (String, String) => Value): Unit = p(name, 2)((m, a) => op(txt(m, a(0)), txt(m, a(1))))
+    def tu(name: String)(op: String => Value): Unit = p(name, 1)((m, a) => op(txt(m, a(0))))
+    def t(s: String): Value = new Text(s)
+    def err(name: String, fs: Value*): Value = rt.errV(rt.error(name, fs*))
+    def sysErr(path: String, e: SysErr): Value = e match
+      case SysErr.NotFound => rt.error("FileNotFound", t(path))
+      case SysErr.Denied => rt.error("PermissionDenied", t(path))
+      case SysErr.Other(msg) => rt.ioError(msg)
+    def result[A](path: String, r: Either[SysErr, A])(ok: A => Value): Value = r match
+      case Right(a) => rt.ok(ok(a))
+      case Left(e) => rt.errV(sysErr(path, e))
+    def action(name: String, arity: Int, fails: Boolean = false, stdio: Boolean = false)(run: (Machine, Array[Thunk]) => AnyRef): Unit =
+      val act = new Action(name, fails, run, stdio)
+      if arity == 0 then
+        val io = new IoAct(act, Machine.NoArgs)
+        defs(name) = new PrimDef(name, 0, 0, (_, _) => io)
+      else defs(name) = new PrimDef(name, arity, 0, (_, a) => new IoAct(act, a))
+
+    // ---- Num ----
+    nb("#Num.add")(Num.add)
+    nb("#Num.sub")(Num.sub)
+    nb("#Num.mul")(Num.mul)
+    nb("#Num.divide")(Num.div)
+    nb("Num.quot")((x, y) => if Num.isZero(y) then Num.zero else Num.ediv(x, y)._1)
+    nb("#Num.mod")((x, y) => if Num.isZero(y) then Num.zero else Num.ediv(x, y)._2)
+    nb("Num.checked-div")((x, y) => if Num.isZero(y) then err("DivisionByZero") else rt.ok(Num.div(x, y)))
+    nb("Num.checked-mod")((x, y) => if Num.isZero(y) then err("DivisionByZero") else rt.ok(Num.ediv(x, y)._2))
+    nb("#Num.pow")((x, e) => Num.pow(x, Num.truncB(e), () => outOfMemory()))
+    nu("#Num.neg")(Num.neg)
+    nb("#Num.eq?")((x, y) => rt.bool(Num.compare(x, y) == 0))
+    nb("#Num.lt?")((x, y) => rt.bool(Num.compare(x, y) < 0))
+    nb("#Num.gt?")((x, y) => rt.bool(Num.compare(x, y) > 0))
+    nb("#Num.le?")((x, y) => rt.bool(Num.compare(x, y) <= 0))
+    nb("#Num.ge?")((x, y) => rt.bool(Num.compare(x, y) >= 0))
+    nb("#Num.compare")((x, y) => rt.order(Num.compare(x, y)))
+    nu("#Num.to-text")(x => t(Num.show(x)))
+    nu("Num.to-float")(x => new FloatV(Num.toFloat(x)))
+    nb("Num.to-fixed")((n, x) => t(Num.toFixed(digitsCount(Num.truncB(n)), x)))
+    nu("Num.integer?")(x => rt.bool(Num.isInt(x)))
+    nu("Num.numerator")(x => Num.ofBig(Num.num(x)))
+    nu("Num.denominator")(x => Num.ofBig(Num.den(x)))
+    nu("#Num.trunc")(x => Num.ofBig(Num.truncB(x)))
+    nu("#Num.floor")(Num.floor)
+    nu("#Num.ceil")(Num.ceil)
+    nu("#Num.round")(x => Num.round(x, even = true))
+    nu("#Num.round-away")(x => Num.round(x, even = false))
+
+    // ---- Float ----
+    fb("#Float.add")(_ + _)
+    fb("#Float.sub")(_ - _)
+    fb("#Float.mul")(_ * _)
+    fb("#Float.div")(_ / _)
+    fb("#Float.mod")((a, b) => { val q = Math.abs(b); a - q * Math.floor(a / q) })
+    fb("#Float.pow")(Math.pow)
+    // ~ and abs change only the sign bit (~ nan has a negative sign)
+    p("#Float.neg", 1)((m, a) => new FloatV(java.lang.Double.longBitsToDouble(java.lang.Double.doubleToRawLongBits(flt(m, a(0))) ^ Long.MinValue)))
+    fc("#Float.eq?")(_ == _)
+    fc("#Float.lt?")(_ < _)
+    fc("#Float.gt?")(_ > _)
+    fc("#Float.le?")(_ <= _)
+    fc("#Float.ge?")(_ >= _)
+    p("#Float.to-text", 1)((m, a) => t(floatText(flt(m, a(0)))))
+    p("#Float.inspect", 1)((m, a) => t(FloatV.show(flt(m, a(0)))))
+    p("Float.to-fixed", 2)((m, a) => t(floatToFixed(int(m, a(0)), flt(m, a(1)))))
+    p("Float.to-num", 1)((m, a) => Num.ofFloat(flt(m, a(0))))
+    const("#Float.nan")(new FloatV(Double.NaN))
+    const("#Float.inf")(new FloatV(Double.PositiveInfinity))
+    p("Float.total-compare", 2)((m, a) => rt.order(java.lang.Long.compare(totalKey(flt(m, a(0))), totalKey(flt(m, a(1))))))
+    p("#Float.abs", 1)((m, a) => new FloatV(java.lang.Double.longBitsToDouble(java.lang.Double.doubleToRawLongBits(flt(m, a(0))) & Long.MaxValue)))
+    fu("#Math.sqrt")(Math.sqrt)
+    fu("#Math.exp")(Math.exp)
+    fu("#Math.log")(Math.log)
+    fu("#Math.sin")(Math.sin)
+    fu("#Math.cos")(Math.cos)
+    fu("#Math.tan")(Math.tan)
+    const("#Math.pi")(new FloatV(Math.PI))
+    const("#Math.e")(new FloatV(2.718281828459045))
+    fu("#Math.floor")(Math.floor)
+    fu("#Math.ceil")(Math.ceil)
+    fu("#Math.round")(roundEven)
+    fu("#Math.round-away")(roundAway)
+    fb("Math.pow")(Math.pow)
+    p("#Test.eq-reason", 3)((m, a) => t(s"${txt(m, a(0))}: actual ${txt(m, a(1))}, expected ${txt(m, a(2))}"))
+
+    // ---- Text ----
+    tb("#Text.concat")((x, y) => t(x + y))
+    tu("#Text.length")(s => Num.small(Grapheme.length(s)))
+    p("Text.get", 2)((m, a) =>
+      val s = txt(m, a(1))
+      idx(m, a(0)).flatMap(i => TextFns.nth(s, i)).fold(rt.none)(g => rt.someV(t(g))))
+    p("Text.slice", 3)((m, a) =>
+      val s = txt(m, a(2))
+      (idx(m, a(0)), idx(m, a(1))) match
+        case (Some(x), Some(y)) => TextFns.slice(s, x, y).fold(rt.none)(g => rt.someV(t(g)))
+        case _ => rt.none)
+    tu("Text.code-points")(s => rt.list(TextFns.codePoints(s).map(c => Num.small(c))))
+    tu("Text.to-num") { s =>
+      rana.syntax.NumLit.parse(s) match
+        case rana.syntax.NumLit.Result.N(q) => rt.ok(q)
+        case rana.syntax.NumLit.Result.TooBig => err("OutOfRange")
+        case _ => err("InvalidNumber")
     }
-    def action(name: String, arity: Int, fails: Boolean = false)(run: (Machine, Array[Thunk]) => AnyRef) =
-      val act = new Action(name, fails, run)
-      p(name, arity, 0)((_, a) => new IoAct(act, a))
+    tb("#Text.eq?")((x, y) => rt.bool(x == y))
+    p("Text.join", 2)((m, a) => t(Coll.items(m, a(1)).map(x => txt(m, x)).mkString(txt(m, a(0)))))
+    tb("Text.split")((sep, s) => rt.texts(TextFns.split(sep, s)))
+    tu("Text.lines")(s => rt.texts(TextFns.lines(s)))
+    tu("Text.words")(s => rt.texts(TextFns.words(s)))
+    tu("Text.graphemes")(s => rt.texts(TextFns.graphemes(s)))
+    tu("Text.trim")(s => t(TextFns.trim(s)))
+    tu("Text.trim-start")(s => t(TextFns.trimStart(s)))
+    tu("Text.trim-end")(s => t(TextFns.trimEnd(s)))
+    tu("Text.upper")(s => t(TextFns.upper(s)))
+    tu("Text.lower")(s => t(TextFns.lower(s)))
+    tb("Text.starts-with?")((x, s) => rt.bool(TextFns.startsWith(x, s)))
+    tb("Text.ends-with?")((x, s) => rt.bool(TextFns.endsWith(x, s)))
+    tb("Text.contains?")((x, s) => rt.bool(TextFns.contains(x, s)))
+    tb("Text.index-of")((x, s) => TextFns.indexOf(x, s).fold(rt.none)(i => rt.someV(Num.small(i))))
+    p("Text.replace", 3)((m, a) => t(TextFns.replace(txt(m, a(0)), txt(m, a(1)), txt(m, a(2)))))
+    p("Text.repeat", 2) { (m, a) =>
+      val n = int(m, a(0))
+      val s = txt(m, a(1))
+      if big.signum(n) <= 0 || s.isEmpty then t("")
+      else if big.bitLength(n) > 40 || big.toLong(n) * s.length > (1L << 29) then outOfMemory()
+      else t(s * big.toLong(n).toInt)
+    }
+    tu("#Text.reverse")(s => t(TextFns.reverse(s)))
+    def pad(name: String, f: (Int, String, String) => String): Unit = p(name, 3) { (m, a) =>
+      val w = int(m, a(0))
+      val fill = txt(m, a(1))
+      val s = txt(m, a(2))
+      if big.signum(w) <= 0 then t(s)
+      else if big.bitLength(w) > 28 then (if fill.isEmpty then t(s) else outOfMemory())
+      else t(f(big.toLong(w).toInt, fill, s))
+    }
+    pad("Text.pad-start", TextFns.padStart)
+    pad("Text.pad-end", TextFns.padEnd)
+    tu("#Text.empty?")(s => rt.bool(s.isEmpty))
+    tb("#Text.lt?")((x, y) => rt.bool(TextFns.compare(x, y) < 0))
+    tb("#Text.gt?")((x, y) => rt.bool(TextFns.compare(x, y) > 0))
+    tb("#Text.le?")((x, y) => rt.bool(TextFns.compare(x, y) <= 0))
+    tb("#Text.ge?")((x, y) => rt.bool(TextFns.compare(x, y) >= 0))
+    tb("#Text.compare")((x, y) => rt.order(TextFns.compare(x, y)))
+    tu("#Text.quote")(s => t(quoteText(s)))
+    tu("#inspect-field")(s => t(showField(s)))
 
-    Map(
-      p("add", 2, S01) { (m, a) =>
-        (a(0).value, a(1).value) match
-          case (x: Num, y: Num) => Num.add(x, y)
-          case (x: FloatV, y: FloatV) => new FloatV(x.v + y.v)
-          case (x: Text, y: Text) => new Text(x.s + y.s)
-          case (x, _) => Diag.runtime(s"`+` cannot add ${Show.kind(x)}")
-      },
-      arith("sub", Num.sub),
-      arith("mul", Num.mul),
-      arith("div", Num.div),
-      p("neg", 1, S0)((m, a) => Num.neg(num(m, a(0), "~"))),
-      p("Num.trunc", 1, S0)((m, a) => Num.trunc(num(m, a(0), "Num.trunc"))),
-      compare("lt", _ < 0), compare("le", _ <= 0), compare("gt", _ > 0), compare("ge", _ >= 0),
-      p("eq", 2, S01)((m, a) => rt.bool(equal(m, a(0).value, a(1).value))),
-      p("Text.concat", 2, S01)((_, a) => new Text(text(a(0), "+") + text(a(1), "+"))),
-      p("Text.length", 1, S0)((_, a) => Num.small(Grapheme.length(text(a(0), "length")))),
-      p("Text.graphemes", 1, S0)((_, a) => rt.list(Grapheme.clusters(text(a(0), "Text.graphemes")).map(new Text(_)))),
-      p("inspect", 1, S0)((m, a) => new Text(Show.inspect(m, a(0).value))),
-      p("display", 1, S0)((m, a) => new Text(Show.display(m, a(0).value))),
-      // for choosing per-type implementations at run time until the type checker does it
-      p("kind", 1, S0) { (_, a) =>
-        Num.small(a(0).value match
-          case k: Con => k.info.typeName match
-            case "List" => 0
-            case "Maybe" => 1
-            case "Result" => 2
-            case _ => 9
-          case _: Io => 3
-          case _: Num => 4
-          case _: Text => 5
-          case _ => 9)
-      },
-      // until the type checker chooses implementations: the key of a value's type
-      p("type-key", 1, S0) { (_, a) =>
-        new Text(a(0).value match
-          case k: Con => k.info.typeName
-          case _: Num => "Num"
-          case _: FloatV => "Float"
-          case _: Text => "Text"
-          case _: Io => "Eff"
-          case _: Clo | _: PrimV => "->"
-          case _ => "?")
-      },
-      // [front.. ..rest back..]: Some (Pair init last-k) when the list has at least k elements
-      p("List.back-split", 2, S0) { (m, a) =>
-        val k = num(m, a(0), "List.back-split") match
-          case s: Small => s.v.toInt
-          case _ => 0
-        val xs = scala.collection.mutable.ArrayBuffer[Thunk]()
-        var cur = m.force(a(1))
-        while cur.asInstanceOf[Con].info.name == "Cons" do
-          val c = cur.asInstanceOf[Con]
-          xs += c.fields(0)
-          cur = m.force(c.fields(1))
-        if xs.length < k then rt.none
+    // ---- Path ----
+    tb("Path.join")((x, y) => t(PathFns.join(x, y)))
+    p("Path.join-all", 1)((m, a) => t(PathFns.joinAll(Coll.items(m, a(0)).map(x => txt(m, x)).toList)))
+    tu("Path.split")(s => rt.texts(PathFns.split(s)))
+    tu("Path.parent")(s => rt.maybeText(PathFns.parent(s)))
+    tu("Path.name")(s => rt.maybeText(PathFns.name(s)))
+    tu("Path.stem")(s => rt.maybeText(PathFns.stem(s)))
+    tu("Path.extension")(s => rt.maybeText(PathFns.extension(s)))
+    tb("Path.with-name")((n, s) => t(PathFns.withName(n, s)))
+    tb("Path.with-stem")((n, s) => t(PathFns.withStem(n, s)))
+    tb("Path.with-extension")((n, s) => t(PathFns.withExtension(n, s)))
+    tu("Path.absolute?")(s => rt.bool(PathFns.absolute(s)))
+    tu("Path.normalize")(s => t(PathFns.normalize(s)))
+    tb("Path.relative-to")((b, s) => rt.maybeText(PathFns.relativeTo(b, s)))
+    tb("Path.under?")((b, s) => rt.bool(PathFns.under(b, s)))
+
+    // ---- Array, Bytes ----
+    const("Array.empty")(new ArrayV(Machine.NoArgs))
+    p("Array.push", 2, List(0))((m, a) => new ArrayV(arr(m, a(1)) :+ a(0)))
+    p("Array.get", 2)((m, a) =>
+      val xs = arr(m, a(1))
+      idx(m, a(0)) match
+        case Some(i) if i >= 0 && i < xs.length => rt.some(xs(i))
+        case _ => rt.none)
+    p("Array.set", 3, List(1))((m, a) =>
+      val xs = arr(m, a(2))
+      idx(m, a(0)) match
+        case Some(i) if i >= 0 && i < xs.length =>
+          val c = xs.clone()
+          c(i) = a(1)
+          rt.someV(new ArrayV(c))
+        case _ => rt.none)
+    p("#Array.length", 1)((m, a) => Num.small(arr(m, a(0)).length))
+    p("#Array.to-list", 1)((m, a) => rt.listOf(arr(m, a(0))))
+    p("Array.of", 1)((m, a) => new ArrayV(Coll.items(m, a(0)).toArray))
+    p("#List.concat", 1)((m, a) => rt.listOf(Coll.items(m, a(0)).flatMap(x => Coll.items(m, x))))
+    p("#Bytes.length", 1)((m, a) => Num.small(byt(m, a(0)).length))
+    p("Bytes.get", 2)((m, a) =>
+      val b = byt(m, a(1))
+      idx(m, a(0)) match
+        case Some(i) if i >= 0 && i < b.length => rt.someV(Num.small(b(i) & 0xff))
+        case _ => rt.none)
+    p("Bytes.slice", 3)((m, a) =>
+      val b = byt(m, a(2))
+      (idx(m, a(0)), idx(m, a(1))) match
+        case (Some(x), Some(y)) if x >= 0 && x <= y && y <= b.length => rt.someV(new BytesV(b.slice(x, y)))
+        case _ => rt.none)
+    p("#Bytes.concat", 2)((m, a) => new BytesV(byt(m, a(0)) ++ byt(m, a(1))))
+    p("Bytes.of", 1)((m, a) =>
+      val b256 = big.ofLong(256)
+      new BytesV(Coll.items(m, a(0)).map(x => big.toLong(erem(int(m, x), b256)).toByte).toArray))
+    p("Bytes.to-nums", 1)((m, a) => rt.list(byt(m, a(0)).map(x => Num.small(x & 0xff))))
+    tu("Bytes.of-text")(s => new BytesV(TextFns.utf8(s)))
+    p("Bytes.to-text", 1)((m, a) => TextFns.decodeUtf8(byt(m, a(0))).fold(err("InvalidUtf8"))(s => rt.ok(t(s))))
+    p("Bytes.to-hex", 1)((m, a) => t(hexOf(byt(m, a(0)))))
+    tu("Bytes.of-hex") { s =>
+      def hex(c: Char) = Character.digit(c, 16)
+      if s.length % 2 != 0 || s.exists(c => hex(c) < 0 || c > 'f') then err("InvalidNumber")
+      else rt.ok(new BytesV(Array.tabulate(s.length / 2)(i => (hex(s(2 * i)) * 16 + hex(s(2 * i + 1))).toByte)))
+    }
+    p("#Bytes.eq?", 2)((m, a) => rt.bool(java.util.Arrays.equals(byt(m, a(0)), byt(m, a(1)))))
+    p("#Bytes.compare", 2)((m, a) => rt.order(compareBytes(byt(m, a(0)), byt(m, a(1)))))
+    p("#Bytes.inspect", 1)((m, a) => t("Bytes.of [" + byt(m, a(0)).map(x => (x & 0xff).toString).mkString(" ") + "]"))
+
+    // ---- evaluation order, debugging, randomness ----
+    p("strict", 2, List(1))((m, a) => m.tailForce(a(1)))
+    p("#strict", 2, List(1))((m, a) => m.tailForce(a(1)))
+    p("strict-deep", 1) { (m, a) =>
+      val work = new java.util.ArrayDeque[Thunk]()
+      work.push(a(0))
+      while !work.isEmpty do
+        m.force(work.pop()) match
+          case k: Con => k.fields.reverseIterator.foreach(work.push)
+          case x: ArrayV => x.a.reverseIterator.foreach(work.push)
+          case x: TreeV => Coll.toList(x.t).reverseIterator.foreach { (k, v) => work.push(v); work.push(k) }
+          case _ =>
+      m.tailForce(a(0))
+    }
+    p("Debug.trace", 2, List(1))((m, a) => { rt.output.err(txt(m, a(0)) + "\n"); m.tailForce(a(1)) })
+    p("Random.seed-of", 1)((m, a) => new SeedV(Xoshiro.seedOf(low64(int(m, a(0))))))
+    p("#Random.int", 3) { (m, a) =>
+      val (v, s) = randomInt(int(m, a(0)), int(m, a(1)), m.force(a(2)).asInstanceOf[SeedV].s)
+      rt.pair(Thunk.done(Num.ofBig(v)), Thunk.done(new SeedV(s)))
+    }
+    p("#Random.float", 1) { (m, a) =>
+      val (v, s) = Xoshiro.float(m.force(a(0)).asInstanceOf[SeedV].s)
+      rt.pair(Thunk.done(new FloatV(v)), Thunk.done(new SeedV(s)))
+    }
+    // ---- Regex: the standard extension ----
+    Extern.regexPrims(rt).foreach((n, k, f) => p(n, k)(f))
+    p("#Regex.pattern", 1)((m, a) => m.tailForce(a(0)))
+    p("#Regex.checked", 1)((m, a) => m.tailForce(a(0)))
+
+    // ---- Io (all arguments lazy, as in the OCaml version) ----
+    def ln(s: String) = s + "\n"
+    action("Io.print", 1, stdio = true)((m, a) => { rt.output.out(txt(m, a(0))); rt.unit })
+    action("Io.println", 1, stdio = true)((m, a) => { rt.output.out(ln(txt(m, a(0)))); rt.unit })
+    action("Io.eprint", 1, stdio = true)((m, a) => { rt.output.err(txt(m, a(0))); rt.unit })
+    action("Io.eprintln", 1, stdio = true)((m, a) => { rt.output.err(ln(txt(m, a(0)))); rt.unit })
+    action("Io.read-line", 0, stdio = true)((_, _) => rt.readLine().fold(rt.none)(s => rt.someV(t(stripCr(lossy(s))))))
+    action("Io.read-all", 0, stdio = true)((_, _) => t(lossy(rt.readAll())))
+    action("Io.read-file", 1, fails = true) { (m, a) =>
+      val path = txt(m, a(0))
+      Platform.readFileBytes(path) match
+        case Right(b) => TextFns.decodeUtf8(b).fold(rt.errV(rt.ioError(path + ": not valid UTF-8")))(s => rt.ok(t(s)))
+        case Left(e) => rt.errV(sysErr(path, e))
+    }
+    action("Io.read-all-bytes", 0)((_, _) => new BytesV(rt.readAll()))
+    action("Io.read-bytes", 1, fails = true)((m, a) => { val path = txt(m, a(0)); result(path, Platform.readFileBytes(path))(new BytesV(_)) })
+    action("Io.write-bytes", 2, fails = true)((m, a) =>
+      { val path = txt(m, a(0)); result(path, Platform.writeFileBytes(path, byt(m, a(1))))(_ => rt.unit) })
+    action("Io.write-file", 2, fails = true)((m, a) =>
+      { val path = txt(m, a(0)); result(path, Platform.writeFileBytes(path, TextFns.utf8(txt(m, a(1)))))(_ => rt.unit) })
+    action("Io.args", 0)((_, _) => rt.texts(rt.args))
+    action("Io.exit", 1)((m, a) => throw new ExitCode(exitCode(m.force(a(0)))))
+    action("Io.run", 3, fails = true) { (m, a) =>
+      val prog = txt(m, a(0))
+      val args = Coll.items(m, a(1)).map(x => txt(m, x)).toList
+      result(prog, Platform.runProgram(prog, args, txt(m, a(2))))((c, o, e) => rt.run(c, o, e))
+    }
+    // this prototype's own operations that finish later (rana.check.PrimSigs.prototype)
+    action("Io.fetch", 1, fails = true)((m, a) =>
+      rt.fromAsync(Platform.httpGet(txt(m, a(0)))) {
+        case Right(body) => rt.ok(t(body))
+        case Left(msg) => rt.errV(rt.ioError(msg))
+      })
+    action("Io.sleep", 1)((m, a) => rt.fromAsync(Platform.sleep(Num.truncB(num(m, a(0))) match
+      case b if Platform.big.fitsLong(b) => Platform.big.toLong(b).max(0L)
+      case _ => Long.MaxValue))(_ => rt.unit))
+    action("Io.now", 0)((_, _) => Num.ofLong(Math.floor(Platform.nowMs()).toLong))
+    action("Io.monotonic", 0)((_, _) => Num.make(big.ofLong(Platform.monotonicNs()), big.ofLong(1000000)))
+    action("#Io.seed", 0) { (_, _) =>
+      val s = Xoshiro.ofBytes(Platform.randomBytes(32))
+      new SeedV(if s.forall(_ == 0L) then Xoshiro.seedOf(0) else s)
+    }
+    action("Io.env", 1)((m, a) => rt.maybeText(Platform.getenv(txt(m, a(0)))))
+    action("Io.list-dir", 1, fails = true) { (m, a) =>
+      val path = txt(m, a(0))
+      result(path, Platform.listDir(path))(ns => rt.texts(ns.sortWith((x, y) => TextFns.compare(x, y) < 0)))
+    }
+    action("Io.remove-file", 1, fails = true)((m, a) => { val path = txt(m, a(0)); result(path, Platform.removeFile(path))(_ => rt.unit) })
+    action("Io.make-dir", 1, fails = true)((m, a) => { val path = txt(m, a(0)); result(path, Platform.makeDir(path))(_ => rt.unit) })
+    action("Io.exists?", 1)((m, a) => rt.bool(Platform.exists(txt(m, a(0)))))
+    action("Io.file?", 1)((m, a) => rt.bool(Platform.isFile(txt(m, a(0)))))
+    action("Io.dir?", 1)((m, a) => rt.bool(Platform.isDir(txt(m, a(0)))))
+    action("Io.current-dir", 0)((_, _) => t(Platform.currentDir()))
+    action("Io.glob", 1, fails = true) { (m, a) =>
+      val pat = txt(m, a(0))
+      if !Platform.globSupported then rt.errV(rt.ioError(pat + ": not available in the browser version"))
+      else
+        PathFns.glob(pat, d => Platform.listDir(d).toOption, Platform.isDir, Platform.isLink, Platform.exists) match
+          case Right(l) => rt.ok(rt.texts(l))
+          case Left(dir) => rt.errV(Platform.listDir(dir) match
+            case Left(e) => sysErr(dir, e)
+            case Right(_) => rt.ioError(dir))
+    }
+    action("Io.real-path", 1, fails = true)((m, a) => { val path = txt(m, a(0)); result(path, Platform.realPathOf(path))(t) })
+    p("#Eff.pure", 1, List(0))((_, a) => new IoPure(a(0)))
+    p("#Eff.then", 2, List(0, 1))((_, a) => new IoThen(a(0), a(1)))
+    p("#Eff.add-io", 1, List(0))((m, a) => m.tailForce(a(0)))
+    p("#Io.all", 1, List(0))((_, a) => new IoAll(a(0)))
+    p("Eff.run", 1, List(0))((m, a) => m.tailRunPure(a(0)))
+    p("Test.run-io", 2, List(0, 1)) { (m, a) =>
+      val input = Coll.items(m, a(0)).map(x => txt(m, x) + "\n").mkString
+      val buf = new java.lang.StringBuilder
+      val saved = (rt.output, rt.readLine, rt.readAll)
+      var pos = 0
+      rt.output = new Output:
+        def out(s: String): Unit = buf.append(s)
+        def err(s: String): Unit = ()
+      rt.readLine = () =>
+        if pos >= input.length then None
         else
-          def lst(ts: Iterable[Thunk]): Value = ts.toSeq.reverseIterator.foldLeft(rt.nil: Value)((t, h) => rt.cons(h, Thunk.done(t)))
-          rt.some(Thunk.done(rt.pair(Thunk.done(lst(xs.take(xs.length - k))), Thunk.done(lst(xs.drop(xs.length - k))))))
-      },
-      p("extern", 3, 0)((_, a) => Diag.runtime("`extern` is not supported by this prototype yet")),
-      p("seq", 2, S0)((m, a) => m.tailForce(a(1))),
-      p("error", 1, S0)((_, a) => Diag.runtime(text(a(0), "error"))),
-      p("Eff.then", 2, 0)((_, a) => new IoThen(a(0), a(1))),
-      p("Eff.pure", 1, 0)((_, a) => new IoPure(a(0))),
-      p("Eff.run", 1, 0)((m, a) => m.tailRunPure(a(0))),
-      action("Io.println", 1) { (m, a) => rt.output.out(forcedText(m, a(0), "Io.println") + "\n"); rt.unit },
-      action("Io.print", 1) { (m, a) => rt.output.out(forcedText(m, a(0), "Io.print")); rt.unit },
-      action("Io.eprintln", 1) { (m, a) => rt.output.err(forcedText(m, a(0), "Io.eprintln") + "\n"); rt.unit },
-      // experimental (not in the 0.10 spec): HTTP GET, and waiting, for trying operations that finish later
-      action("Io.fetch", 1, fails = true) { (m, a) =>
-        rt.fromAsync(Platform.httpGet(forcedText(m, a(0), "Io.fetch"))) {
-          case Right(body) => rt.ok(new Text(body))
-          case Left(msg) => rt.errV(rt.ioError(msg))
-        }
-      },
-      action("Io.sleep", 1) { (m, a) =>
-        val ms = m.force(a(0)) match
-          case n: Small => n.v
-          case v => Diag.runtime(s"Io.sleep expected an integer but got ${Show.kind(v)}")
-        rt.fromAsync(Platform.sleep(ms))(_ => rt.unit)
-      },
-    )
+          val e = input.indexOf('\n', pos) match { case -1 => input.length; case k => k + 1 }
+          val l = input.substring(pos, e)
+          pos = e
+          Some(TextFns.utf8(l))
+      rt.readAll = () => { val r = input.substring(math.min(pos, input.length)); pos = input.length; TextFns.utf8(r) }
+      val v =
+        try m.runEff(a(1), Machine.KEffBase.stdio)
+        finally { rt.output = saved._1; rt.readLine = saved._2; rt.readAll = saved._3 }
+      val text = buf.toString
+      val lines = if text.isEmpty then Nil else (if text.endsWith("\n") then text.dropRight(1) else text).split("\n", -1).toList
+      rt.pair(Thunk.done(rt.texts(lines)), Thunk.done(v))
+    }
 
-  /** structural equality; walks lists without the host stack */
-  def equal(m: Machine, x0: Value, y0: Value): Boolean =
-    val work = new java.util.ArrayDeque[(Value, Value)]()
-    work.push((x0, y0))
-    while !work.isEmpty do
-      val (x, y) = work.pop()
-      (x, y) match
-        case (a: Num, b: Num) => if !Num.equal(a, b) then return false
-        case (a: Text, b: Text) => if a.s != b.s then return false
-        case (a: FloatV, b: FloatV) => if a.v != b.v then return false
-        case (a: Con, b: Con) =>
-          if a.info ne b.info then
-            if a.info.typeName != b.info.typeName then Diag.runtime(s"`=` compared values of different types")
-            return false
-          var i = a.fields.length - 1
-          while i >= 0 do
-            work.push((m.force(a.fields(i)), m.force(b.fields(i))))
-            i -= 1
-        case _ => Diag.runtime(s"`=` cannot compare ${Show.kind(x)} with ${Show.kind(y)}")
-    true
+    Coll.table(rt).foreach((n, k, lz, f) => defs(n) = new PrimDef(n, k, strictBits(k, lz), f))
+    defs.toMap

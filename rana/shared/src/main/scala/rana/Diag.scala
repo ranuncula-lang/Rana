@@ -12,6 +12,8 @@ object Diag:
   final class Error(val kind: Kind, val code: String, val msg: String, val pos: Option[Pos], val related: List[(Pos, String)] = Nil)
       extends Exception(s"[$code] $msg", null, false, false):
     def render: String = Diag.render(kind, code, msg, pos, related)
+    /** the warnings found before the error */
+    var warnings: List[Warn] = Nil
 
   /** A failure during evaluation. Exit code 3. */
   final class Runtime(val msg: String, val code: String = "R0001") extends Exception(msg, null, false, false):
@@ -20,6 +22,7 @@ object Diag:
   def syntax(p: Pos, code: String, msg: String): Nothing = throw new Error(Kind.Syntax, code, msg, Some(p))
   def typeErr(p: Pos, code: String, msg: String): Nothing = throw new Error(Kind.Type, code, msg, Some(p))
   def runtime(msg: String): Nothing = throw new Runtime(msg)
+  def runtimeCode(code: String, msg: String): Nothing = throw new Runtime(msg, code)
   def internal(msg: String): Nothing = throw new Runtime("internal error: " + msg, "R0999")
 
   final case class Warn(pos: Pos, code: String, msg: String):

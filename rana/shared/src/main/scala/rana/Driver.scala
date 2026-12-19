@@ -1,6 +1,7 @@
 package rana
 
-import rana.core.{Program, Resolve}
+import rana.core.Program
+import rana.check.Checker
 import rana.eval.*
 import rana.front.Desugar
 import rana.ir.Compile
@@ -26,7 +27,7 @@ object Driver:
         val src = new Source(name, before + " ")
         err(Pos(src, src.cps.length - 1), "E0104", f"the source is not valid UTF-8 (byte 0x${bytes(i) & 0xff}%02X)")
 
-  def decodeLossy(bytes: Array[Byte]): String = new String(bytes, java.nio.charset.StandardCharsets.UTF_8)
+  def decodeLossy(bytes: Array[Byte]): String = rana.text.TextFns.decodeLossy(bytes)
 
   private final case class Project(entries: List[ProjEntry], pos: Pos)
 
@@ -60,10 +61,82 @@ object Driver:
     tn.collect(toks)
     Parser.parseSource(toks, tn, internal = true)
 
-  final case class Loaded(program: Program, warnings: List[Diag.Warn])
+  /** what a run does: run the entry, report the types (`rana check`), or run the tests (`rana test`) */
+  enum Mode:
+    case Run, Check, Test
+
+  /** report: names and types for `rana check`; tests: names and slots of the definitions of type Test */
+  final case class Loaded(program: Program, warnings: List[Diag.Warn], report: List[(String, String)] = Nil,
+                          tests: List[(String, String)] = Nil)
+
+  /** the errors that a right side read as a type annotation by mistake can cause (S4) */
+  private val s4Codes = Set("E0296", "E0451", "E0407", "E0262", "E0408", "E0409")
 
   /** Load a program from sources (file name, text). baseDir is the folder the paths of `libs` start from. */
-  def load(sources: List[(String, String)], baseDir: String = "."): Loaded =
+  def load(sources: List[(String, String)], baseDir: String = ".", mode: Mode = Mode.Run): Loaded =
+    try loadOnce(sources, baseDir, mode)
+    catch
+      case e: Diag.Error if s4Codes(e.code) && e.pos.isDefined =>
+        val hint = try s4Hint(sources, baseDir, e.code, e.pos.get) catch case scala.util.control.NonFatal(_) => None
+        hint match
+          case Some(h) =>
+            val e2 = new Diag.Error(e.kind, e.code, e.msg, e.pos, e.related :+ h)
+            e2.warnings = e.warnings
+            throw e2
+          case None => throw e
+
+  /** S4: if the binding `name: Type ...` at or before p checks with its right side in parentheses, a note saying so */
+  private def s4Hint(sources: List[(String, String)], baseDir: String, code: String, p: Pos): Option[(Pos, String)] =
+    sources.find(_._1 == p.src.name).flatMap { (_, text) =>
+      val src = new Source(p.src.name, text)
+      val toks = Lexer.tokenize(src).toArray
+      val n = toks.length
+      def tok(i: Int): Tok = if i < n then toks(i).tok else Tok.Eof
+      def itemStart(i: Int) = i == 0 || (tok(i - 1) match { case Tok.Comma | Tok.Sym("{") => true; case _ => false })
+      def lowerStart(v: String) = v.nonEmpty && (Character.isLowerCase(v.codePointAt(0)) || v(0) == '_')
+      def upperName(v: String) = v.nonEmpty && Character.isUpperCase(v.codePointAt(0)) && !v.contains('.')
+      var best = -1
+      var i = 0
+      while i < n && toks(i).pos.off <= p.off do
+        (tok(i), tok(i + 1), tok(i + 2)) match
+          case (Tok.Name(v), Tok.Sym(":"), Tok.Name(h)) if itemStart(i) && lowerStart(v) && upperName(h) => best = i
+          case _ =>
+        i += 1
+      if best < 0 then None
+      else
+        val opens = Set("(", "[", "{", "%{", "#record(", "#copy(", "#re(")
+        def stop(j: Int, depth: Int): Int =
+          if j >= n then -1
+          else tok(j) match
+            case Tok.Sym(o) if opens(o) => stop(j + 1, depth + 1)
+            case Tok.Sym(")" | "]" | "}") => if depth == 0 then -1 else stop(j + 1, depth - 1)
+            case Tok.Kw("where") if depth == 0 => -1
+            case Tok.Comma | Tok.Kw("deprecated") if depth == 0 => j
+            case Tok.Eof => -1
+            case _ => stop(j + 1, depth)
+        val j = stop(best + 2, 0)
+        if j < 0 then None
+        else
+          val a = toks(best + 2).pos.off
+          val z = toks(j).pos.off
+          if p.off > z then None
+          else
+            def cps(from: Int, to: Int) = new String(src.cps, from, to - from)
+            val rhs0 = cps(a, z)
+            val fixed = cps(0, a) + "(" + rhs0 + ")" + cps(z, src.cps.length)
+            val ok = try { loadOnce(sources.map((nm, t) => if nm == p.src.name then (nm, fixed) else (nm, t)), baseDir, Mode.Check); true }
+              catch case scala.util.control.NonFatal(_) => false
+            if !ok then None
+            else
+              val name = tok(best) match { case Tok.Name(v) => v; case _ => "" }
+              val r1 = rhs0.map(c => if c == ' ' || c == '\t' || c == '\n' || c == '\r' then ' ' else c).split(' ').filter(_.nonEmpty).mkString(" ")
+              val rhs = if Cp.array(r1).length > 40 then new String(Cp.array(r1), 0, 37) + "..." else r1
+              Some((toks(best).pos, s"`$name: $rhs` is read as a type annotation, because its right side starts with a type name; if it is meant as a value, wrap the right side in parentheses: `$name: ($rhs)`"))
+    }
+
+  private def loadOnce(sources: List[(String, String)], baseDir: String, mode: Mode): Loaded =
+    Extern.reset()
+    Extern.baseDir = baseDir
     val warns = mutable.ListBuffer[Diag.Warn]()
     val toks = sources.map((n, t) => Lexer.tokenize(new Source(n, t)))
     val types = new TypeNames
@@ -153,11 +226,12 @@ object Driver:
     val prel = ds.lowerPrelude(preludeItems)
     ds.warnings.clear()
     val xns = ds.lowerProgram(all)
-    val rs = new Resolve(ds)
-    rs.addPrelude(prel)
-    rs.addProgram(xns)
-    val prog = rs.result(entry)
-    Loaded(prog, (warns ++ ds.warnings ++ rs.warnings).toList)
+    val (prog, checker, cws) =
+      try Checker.check(ds, prel, xns, entry, needMain = mode == Mode.Run)
+      catch case e: Diag.Error =>
+        e.warnings = (warns ++ ds.warnings).toList ++ e.warnings
+        throw e
+    Loaded(prog, (warns ++ ds.warnings ++ cws).toList, checker.report.toList, checker.tests.toList)
 
   enum Status:
     case Finished(code: Int)
@@ -168,7 +242,9 @@ object Driver:
   final class Session(prog: Program, output: Output):
     val runtime = new Runtime(prog.preludeCtors, output)
     val machine = new Machine(runtime)
-    private val globals = new Compile(prog, Prims.table(runtime)).run()
+    private val globals =
+      val externs = prog.externs.map((k, x) => k -> new PrimDef(k, 0, 0, (_, _) => Extern.externValue(runtime, x)))
+      new Compile(prog, Prims.table(runtime) ++ externs).run()
 
     def start(): Status =
       prog.entry match
@@ -178,14 +254,36 @@ object Driver:
         case Some((key, _)) =>
           guard {
             val t = globals(key)
-            machine.force(t) match
-              case _: Io => finish(machine.runMain(t))
-              case v =>
-                output.out(Show.inspect(machine, v) + "\n")
+            prog.inspect match
+              case Some(ik) =>
+                machine.force(globals(ik)) match
+                  case s: Text => output.out(s.s + "\n")
+                  case v => output.out(Show.inspect(machine, v) + "\n")
                 Status.Finished(0)
+              case None => finish(machine.runMain(t))
           }
 
     def globalThunk(key: String): Thunk = globals(key)
+
+    /** run the tests in written order: the lines `ok   name` / `FAIL name: reason` and the summary; whether all
+      * passed, and whether a runtime failure happened */
+    def runTests(tests: List[(String, String)]): (String, Boolean, Boolean) =
+      var runtimeFailed = false
+      val lines = tests.map { (name, slot) =>
+        try
+          machine.force(globals(slot)) match
+            case k: Con if k.info.tag == 0 => (true, s"ok   $name")
+            case k: Con if k.fields.length == 1 =>
+              machine.force(k.fields(0)) match
+                case t: Text => (false, s"FAIL $name: ${Diag.safe(t.s, keepTab = false)}")
+                case _ => (false, s"FAIL $name")
+            case _ => (false, s"FAIL $name")
+        catch
+          case e: Diag.Runtime => runtimeFailed = true; (false, s"FAIL $name: ${e.render}")
+          case _: StackOverflowError => runtimeFailed = true; (false, s"FAIL $name: runtime error [R0001]: out of memory")
+      }
+      val passed = lines.count(_._1)
+      ((lines.map(_._2) :+ s";; tests: ${lines.length}, passed: $passed").mkString("\n"), passed == lines.length, runtimeFailed)
 
     def resume(v: Value): Status = guard(finish(machine.resume(v)))
     def fail(msg: String): Status = guard(machine.resumeFailure(msg))
@@ -199,16 +297,18 @@ object Driver:
         case e: Diag.Runtime =>
           output.err(e.render + "\n")
           Status.Finished(3)
+        case e: ExitCode => Status.Finished(e.code)
         case _: StackOverflowError =>
           output.err("runtime error [R0998]: the host stack overflowed (a built-in recursed too deeply)\n")
           Status.Finished(3)
 
   /** load and start; errors before evaluation give exit code 2 */
-  def start(files: List[(String, String)], output: Output, baseDir: String = "."): (Option[Session], Status) =
+  def start(files: List[(String, String)], output: Output, baseDir: String = ".", args: List[String] = Nil): (Option[Session], Status) =
     try
       val l = load(files, baseDir)
       l.warnings.foreach(w => output.err(w.render + "\n"))
       val s = Session(l.program, output)
+      s.runtime.args = args
       (Some(s), s.start())
     catch
       case e: Diag.Error =>

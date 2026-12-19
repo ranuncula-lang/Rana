@@ -4,4 +4,14 @@
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 [ -d "$root/ranuncula/tests/cases" ] || git -C "$root" submodule update --init ranuncula
-exec java -Xss64m -cp "$(cat "$root/rana/jvm/target/classpath.txt")" rana.CaseRunner "$root/ranuncula/tests/cases" "$@"
+# from ranuncula/tests, as the OCaml test runner (cases name files as cases/...), with the same fixtures
+# (tests/run_tests.ml): an environment variable that is not valid UTF-8 and a link loop for io.glob (the other
+# fixtures are in the repository)
+cd "$root/ranuncula/tests"
+export RANA_TEST_BAD_UTF8="$(printf 'a\377b')"
+rm -f cases/glob_fixture/loop && ln -s . cases/glob_fixture/loop
+export LC_ALL=C.UTF-8
+status=0
+java -Xss64m -cp "$(cat "$root/rana/jvm/target/classpath.txt")" rana.CaseRunner cases "$@" || status=$?
+rm -f cases/glob_fixture/loop
+exit $status

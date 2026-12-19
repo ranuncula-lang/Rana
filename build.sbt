@@ -13,11 +13,21 @@ lazy val rana = crossProject(JSPlatform, JVMPlatform)
   .settings(
     name := "rana",
     Compile / sourceGenerators += Def.task {
-      // embed the prelude (shared/src/main/rncl/prelude.rncl) as a string constant
-      val src = (ThisBuild / baseDirectory).value / "rana" / "shared" / "src" / "main" / "rncl" / "prelude.rncl"
+      // embed the prelude (the OCaml version's src/prelude.rncl, from the ranuncula submodule) as a string constant
+      val src = (ThisBuild / baseDirectory).value / "ranuncula" / "src" / "prelude.rncl"
       val out = (Compile / sourceManaged).value / "rana" / "PreludeSource.scala"
       val text = IO.read(src)
       IO.write(out, "package rana\n\nobject PreludeSource:\n  val text: String = " + "\"\"\"" + text + "\"\"\"\n")
+      Seq(out)
+    }.taskValue,
+    Compile / sourceGenerators += Def.task {
+      // embed the standard regex extension (the OCaml version's stdext/regex.wasm) as base64, in pieces below the
+      // JVM's limit on string constants
+      val src = (ThisBuild / baseDirectory).value / "ranuncula" / "stdext" / "regex.wasm"
+      val out = (Compile / sourceManaged).value / "rana" / "StdextRegex.scala"
+      val b64 = java.util.Base64.getEncoder.encodeToString(IO.readBytes(src))
+      val parts = b64.grouped(60000).map("\"" + _ + "\"").mkString(",\n    ")
+      IO.write(out, "package rana\n\nobject StdextRegex:\n  def base64: String = Array(\n    " + parts + "\n  ).mkString\n")
       Seq(out)
     }.taskValue
   )

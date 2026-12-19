@@ -26,7 +26,11 @@ final class IfLit(val scrut: Code, val lit: Value, val onMatch: Code, val onFail
 /** no arm of a case matched */
 final class NoMatch(val where: String) extends Code
 /** `handle comp | ops`: builds the Eff value (does not run it) */
-final class MkHandle(val comp: Code, val keys: Array[String], val fns: Array[Code], val pure: Code) extends Code
+final class MkHandle(val comp: Code, val keys: Array[String], val fns: Array[Code], val wraps: Array[Boolean],
+                     val pure: Code, val pureWrap: Boolean) extends Code
+/** A sum type value applied to its arms: on a value built by constructor k, arm k applied to its fields; on any
+  * other value (a function in the Scott form), the value applied to the arms. */
+final class Select(val scrut: Code, val arms: Array[Code]) extends Code
 
 object Code:
   /** text of code, for debugging (RANA_DUMP_IR) */

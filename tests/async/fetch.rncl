@@ -14,12 +14,12 @@ count: \n. case n
 main: do {
   Io.println "start",
   Io.sleep 20,
-  body <- Io.fetch "http://127.0.0.1:8765/data.txt",
+  body <- Fail.catch (\e. inspect e) (Io.fetch "http://127.0.0.1:8765/data.txt"),
   Io.println "fetched: \(body)",
   ; waiting inside a handler, with a captured continuation still on the stack
   r <- handle (count 3)
     | Ask.ask _ -> do {
-      t <- Io.fetch "http://127.0.0.1:8765/n.txt",
+      t <- Fail.catch (\e. inspect e) (Io.fetch "http://127.0.0.1:8765/n.txt"),
       Io.sleep 5,
       resume (length t),
     },

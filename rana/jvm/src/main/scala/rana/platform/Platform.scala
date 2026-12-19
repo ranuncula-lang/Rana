@@ -26,6 +26,15 @@ object Platform:
     def toLong(a: Big) = a.longValue()
     def show(a: Big) = a.toString
     def pow10(k: Int) = BigInteger.TEN.pow(k)
+    def pow(a: Big, k: Int) = a.pow(k)
+    def shiftLeft(a: Big, k: Int) = a.shiftLeft(k)
+    def bitLength(a: Big) = a.abs().bitLength()
+    def toDouble(a: Big) = a.doubleValue()
+    def ofDouble(d: Double) = new java.math.BigDecimal(d).toBigIntegerExact()
+    def magnitudeLE(a: Big) =
+      val be = a.abs().toByteArray.dropWhile(_ == 0)
+      be.reverse
+    def ofMagnitudeLE(bytes: Array[Byte]) = new BigInteger(1, bytes.reverse)
 
   private val out = new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), false, "UTF-8")
   def stdout(s: String): Unit = out.print(s)
@@ -52,14 +61,16 @@ object Platform:
     Async.ready(())
 
   /** wasm extensions run on Chicory (a wasm interpreter written in Java) */
-  def wasmLoad(bytes: Array[Byte]): WasmInstance = new ChicoryInstance(bytes)
+  def wasmLoad(bytes: Array[Byte]): Either[String, WasmInstance] =
+    try Right(new ChicoryInstance(bytes))
+    catch case e: Exception => Left(Option(e.getMessage).getOrElse(e.getClass.getSimpleName))
 
   def readFile(path: String): String = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path)), "UTF-8")
   def readBytes(path: String): Array[Byte] = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(path))
 
   /** the folder a path is in ("." for a bare name) */
   def dirOf(path: String): String = Option(java.nio.file.Paths.get(path).getParent).map(_.toString).getOrElse(".")
-  def isDir(path: String): Boolean = java.nio.file.Files.isDirectory(java.nio.file.Paths.get(path))
+  def isDir(path: String): Boolean = try java.nio.file.Files.isDirectory(java.nio.file.Paths.get(path)) catch case _: Exception => false
   def join(dir: String, rel: String): String =
     val r = java.nio.file.Paths.get(rel)
     if r.isAbsolute then rel else java.nio.file.Paths.get(dir).resolve(r).normalize.toString
@@ -72,3 +83,105 @@ object Platform:
     Option(d.listFiles()).map(_.toList).getOrElse(Nil)
       .filter(f => f.isFile && f.getName.endsWith(".rncl") && !f.getName.startsWith("_"))
       .map(_.getName).sorted.map(n => join(dir, n))
+
+  // ---- host operations of Io (reference "Io and input/output") ----
+  private val stdin = new java.io.BufferedInputStream(System.in)
+  /** one line including its \n, or None at the end of input */
+  def readLine(): Option[Array[Byte]] =
+    flush()
+    val b = new java.io.ByteArrayOutputStream
+    var c = stdin.read()
+    if c < 0 then return None
+    while c >= 0 && c != '\n' do { b.write(c); c = stdin.read() }
+    if c == '\n' then b.write(c)
+    Some(b.toByteArray)
+  def readAllBytes(): Array[Byte] = { flush(); stdin.readAllBytes() }
+
+  private def p(s: String) = java.nio.file.Paths.get(s)
+  private def err(e: Throwable): SysErr = e match
+    case _: java.nio.file.NoSuchFileException | _: java.io.FileNotFoundException | _: java.nio.file.NotDirectoryException => SysErr.NotFound
+    case _: java.nio.file.AccessDeniedException => SysErr.Denied
+    case e: java.nio.file.FileSystemException => SysErr.Other(Option(e.getReason).map(r => s"${e.getFile}: $r").getOrElse(e.toString))
+    case e => SysErr.Other(String.valueOf(e.getMessage))
+  private def attempt[A](f: => A): Either[SysErr, A] =
+    try Right(f)
+    catch
+      case e: java.nio.file.InvalidPathException => Left(SysErr.Other(s"${e.getInput}: not a valid name"))
+      case e: Exception => Left(err(e))
+  private def isDirP(path: String) = try java.nio.file.Files.isDirectory(p(path)) catch case _: Exception => false
+
+  def readFileBytes(path: String): Either[SysErr, Array[Byte]] = attempt(java.nio.file.Files.readAllBytes(p(path)))
+  def writeFileBytes(path: String, b: Array[Byte]): Either[SysErr, Unit] = attempt { java.nio.file.Files.write(p(path), b); () }
+  def listDir(path: String): Either[SysErr, List[String]] =
+    if exists(path) && !isDirP(path) then Left(SysErr.Other(path + ": not a folder"))
+    else attempt {
+      val s = java.nio.file.Files.list(p(path))
+      try s.toArray.toList.map(x => x.asInstanceOf[java.nio.file.Path].getFileName.toString) finally s.close()
+    }.flatMap { names =>
+      // the JVM decodes names lossily: a name that is not valid UTF-8 does not name the file once encoded again
+      val nofollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+      if names.forall(n => java.nio.file.Files.exists(p(path).resolve(n), nofollow)) then Right(names)
+      else Left(SysErr.Other(path + ": contains a name that is not valid UTF-8"))
+    }
+  def removeFile(path: String): Either[SysErr, Unit] =
+    if isDirP(path) then Left(SysErr.Other(path + ": is a folder (io.remove-file only removes files)"))
+    else attempt(java.nio.file.Files.delete(p(path)))
+  def makeDir(path: String): Either[SysErr, Unit] =
+    try { java.nio.file.Files.createDirectory(p(path)); Right(()) }
+    catch
+      case _: java.nio.file.FileAlreadyExistsException =>
+        if isDirP(path) then Right(()) else Left(SysErr.Other(path + ": a file with the same name exists"))
+      case e: Exception => Left(err(e))
+  def exists(path: String): Boolean = try java.nio.file.Files.exists(p(path)) catch case _: Exception => false
+  def isFile(path: String): Boolean = try java.nio.file.Files.isRegularFile(p(path)) catch case _: Exception => false
+  def isLink(path: String): Boolean = try java.nio.file.Files.isSymbolicLink(p(path)) catch case _: Exception => false
+  def currentDir(): String = System.getProperty("user.dir")
+  def realPathOf(path: String): Either[SysErr, String] =
+    attempt(p(path).toRealPath().toString).flatMap { r =>
+      // as in listDir: a lossily decoded name does not name the file
+      if java.nio.file.Files.exists(p(r), java.nio.file.LinkOption.NOFOLLOW_LINKS) then Right(r)
+      else Left(SysErr.Other(path + ": contains a name that is not valid UTF-8"))
+    }
+  /** environment variables whose name and value are valid UTF-8. The JVM decodes the environment lossily, so on
+    * Linux the raw bytes are read from /proc/self/environ (the JVM cannot change its environment) */
+  private lazy val env: List[(String, String)] =
+    val raw =
+      try Some(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/proc/self/environ")))
+      catch case _: Exception => None
+    raw match
+      case Some(bytes) =>
+        val dec = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+        def strict(b: Array[Byte]): Option[String] =
+          try Some(dec.decode(java.nio.ByteBuffer.wrap(b)).toString) catch case _: java.nio.charset.CharacterCodingException => None
+        val entries = scala.collection.mutable.ListBuffer[(String, String)]()
+        var start = 0
+        for i <- 0 to bytes.length do
+          if i == bytes.length || bytes(i) == 0 then
+            if i > start then
+              strict(java.util.Arrays.copyOfRange(bytes, start, i)).foreach { kv =>
+                val k = kv.indexOf('=')
+                if k > 0 then entries += ((kv.substring(0, k), kv.substring(k + 1)))
+              }
+            start = i + 1
+        entries.toList
+      case None =>
+        import scala.jdk.CollectionConverters.*
+        System.getenv().asScala.toList
+  def getenv(name: String): Option[String] = env.find(_._1 == name).map(_._2)
+  def environment(): List[(String, String)] = env
+  def nowMs(): Double = System.currentTimeMillis().toDouble
+  def monotonicNs(): Long = System.nanoTime()
+  def randomBytes(n: Int): Array[Byte] = { val b = new Array[Byte](n); new java.security.SecureRandom().nextBytes(b); b }
+  def globSupported: Boolean = true
+  /** start a program, give it input, wait: exit code, standard output, standard error */
+  def runProgram(prog: String, args: List[String], input: String): Either[SysErr, (Int, String, String)] =
+    attempt {
+      val pb = new ProcessBuilder((prog :: args)*)
+      val pr = pb.start()
+      val in = pr.getOutputStream
+      val outF = java.util.concurrent.CompletableFuture.supplyAsync(() => pr.getInputStream.readAllBytes())
+      val errF = java.util.concurrent.CompletableFuture.supplyAsync(() => pr.getErrorStream.readAllBytes())
+      in.write(input.getBytes("UTF-8")); in.close()
+      val code = pr.waitFor()
+      (code, new String(outF.get(), "UTF-8"), new String(errF.get(), "UTF-8"))
+    }

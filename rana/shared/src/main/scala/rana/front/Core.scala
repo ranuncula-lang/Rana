@@ -15,6 +15,7 @@ enum E:
   case Str(s: String, pos: Pos)
   case App(f: E, args: List[E], pos: Pos)
   case Lam(types: List[E], body: E, pos: Pos)                       // parameters are %1 %2 ...
+  case SLam(n: Int, body: E, pos: Pos)                              // a \ inserted by expansion; arguments are #s1 #s2 ...
   case Bind(n: String, rhs: E, body: E, pos: Pos)                   // visible in its own right side and in the body
   case Sugar(kind: String, args: List[(E, Boolean)], pos: Pos)      // "record" and "copy"
   case Case(scrut: E, arms: List[FArm], pos: Pos)

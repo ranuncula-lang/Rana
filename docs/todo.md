@@ -14,14 +14,20 @@ A fresh Chicory instance per call costs about 0.4 ms (the module itself is trans
 Idea: keep a snapshot of the initial linear memory and globals, and write it back into one
 instance before each call instead of instantiating again.
 
-## Limits of stage 2 (to be removed by the type checker, stage 3)
+## Limits of stage 3
 
-- Per-type implementations are chosen at run time: a group's dispatcher looks at the run-time
-  type of the first argument whose declared type has the hole. Derived implementations are left
-  to the structural built-ins. `inspect @T` written by the user is refused (E0532), because
-  `inspect` has no declaration with a hole yet.
-- No type errors (E04xx/E05xx that need types), no exhaustiveness check, no warnings that need
-  types (W0002–W0005, W0007, W0008).
-- Most of the standard library is missing (about 190 of the OCaml cases stop at E0447).
-- Regex literals are not validated (E0323); `#extern` is a stub that fails at run time.
-- `inspect` does not yet escape invisible characters in text (`\u{3000}` and the like).
+- `rana check` lists the operations of the effects of a namespace in declaration order. The OCaml
+  rana lists them in the order of `Hashtbl.iter` over the namespace's types (hash order). The
+  reference does not fix this order; the case f05_spec_effect_decl expects the hash order and is
+  the one OCaml case that fails.
+- Wasm extensions get a subset of WASI 0.1: arguments, environment variables, `fd_write` to
+  standard output and error, `proc_exit`. Other WASI functions return ENOSYS (the OCaml rana's
+  wasmtime gives all of WASI, with the current folder preopened). Output written by an extension
+  is decoded as UTF-8 one write at a time.
+- Modules are loaded again (and translated by Chicory again) for each program load.
+- Names and environment values that are not valid UTF-8: the JVM decodes them lossily. On Linux
+  the environment is read from `/proc/self/environ`; elsewhere invalid values are not detected.
+  `Io.list-dir` and `Io.real-path` detect a lossily decoded name because it no longer names the
+  file; `Io.glob` does not leave such names out yet.
+- The browser build refuses modules with imports (as the OCaml browser build) and has no files,
+  processes or standard input.

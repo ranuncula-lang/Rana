@@ -17,12 +17,13 @@ final class Compile(prog: Program, prims: Map[String, PrimDef]):
       d match
         case GlobalDef.Value(body, _) => t.code = expr(body, Scope.top)
         case GlobalDef.Ctor(info) => t.value = ctorValue(info)
-        case GlobalDef.EffOp(key, arity) =>
-          t.value =
-            if arity == 0 then new IoOp(key, Machine.NoArgs)
-            else new PrimV(new PrimDef(key, arity, 0, (_, a) => new IoOp(key, a)), Machine.NoArgs)
+        case GlobalDef.EffOp(key, arity) => t.value = performValue(key, arity)
     }
     globals
+
+  private def performValue(key: String, arity: Int): Value =
+    if arity == 0 then new IoOp(key, Machine.NoArgs)
+    else new PrimV(new PrimDef(key, arity, 0, (_, a) => new IoOp(key, a)), Machine.NoArgs)
 
   private def ctorValue(info: CtorInfo): Value =
     if info.arity == 0 then
@@ -44,7 +45,8 @@ final class Compile(prog: Program, prims: Map[String, PrimDef]):
     case Core.Local(id, p) => sc.ref(sc.vars.getOrElse(id, Diag.internal(s"unbound local at $p")))
     case Core.Global(name, p) => new Glob(name, globals.getOrElse(name, Diag.internal(s"no global $name at $p")))
     case Core.Prim(name, p) =>
-      new Lit(new PrimV(prims.getOrElse(name, Diag.typeErr(p, "E0447", s"the name `#$name` is not defined")), Machine.NoArgs))
+      val pd = prims.get(name).orElse(Prims.dynamic(name)).getOrElse(Diag.internal(s"no built-in $name at $p"))
+      new Lit(if pd.arity == 0 then pd.fn(null, Machine.NoArgs) else new PrimV(pd, Machine.NoArgs))
     case Core.Lit(v) => new Lit(v)
     case Core.Con(info, _) => new Lit(ctorValue(info))
     case Core.App(Core.Con(info, _), args, _) if args.size == info.arity => new MkCon(info, args.map(expr(_, sc)).toArray)
@@ -60,7 +62,12 @@ final class Compile(prog: Program, prims: Map[String, PrimDef]):
           val sc2 = sc.frame(Seq(-1))
           new Let(Array(expr(scrut, sc2)), caseArms(Loc(sc2.level, 0), arms, sc2, p.toString))
     case Core.Handle(comp, ops, pure, _) =>
-      new MkHandle(expr(comp, sc), ops.map(_._1).toArray, ops.map(o => expr(o._2, sc)).toArray, pure.map(expr(_, sc)).orNull)
+      new MkHandle(expr(comp, sc), ops.map(_._1).toArray, ops.map(o => expr(o._2, sc)).toArray, ops.map(_._3).toArray,
+        pure.map(p => expr(p._1, sc)).orNull, pure.exists(_._2))
+    case Core.Match(scrut, arms, _) => new Select(expr(scrut, sc), arms.map(expr(_, sc)).toArray)
+    case Core.Hole(h) =>
+      if h.target == null then Diag.internal("unresolved implementation") else expr(h.target, sc)
+    case Core.Perform(key, arity) => new Lit(performValue(key, arity))
 
   private def tests(p: CPat): Int = p match
     case CPat.Var(_) | CPat.Wild => 0

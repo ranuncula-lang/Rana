@@ -34,6 +34,22 @@ object Platform:
     def toLong(a: Big) = a.toString().toLong
     def show(a: Big) = a.toString()
     def pow10(k: Int) = js.BigInt(10) ** js.BigInt(k)
+    def pow(a: Big, k: Int) = a ** js.BigInt(k)
+    def shiftLeft(a: Big, k: Int) = if k >= 0 then a << js.BigInt(k) else a >> js.BigInt(-k)
+    def bitLength(a: Big) = { val x = if a < zeroB then -a else a; if x == zeroB then 0 else x.toString(2).length }
+    def toDouble(a: Big) = js.Dynamic.global.Number(a).asInstanceOf[Double]
+    def ofDouble(d: Double) = js.BigInt(d)
+    def magnitudeLE(a: Big) =
+      var x = if a < zeroB then -a else a
+      val out = scala.collection.mutable.ArrayBuffer[Byte]()
+      val b256 = js.BigInt(256)
+      while x != zeroB do { out += (x % b256).toString().toInt.toByte; x = x / b256 }
+      out.toArray
+    def ofMagnitudeLE(bytes: Array[Byte]) =
+      var x = zeroB
+      var i = bytes.length - 1
+      while i >= 0 do { x = x * js.BigInt(256) + js.BigInt(bytes(i) & 0xff); i -= 1 }
+      x
 
   /** output goes to functions the page (or Node.js) sets; by default console */
   var outFn: js.Function1[String, Unit] = (s: String) => js.Dynamic.global.process.stdout.write(s)
@@ -60,25 +76,38 @@ object Platform:
   def sleep(ms: Long): Async[Unit] =
     fromPromise(new js.Promise[Unit]((resolve, _) => scala.scalajs.js.timers.setTimeout(ms.toDouble)(resolve(()))))
 
-  /** wasm extensions run on the host's WebAssembly (synchronous compile; fine for small modules and in Node.js) */
-  def wasmLoad(bytes: Array[Byte]): WasmInstance = new WasmInstance:
-    private val u8 = new Uint8Array(bytes.length)
+  /** wasm extensions run on the host's WebAssembly (synchronous compile; fine for small modules and in Node.js).
+    * As in the OCaml browser build, modules with imports (WASI and others) are refused at load time. */
+  def wasmLoad(bytes: Array[Byte]): Either[String, WasmInstance] =
+    val r = WasmJs.load(toU8(bytes))
+    if r(0).asInstanceOf[Int] == 1 then Left(r(1).asInstanceOf[String])
+    else
+      val imports = r(2).asInstanceOf[js.Array[js.Array[String]]].toSeq.map(p => (p(0), p(1)))
+      val exports = r(3).asInstanceOf[js.Array[String]].toSeq
+      imports.headOption match
+        case Some((mn, n)) => Left(s"the browser version cannot use modules with imports such as WASI (import: $mn.$n)")
+        case None => Right(new JsWasm(r(1), imports, exports))
+
+  private def toU8(bytes: Array[Byte]): Uint8Array =
+    val u8 = new Uint8Array(bytes.length)
     bytes.indices.foreach(i => u8(i) = (bytes(i) & 0xff).toShort)
-    private val module = js.Dynamic.newInstance(js.Dynamic.global.WebAssembly.Module)(u8)
-    private val inst = js.Dynamic.newInstance(js.Dynamic.global.WebAssembly.Instance)(module, js.Dynamic.literal())
-    private val ex = inst.exports
-    def exports: Seq[String] = js.Object.keys(ex.asInstanceOf[js.Object]).toSeq
-    def call(fname: String, args: Array[Byte]): Array[Byte] =
-      val p = ex.alloc(args.length).asInstanceOf[Int]
-      def mem = new Uint8Array(ex.memory.buffer.asInstanceOf[js.typedarray.ArrayBuffer])
-      var i = 0
-      while i < args.length do { mem(p + i) = (args(i) & 0xff).toShort; i += 1 }
-      val r = ex.applyDynamic(fname)(p, args.length).asInstanceOf[Int]
-      val m = mem
-      def i32(o: Int) = (m(o) | (m(o + 1) << 8) | (m(o + 2) << 16) | (m(o + 3) << 24))
-      val pos = i32(r)
-      val len = i32(r + 4)
-      Array.tabulate(len)(k => m(pos + k).toByte)
+    u8
+
+  private final class JsWasm(modl: Any, val imports: Seq[(String, String)], val exports: Seq[String]) extends WasmInstance:
+    private val shared = js.Dynamic.literal(inst = null)
+    def setWasi(args: Seq[String], env: Seq[String], out: Array[Byte] => Unit, err: Array[Byte] => Unit): Unit = ()
+    def abiVersion: WasmAbi =
+      val r = WasmJs.abi(modl)
+      r(0).asInstanceOf[Int] match
+        case 0 => WasmAbi.Version(r(1).asInstanceOf[Double].toInt)
+        case 1 => WasmAbi.Missing
+        case _ => WasmAbi.Trap(r(1).asInstanceOf[String])
+    def call(fname: String, args: Array[Byte], io: Boolean): WasmOutcome =
+      val r = WasmJs.call(modl, fname, toU8(args), io, shared)
+      if r(0).asInstanceOf[Int] == 1 then WasmOutcome.Trap(r(1).asInstanceOf[String])
+      else
+        val u = r(1).asInstanceOf[Uint8Array]
+        WasmOutcome.Done(Array.tabulate(u.length)(k => u(k).toByte))
 
   // the browser build has no files: a program is the sources given to it
   def readBytes(path: String): Array[Byte] = throw new java.io.IOException(s"cannot read $path in the browser")
@@ -87,3 +116,73 @@ object Platform:
   def join(dir: String, rel: String): String = rel
   def realPath(path: String): String = path
   def rnclFiles(dir: String): List[String] = Nil
+
+  // ---- host operations of Io: the browser build has no files, processes or standard input ----
+  private def none[A]: Either[SysErr, A] = Left(SysErr.Other("not available in the browser version"))
+  def readLine(): Option[Array[Byte]] = None
+  def readAllBytes(): Array[Byte] = new Array[Byte](0)
+  def readFileBytes(path: String): Either[SysErr, Array[Byte]] = none
+  def writeFileBytes(path: String, b: Array[Byte]): Either[SysErr, Unit] = none
+  def listDir(path: String): Either[SysErr, List[String]] = none
+  def removeFile(path: String): Either[SysErr, Unit] = none
+  def makeDir(path: String): Either[SysErr, Unit] = none
+  def exists(path: String): Boolean = false
+  def isFile(path: String): Boolean = false
+  def isLink(path: String): Boolean = false
+  def currentDir(): String = "/"
+  def realPathOf(path: String): Either[SysErr, String] = none
+  def getenv(name: String): Option[String] = None
+  def environment(): List[(String, String)] = Nil
+  def nowMs(): Double = js.Date.now()
+  def monotonicNs(): Long = (js.Dynamic.global.performance.now().asInstanceOf[Double] * 1e6).toLong
+  def randomBytes(n: Int): Array[Byte] = Array.fill(n)((math.random() * 256).toInt.toByte)
+  def globSupported: Boolean = false
+  def runProgram(prog: String, args: List[String], input: String): Either[SysErr, (Int, String, String)] = none
+
+/** The JS side of wasm extensions (as the OCaml browser build's wasm.ml): positions and lengths are computed in JS. */
+private object WasmJs:
+  private val loadF = js.eval("""(function (bytes) {
+  try {
+    const m = new WebAssembly.Module(bytes);
+    const imports = WebAssembly.Module.imports(m).map((d) => [d.module, d.name]);
+    const exports = WebAssembly.Module.exports(m).filter((d) => d.kind === "function").map((d) => d.name);
+    return [0, m, imports, exports];
+  } catch (e) { return [1, String((e && e.message) || e)]; }
+})""").asInstanceOf[js.Function1[Any, js.Array[Any]]]
+  private val callF = js.eval("""(function (m, fname, args, io, shared) {
+  try {
+    let ex;
+    if (io && shared.inst) ex = shared.inst;
+    else {
+      ex = new WebAssembly.Instance(m, {}).exports;
+      if (typeof ex._initialize === "function") ex._initialize();
+      if (io) shared.inst = ex;
+    }
+    if (typeof ex.alloc !== "function") return [1, "the module does not export alloc : (i32) -> i32"];
+    if (typeof ex[fname] !== "function") return [1, "the module does not export the function " + fname + " : (i32, i32) -> i32"];
+    const p = ex.alloc(args.length) >>> 0;
+    new Uint8Array(ex.memory.buffer).set(args, p);
+    const r = ex[fname](p, args.length) >>> 0;
+    const buf = ex.memory.buffer;
+    if (r + 8 > buf.byteLength) return [1, "the result location is outside the memory"];
+    const dv = new DataView(buf);
+    const pos = dv.getUint32(r, true), len = dv.getUint32(r + 4, true);
+    if (pos + len > buf.byteLength) return [1, "the result bytes are outside the memory"];
+    const out = new Uint8Array(buf, pos, len).slice();
+    if (typeof ex.dealloc === "function") { ex.dealloc(p, args.length); ex.dealloc(pos, len); }
+    return [0, out];
+  } catch (e) { return [1, String((e && e.message) || e)]; }
+})""").asInstanceOf[js.Function5[Any, String, Any, Boolean, Any, js.Array[Any]]]
+  private val abiF = js.eval("""(function (m) {
+  try {
+    const ex = new WebAssembly.Instance(m, {}).exports;
+    const f = ex.ranuncula_abi_version;
+    if (typeof f !== "function" || f.length !== 0) return [1];
+    const v = f();
+    if (typeof v !== "number") return [1];
+    return [0, v];
+  } catch (e) { return [2, String((e && e.message) || e)]; }
+})""").asInstanceOf[js.Function1[Any, js.Array[Any]]]
+  def load(u8: Uint8Array): js.Array[Any] = loadF(u8)
+  def call(m: Any, fname: String, args: Uint8Array, io: Boolean, shared: Any): js.Array[Any] = callF(m, fname, args, io, shared)
+  def abi(m: Any): js.Array[Any] = abiF(m)

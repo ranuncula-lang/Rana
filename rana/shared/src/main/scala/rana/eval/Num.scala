@@ -27,10 +27,10 @@ object Num:
     if !big.isOne(g) then { n = big.quot(n, g); d = big.quot(d, g) }
     if big.isOne(d) then ofBig(n) else new Ratio(n, d)
 
-  private def num(a: Num): Big = a match
+  def num(a: Num): Big = a match
     case s: Small => big.ofLong(s.v)
     case r: Ratio => r.n
-  private def den(a: Num): Big = a match
+  def den(a: Num): Big = a match
     case _: Small => big.one
     case r: Ratio => r.d
 
@@ -111,3 +111,100 @@ object Num:
         val digits = big.show(if neg then big.neg(scaled) else scaled)
         val padded = if digits.length <= k then "0" * (k - digits.length + 1) + digits else digits
         (if neg then "-" else "") + padded.substring(0, padded.length - k) + "." + padded.substring(padded.length - k)
+
+  def isInt(a: Num): Boolean = a match
+    case _: Small => true
+    case r: Ratio => big.isOne(r.d)
+  def sign(a: Num): Int = a match
+    case s: Small => java.lang.Long.signum(s.v)
+    case r: Ratio => big.signum(r.n)
+  def abs(a: Num): Num = if sign(a) < 0 then neg(a) else a
+  private val zeroB = big.ofLong(0)
+
+  /** floor division of big integers (b > 0 or b < 0) */
+  def fdiv(a: Big, b: Big): Big =
+    val q = big.quot(a, b)
+    val r = big.rem(a, b)
+    if !big.isZero(r) && (big.signum(r) != big.signum(b)) then big.sub(q, big.one) else q
+  def floorB(a: Num): Big = fdiv(num(a), den(a))
+  def ceilB(a: Num): Big = big.neg(fdiv(big.neg(num(a)), den(a)))
+  def floor(a: Num): Num = if isInt(a) then a else ofBig(floorB(a))
+  def ceil(a: Num): Num = if isInt(a) then a else ofBig(ceilB(a))
+  private val half: Num = make(big.one, big.ofLong(2))
+  def roundB(a: Num, even: Boolean): Big =
+    if isInt(a) then num(a)
+    else
+      val f = floorB(a)
+      val c = compare(sub(a, ofBig(f)), half)
+      if c < 0 then f
+      else if c > 0 then big.add(f, big.one)
+      else if even then (if big.isZero(big.rem(f, big.ofLong(2))) then f else big.add(f, big.one))
+      else if sign(a) > 0 then big.add(f, big.one)
+      else f
+  def round(a: Num, even: Boolean): Num = ofBig(roundB(a, even))
+  def truncB(a: Num): Big = big.quot(num(a), den(a))
+
+  /** Euclidean division (b != 0): q an integer, 0 <= r < |b| */
+  def ediv(a: Num, b: Num): (Num, Num) =
+    val q = ofBig(big.mul(big.ofLong(sign(b)), floorB(div(a, abs(b)))))
+    (q, sub(a, mul(b, q)))
+
+  def ofLong(v: Long): Num = if v == Long.MinValue then ofBig(big.ofLong(v)) else small(v)
+
+  /** the nearest Float (ties to even); infinity when out of range */
+  def toFloat(q: Num): Double = q match
+    case s: Small => s.v.toDouble
+    case _ if isInt(q) => big.toDouble(num(q))
+    case _ =>
+      val neg = sign(q) < 0
+      val a = if neg then big.neg(num(q)) else num(q)
+      val b = den(q)
+      val minNormal = make(big.one, big.shiftLeft(big.one, 1022))
+      if compare(abs(q), minNormal) < 0 then
+        val n = roundB(mul(abs(q), ofBig(big.shiftLeft(big.one, 1074))), true)
+        val f = big.toDouble(n) * java.lang.Math.pow(2, -1074)
+        if neg then -f else f
+      else
+        val shift = 64 - (big.bitLength(a) - big.bitLength(b))
+        val (a2, b2) = if shift >= 0 then (big.shiftLeft(a, shift), b) else (a, big.shiftLeft(b, -shift))
+        val quo0 = big.quot(a2, b2)
+        val rem = big.rem(a2, b2)
+        val quo = if !big.isZero(rem) then big.add(big.shiftLeft(quo0, 1), big.one) else big.shiftLeft(quo0, 1)
+        val f = java.lang.Math.scalb(big.toDouble(quo), -shift - 1)
+        if neg then -f else f
+
+  /** the exact value of a finite Float; nan and infinity give 0 */
+  def ofFloat(f: Double): Num =
+    if f.isNaN || f.isInfinite || f == 0.0 then zero
+    else
+      val e = java.lang.Math.getExponent(f)
+      // f = m * 2^(e-52) with m a 53-bit integer (for normal numbers)
+      val sh = if e < -1022 then -1074 else e - 52
+      val m = java.lang.Math.scalb(f, -sh) // exact integer
+      val mb = big.ofDouble(m)
+      if sh >= 0 then ofBig(big.shiftLeft(mb, sh)) else make(mb, big.shiftLeft(big.one, -sh))
+
+  /** decimal with n fractional digits (ties to even; no - for 0) */
+  def toFixed(n: Int, q: Num): String =
+    val scaled = roundB(mul(q, ofBig(big.pow10(n))), true)
+    val neg = big.signum(scaled) < 0
+    var ds = big.show(if neg then big.neg(scaled) else scaled)
+    if ds.length <= n then ds = "0" * (n - ds.length + 1) + ds
+    val ip = ds.substring(0, ds.length - n)
+    val fp = ds.substring(ds.length - n)
+    (if neg then "-" else "") + ip + (if n > 0 then "." + fp else "")
+
+  /** b to the power e (an integer): negative gives the reciprocal; 0 to a negative power is 0 */
+  def pow(b: Num, e: Big, tooBig: () => Nothing): Num =
+    if big.isZero(e) then one
+    else if isZero(b) then zero
+    else if equal(b, one) then one
+    else if equal(b, small(-1)) then (if big.isZero(big.rem(e, big.ofLong(2))) then one else b)
+    else
+      val ae = if big.signum(e) < 0 then big.neg(e) else e
+      if big.bitLength(ae) > 40 then tooBig()
+      val k = big.toLong(ae).toInt
+      val bits = (big.bitLength(num(b)).toLong + big.bitLength(den(b))) * k
+      if bits > (1L << 31) then tooBig()
+      val r = make(big.pow(num(b), k), big.pow(den(b), k))
+      if big.signum(e) > 0 then r else div(one, r)

@@ -36,6 +36,12 @@ final class Desugar:
   val effectOps = mutable.HashMap[String, List[String]]()
   val userNamespaces = mutable.ListBuffer[String]()
   val uncommonFields = mutable.ListBuffer[String]()
+  /** the right sides of derived `compare` implementations, kept only if every field type has `compare` */
+  val derivedCompareDefs = mutable.ArrayBuffer[E]()
+  /** right sides made from type definitions (constructors and accessors): not collected as tests */
+  val generated = mutable.ArrayBuffer[E]()
+  object derivedCompare:
+    def contains(e: E): Boolean = derivedCompareDefs.exists(_ eq e)
 
   private var counter = 0
   private def fresh(base: String): String = { counter += 1; s"#$base$counter" }
@@ -183,7 +189,9 @@ final class Desugar:
         Sugar("record", (Var(applyAlias(al, c), cp), false) :: fields.map((f, fp, x) => (App(Var(f, fp), List(lo(x)), fp), true)), p)
       case Expr.ECopy(c, cp, v, fields, p) =>
         Sugar("copy", (Var(applyAlias(al, c), cp), false) :: (lo(v), false) :: fields.map((f, fp, x) => (App(Var(f, fp), List(lo(x)), fp), true)), p)
-      case Expr.ERe(x, xp, p) => App(prelude("#Regex.checked", p), List(Str(x, xp)), p)
+      case Expr.ERe(x, xp, p) =>
+        rana.eval.Extern.regexError(x).foreach(m => syntaxErr(xp, "E0323", s"invalid regular expression (InvalidRegex): $m"))
+        App(prelude("#Regex.checked", p), List(Str(x, xp)), p)
       case Expr.EAt(x, ty, p) => At(lo(x), lowerTy(al, Nil, ty), p)
       case Expr.ERange(a, b, incl, p) => App(prelude(if incl then "List.range" else "List.range-until", p), List(lo(a), lo(b)), p)
       case Expr.EResume(v, p) =>
@@ -416,8 +424,10 @@ final class Desugar:
           else Lam(holes(k, p), fields.foldRight(eq)((xy, acc) => app(v(chain), List(app(v(fname), List(xy._1, xy._2)), acc))), p)
         }
         def some(x: E) = app(v("Some"), List(x))
+        val cdef = gen("compare", v("Lt"), v("Gt"), v("Eq"), "#c-then")
+        derivedCompareDefs += cdef
         List(("partial-compare", gen("partial-compare", some(v("Lt")), some(v("Gt")), some(v("Eq")), "#pc-then")),
-          ("compare", gen("compare", v("Lt"), v("Gt"), v("Eq"), "#c-then")))
+          ("compare", cdef))
       case "display" => List(("display", Lam(List(selfTy), app(v("inspect"), List(pct(1, p))), p)))
       case other => syntaxErr(np, "E0343", s"`derive` can only create `=`, `inspect`, `display` and `<` (not `$other`)")
 
@@ -486,6 +496,7 @@ final class Desugar:
       val df =
         if n == 0 then arms
         else Lam(holes(n, cp), (1 to n).foldRight(arms)((j, acc) => Bind(fname(j), pct(j, cp), acc, cp)), cp)
+      generated += df
       List(XAnn(c, ann, cp, Nil), XDef(c, df, cp))
     }
     // 3. accessors: only for fields every constructor has with the same type
@@ -506,7 +517,9 @@ final class Desugar:
         val pat = FPat.PCon("#" + full, cp, names.get.map(nm => FPArg.APat(if nm == f then FPat.PVar("#x", cp) else FPat.PWild(cp))))
         FArm(List(pat), None, Var("#x", cp), cp)
       }
-      List(XAnn(f, ann, p, Nil), XDef(f, Lam(List(Var("_", p)), Case(pct(1, p), arms, p), p), p))
+      val df = Lam(List(Var("_", p)), Case(pct(1, p), arms, p), p)
+      generated += df
+      List(XAnn(f, ann, p, Nil), XDef(f, df, p))
     val accessors = fieldNames.filter(common).flatMap(accessor)
     // 4. derived implementations
     val implTy = selfTy(p)

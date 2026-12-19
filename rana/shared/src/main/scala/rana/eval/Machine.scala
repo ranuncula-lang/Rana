@@ -224,8 +224,15 @@ final class Machine(val rt: Runtime):
         mode = RET
       case h: MkHandle =>
         val fns = h.fns.map(delay(_, e))
-        v = new IoHandle(delay(h.comp, e), new Handler(h.keys, fns, if h.pure == null then null else delay(h.pure, e)))
+        v = new IoHandle(delay(h.comp, e),
+          new Handler(h.keys, fns, h.wraps, if h.pure == null then null else delay(h.pure, e), h.pureWrap))
         mode = RET
+      case s: Select =>
+        val t = quick(s.scrut)
+        if t != null then select(t, s, e)
+        else
+          push(new KSelect(s, e))
+          c = s.scrut
       case n: NoMatch => Diag.runtime(s"no arm of `case` matched the value (${n.where})")
 
   /** the value of a variable or global if it is already evaluated, else null */
@@ -248,6 +255,28 @@ final class Machine(val rt: Runtime):
       mode = EVAL
     case _ => Diag.runtime(s"`case` expected a value built by a constructor but got ${Show.kind(x)}")
 
+  /** case analysis on a sum type value: the arm of its constructor, applied to the fields */
+  private def select(x: Value, s: Select, env: Env): Unit = x match
+    case k: Con =>
+      val arm = s.arms(k.info.tag)
+      val n = k.fields.length
+      arm match
+        case l: Lam if l.arity == n && n > 0 =>
+          c = l.body
+          e = new Env(k.fields, env)
+          mode = EVAL
+        case _ =>
+          if n > 0 then push(new KApply(k.fields))
+          c = arm
+          e = env
+          mode = EVAL
+    case _ =>
+      val n = s.arms.length
+      val args = new Array[Thunk](n)
+      var i = 0
+      while i < n do { args(i) = delay(s.arms(i), env); i += 1 }
+      applyTo(x, args)
+
   private def ifLit(x: Value, s: IfLit, env: Env): Unit =
     val eq = (x, s.lit) match
       case (a: Num, b: Num) => Num.equal(a, b)
@@ -262,7 +291,7 @@ final class Machine(val rt: Runtime):
     var t = th
     while t.ind != null do t = t.ind
     if t.value != null then { v = t.value; mode = RET }
-    else if t.code == null then Diag.runtime("the value requires its own result to be computed (infinite loop)")
+    else if t.code == null then Diag.runtimeCode("R0004", "the value requires its own result to be computed (infinite loop)")
     else
       val code = t.code
       val env = t.env
@@ -295,15 +324,17 @@ final class Machine(val rt: Runtime):
       case p: KPrim => primFrom(p.prim, p.args, p.i + 1)
       case s: KSwitch => switchOn(v, s.sw, s.env)
       case s: KIfLit => ifLit(v, s.sw, s.env)
+      case s: KSelect => select(v, s.sw, s.env)
       case KExec =>
         v match
           case x: Io => io = x; mode = EXEC
           case _ => Diag.runtime(s"tried to run ${Show.kind(v)} as a computation (Eff)")
+      case KArmWrap => th = Thunk.done(v); mode = EFFRET
       case KArm =>
         // the value of a handler arm: a computation to run, or a plain value wrapped in pure
         v match
           case x: Io => io = x; mode = EXEC
-          case _ => th = Thunk.done(v); mode = EFFRET
+          case _ => Diag.runtime(s"tried to run ${Show.kind(v)} as a computation (Eff)")
       case _ => Diag.internal(s"a value reached the frame $f")
 
   private def applyTo(f: Value, args: Array[Thunk]): Unit =
@@ -336,7 +367,7 @@ final class Machine(val rt: Runtime):
           val used = ar - nh
           push(new KApply(java.util.Arrays.copyOfRange(args, used, args.length).asInstanceOf[Array[Thunk]]))
           primFrom(p.prim, concat(p.have, java.util.Arrays.copyOfRange(args, 0, used).asInstanceOf[Array[Thunk]]), 0)
-      case _ => Diag.runtime(s"tried to apply arguments to ${Show.kind(f)}, which is not a function")
+      case _ => Diag.runtimeCode("R0005", "tried to apply arguments to a value that is not a function")
 
   /** evaluate the strict arguments of a built-in from position i, then call it */
   private def primFrom(p: PrimDef, args: Array[Thunk], i0: Int): Unit =
@@ -390,7 +421,10 @@ final class Machine(val rt: Runtime):
         if !invoke(o.key, o.args) then Diag.runtime(s"the operation `${o.key}` is not handled (no `handle` for it)")
       case a: IoAct =>
         if !invoke(a.act.key, a.args) then
-          if !ioAllowed() then Diag.runtime(s"the operation `${a.act.key}` (Io) cannot run inside Eff.run")
+          val b = effBase()
+          if b == null || b.kind == 0 then Diag.internal(s"unhandled operation ${a.act.key}")
+          if b.kind == 2 && !a.act.stdio then
+            Diag.runtimeCode("R0010", s"Test.run-io: the operation `${a.act.key}` is not standard input or output (handle it with `handle`)")
           val r = a.act.run(this, a.args)
           r match
             case p: Pending =>
@@ -399,8 +433,16 @@ final class Machine(val rt: Runtime):
               mode = STOP
             case x: Value => afterAct(a.act, x)
             case _ => Diag.internal("an action returned " + r)
+      case a: IoAll =>
+        val items = scala.collection.mutable.ArrayBuffer[Thunk]()
+        var cur = force(a.list)
+        while cur.asInstanceOf[Con].fields.length == 2 do
+          val k = cur.asInstanceOf[Con]
+          items += k.fields(0)
+          cur = force(k.fields(1))
+        nextAll(new KAll(items, 0, scala.collection.mutable.ArrayBuffer[Thunk]()))
       case r: IoResume =>
-        if r.r.used then Diag.runtime("`resume` was used twice for the same operation (an operation can be resumed at most once)")
+        if r.r.used then Diag.runtimeCode("R0009", "`resume` was used twice for the same operation (an operation can be resumed at most once)")
         r.r.used = true
         val fs = r.r.frames
         while sp + fs.length > stk.length do grow()
@@ -408,6 +450,33 @@ final class Machine(val rt: Runtime):
         sp += fs.length
         th = r.v
         mode = EFFRET
+
+  private def nextAll(a: KAll): Unit =
+    if a.i == a.items.length then { th = Thunk.done(rt.listOf(a.acc)); mode = EFFRET }
+    else
+      val t = a.items(a.i)
+      a.i += 1
+      push(a)
+      push(KExec)
+      th = t
+      mode = FORCE
+
+  /** Test.run-io and the like: run a computation above the current frames; `b` says which host operations may run */
+  def runEff(comp: Thunk, b: KEffBase): Value =
+    val saved = base
+    base = sp
+    push(b)
+    push(KExec)
+    th = comp
+    mode = FORCE
+    try
+      val r = loop()
+      if r eq Suspended then Diag.runtime("a host operation that finishes later was started inside Test.run-io")
+      r
+    catch case ex: (Exception | StackOverflowError) =>
+      unwind()
+      throw ex
+    finally base = saved
 
   private def afterAct(a: Action, r: Value): Unit =
     if !a.fails then { th = Thunk.done(r); mode = EFFRET }
@@ -418,15 +487,15 @@ final class Machine(val rt: Runtime):
           Diag.runtime(s"`${a.key}` failed: ${Show.display(this, force(k.fields(0)))}")
       case _ => Diag.internal(s"the action ${a.key} did not return a Result")
 
-  /** whether the innermost KEffBase lets Io operations go to the host */
-  private def ioAllowed(): Boolean =
+  /** the innermost KEffBase: which Io operations go to the host */
+  private def effBase(): KEffBase =
     var k = sp - 1
     while k >= 0 do
       stk(k) match
-        case b: KEffBase => return b.io
+        case b: KEffBase => return b
         case _ =>
       k -= 1
-    false
+    null
 
   /** Find the innermost handler with an arm for key (not looking past the innermost KEffBase). If found, capture the
     * frames up to it as a resumption and call the arm with the arguments and resume. */
@@ -444,7 +513,7 @@ final class Machine(val rt: Runtime):
             val full = new Array[Thunk](args.length + 1)
             System.arraycopy(args, 0, full, 0, args.length)
             full(args.length) = Thunk.done(resume)
-            push(KArm)
+            push(if h.h.wraps(j) then KArmWrap else KArm)
             push(new KApply(full))
             th = h.h.fns(j)
             mode = FORCE
@@ -466,10 +535,13 @@ final class Machine(val rt: Runtime):
         mode = FORCE
       case h: KHandle =>
         if h.h.pure != null then
-          push(KArm)
+          push(if h.h.pureWrap then KArmWrap else KArm)
           push(new KApply(Array(th)))
           th = h.h.pure
           mode = FORCE
+      case a: KAll =>
+        a.acc += th
+        nextAll(a)
       case _: KEffBase => mode = FORCE
       case _ => Diag.internal(s"a computation finished at the frame $f")
 
@@ -495,12 +567,18 @@ object Machine:
   final class KIfLit(val sw: IfLit, val env: Env)
   object KExec
   object KArm
+  object KArmWrap
+  final class KSelect(val sw: Select, val env: Env)
+  final class KAll(val items: scala.collection.mutable.ArrayBuffer[Thunk], var i: Int,
+                   val acc: scala.collection.mutable.ArrayBuffer[Thunk])
   final class KEffThen(val f: Thunk)
   final class KHandle(val h: Handler)
-  final class KEffBase(val io: Boolean)
+  /** kind: 0 no host operations (Eff.run), 1 all (the entry), 2 standard input and output only (Test.run-io) */
+  final class KEffBase(val kind: Int)
   object KEffBase:
-    val io = new KEffBase(true)
-    val pure = new KEffBase(false)
+    val io = new KEffBase(1)
+    val pure = new KEffBase(0)
+    val stdio = new KEffBase(2)
 
   def concat(a: Array[Thunk], b: Array[Thunk]): Array[Thunk] =
     val r = new Array[Thunk](a.length + b.length)
