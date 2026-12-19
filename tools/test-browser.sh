@@ -1,6 +1,7 @@
 #!/bin/sh
 # Run the OCaml rana's browser tests (ranuncula/browser/test) on Node.js against the browser build of this rana:
-# web/rana.js (the contract of the OCaml rana.js) with the Scala.js output. Build first: sbt ranaJS/fullLinkJS.
+# the four files of a release, laid out by tools/dist-browser.sh (web/rana.js, the contract of the OCaml rana.js,
+# with the Scala.js output). Build first: sbt ranaJS/fullLinkJS.
 #   1. tests/cases through run, check and test (run_tests.mjs, with the browser expectations of browser_cases.mjs)
 #   2. large inputs, tokenize, exit codes and the diagnostics contract
 #   3. the appendix sample (examples/sample) prints 245
@@ -9,10 +10,7 @@
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 dist="$root/target/browser-dist"
-rm -rf "$dist"
-mkdir -p "$dist"
-cp "$root"/rana/js/target/scala-3.10.1/rana-opt/main.js "$root"/rana/js/target/scala-3.10.1/rana-opt/main.wasm \
-  "$root"/rana/js/target/scala-3.10.1/rana-opt/__loader.js "$root/web/rana.js" "$dist/"
+"$root/tools/dist-browser.sh" "$dist" > /dev/null || exit 1
 cd "$root/ranuncula"
 status=0
 for t in "run_tests.mjs $dist tests/cases" "large.mjs $dist" "tokenize.mjs $dist" "exit_codes.mjs $dist" \

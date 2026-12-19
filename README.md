@@ -59,10 +59,25 @@ The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` s
 The browser build is used through `web/rana.js`, an ES module with the contract of the OCaml rana's
 `browser/rana.js` (the playground's): the default export has `run`, `check`, `test`, `tokenize`,
 `version` and `languageVersion`; diagnostics are `{ severity, message, from, to, code }` with UTF-16
-positions. Put it next to the Scala.js output (`main.js`, `main.wasm`, `__loader.js`).
+positions. `tools/dist-browser.sh` lays it out as the OCaml rana's release does, so that the playground fetches
+it unchanged: `rana.js`, `rana_web.js` (the Scala.js output with its loader), `code-<hash>.wasm` and
+`regex.wasm`, in one folder (`dist/browser`). It needs WasmGC and js-string builtins (current Chromium,
+Firefox and Safari; Node.js 24 or later).
 
-`tools/dist-jvm.sh` builds `dist/jvm` (jars and launcher, with a JDK AOT cache) and
-`dist/jvm-jlink` (the same with a runtime made by jlink).
+## Distribution
+
+- `tools/dist-jvm.sh --release` builds the bundle for the machine it runs on and packs it as
+  `dist/rana-<version>-<os>-<arch>.tar.gz` (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`): `bin/rana`,
+  the jars, a runtime made by jlink (about 60 MB) and a JDK AOT cache (startup about 180 ms instead of 380 ms).
+  Unpack it anywhere and put `bin/rana` on the `PATH` (a symbolic link to it works). The AOT cache needs the
+  files' modification times, which tar keeps; when it does not fit, Rana starts without it.
+  `--bundle` leaves the folder unpacked; without an option the script builds `dist/jvm` (with the installed
+  JDK) and `dist/jvm-jlink` for measurements.
+- `nix build` (flake.nix) builds the same bundle; `nix build .#browser` the browser files; `nix develop` gives
+  JDK 25, sbt, Node.js 24 and Python. The dependencies are fetched by a fixed-output derivation
+  (sbt-derivation): when `build.sbt` or the sbt plugins change, set `depsSha256` to the hash that the next
+  `nix build` prints.
+- `rana --version` prints `rana 0.11.0 (Ranuncula 0.11 Beta)`, as the OCaml rana does.
 
 ## Tests and measurements
 

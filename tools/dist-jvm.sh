@@ -1,25 +1,51 @@
 #!/bin/bash
-# Build the JVM command line in three forms (for startup measurements):
-#   dist/jvm        jars + launcher using the installed JDK
-#   dist/jvm/rana.aot   JDK AOT cache (JEP 483/514; JDK 25) trained on bench/hello.rncl and the test programs
-#   dist/jvm-jlink  the same jars with a runtime made by jlink (java.base, java.net.http, jdk.unsupported)
+# Build the JVM command line.
+#   tools/dist-jvm.sh            dist/jvm (uses the installed JDK) and dist/jvm-jlink (with a runtime made by jlink)
+#   tools/dist-jvm.sh --release  only the bundle with its runtime, packed as dist/rana-<version>-<os>-<arch>.tar.gz
+#   tools/dist-jvm.sh --bundle   the same bundle, not packed (dist/rana-<version>-<os>-<arch>)
+# RANA_JAR_MTIME=<seconds>: set the modification times of the bundle's files before training, for a place that
+# sets them so afterwards (the Nix store sets them to 1; see flake.nix).
+# A bundle is
+#   bin/rana           the launcher (it may be called through a symbolic link)
+#   lib/*.jar          Rana and its libraries; lib/prelude.snap, the checked prelude (also in rana.jar)
+#   lib/rana.aot       JDK AOT cache (JEP 483/514; JDK 25), trained on tests/programs/08-effect-nested.rncl
+#   runtime/           java.base, java.net.http and jdk.unsupported, made by jlink (not in dist/jvm)
+# The AOT cache works only with the JVM that made it, and only while the jars keep their modification times; the
+# folder may be moved (the JVM accepts class paths with a different common prefix). A cache that does not fit is
+# left unused without a message. Build each platform on itself.
 set -eu
 cd "$(dirname "$0")/.."
+release=""
+case "${1:-}" in --release) release=pack ;; --bundle) release=folder ;; "") ;; *) echo "dist-jvm.sh: unknown option $1" >&2; exit 2 ;; esac
+mkdir -p rana/jvm/target
 sbt -batch ranaJVM/package "export ranaJVM/Runtime/fullClasspath" | tail -1 > rana/jvm/target/classpath.txt
-rm -rf dist/jvm dist/jvm-jlink
-mkdir -p dist/jvm/lib
-cp rana/jvm/target/scala-3.10.1/rana_3-*.jar dist/jvm/lib/rana.jar
-# the snapshot of the checked prelude is also in the jar; a file beside it is read faster at startup
-cp rana/jvm/target/scala-3.10.1/resource_managed/main/rana/prelude.snap dist/jvm/lib/prelude.snap
-tr ':' '\n' < rana/jvm/target/classpath.txt | grep '\.jar$' | xargs -I{} cp {} dist/jvm/lib/
-# rana and the Scala library first: classes are looked up along the class path in order
-CP=$(cd dist/jvm && { ls lib/rana.jar lib/scala*.jar; ls lib/*.jar | grep -v -e 'lib/rana.jar' -e 'lib/scala'; } | tr '\n' ':' | sed 's/:$//')
-cat > dist/jvm/rana <<LAUNCH
+version=$(sed -n 's/^  val version = "\(.*\)"$/\1/p' rana/shared/src/main/scala/rana/Driver.scala)
+[ -n "$version" ] || { echo "dist-jvm.sh: no version in Driver.scala" >&2; exit 1; }
+
+# the jar files of a bundle, in class path order: rana and the Scala library first (classes are looked up in order)
+jars() { { ls "$1"/lib/rana.jar "$1"/lib/scala*.jar; ls "$1"/lib/*.jar | grep -v -e '/lib/rana.jar$' -e '/lib/scala'; } | sed "s#^$1/##"; }
+classpath() { jars "$1" | sed "s#^#$2/#" | tr '\n' ':' | sed 's/:$//'; }
+
+layout() {
+  local d=$1
+  rm -rf "$d"
+  mkdir -p "$d/bin" "$d/lib"
+  cp rana/jvm/target/scala-3.10.1/rana_3-*.jar "$d/lib/rana.jar"
+  # a file beside the jars is read faster at startup than the copy in rana.jar
+  cp rana/jvm/target/scala-3.10.1/resource_managed/main/rana/prelude.snap "$d/lib/prelude.snap"
+  tr ':' '\n' < rana/jvm/target/classpath.txt | grep '\.jar$' | xargs -I{} cp {} "$d/lib/"
+  cp rana/jvm/src/main/java/rana/platform/wasi/LICENSE "$d/lib/LICENSE-chicory-wasi"
+  cat > "$d/bin/rana" <<LAUNCH
 #!/bin/sh
-d=\$(dirname "\$0")
+# Rana $version (Rana-Scala). Find the bundle: follow symbolic links to this file, then take its absolute path
+p=\$0
+while [ -L "\$p" ]; do
+  l=\$(readlink "\$p")
+  case \$l in /*) p=\$l ;; *) p=\$(dirname "\$p")/\$l ;; esac
+done
+r=\$(cd "\$(dirname "\$p")/.." && pwd -P)
 JAVA=\${JAVA:-java}
-[ -x "\$d/runtime/bin/java" ] && JAVA="\$d/runtime/bin/java"
-AOT=""
+[ -x "\$r/runtime/bin/java" ] && JAVA="\$r/runtime/bin/java"
 # the JVM decodes file names with the locale's character set: under a locale that is not UTF-8 it runs with
 # LC_ALL=C.UTF-8, and Rana gives the program, its child processes and extensions the environment as it was
 if [ "\$(uname -s)" = Linux ]; then
@@ -28,18 +54,54 @@ if [ "\$(uname -s)" = Linux ]; then
     *) export RANA_SAVED_LC_ALL="\${LC_ALL+=\$LC_ALL}"; export LC_ALL=C.UTF-8 ;;
   esac
 fi
-[ -f "\$d/rana.aot" ] && [ -z "\${RANA_NO_AOT:-}" ] && AOT="-XX:AOTCache=\$d/rana.aot"
-exec "\$JAVA" -Xss4m -XX:+UseSerialGC -XX:TieredStopAtLevel=\${RANA_TIER:-4} \$AOT -Drana.snapshot="\$d/lib/prelude.snap" -cp "$(echo $CP | sed "s#lib/#\$d/lib/#g")" rana.Main "\$@"
+AOT=""
+[ -f "\$r/lib/rana.aot" ] && [ -z "\${RANA_NO_AOT:-}" ] && AOT="-XX:AOTCache=\$r/lib/rana.aot -Xlog:aot=off"
+exec "\$JAVA" -Xss4m -XX:+UseSerialGC -XX:TieredStopAtLevel=\${RANA_TIER:-4} \$AOT -Drana.snapshot="\$r/lib/prelude.snap" -cp "$(classpath "$d" '$r')" rana.Main "\$@"
 LAUNCH
-chmod +x dist/jvm/rana
-cp -r dist/jvm dist/jvm-jlink
-jlink --add-modules java.base,java.net.http,jdk.unsupported --strip-debug --no-header-files --no-man-pages \
-  --output dist/jvm-jlink/runtime
-# AOT caches: one per runtime (a cache only works with the JVM that made it). Training runs cover the prelude,
-# the evaluator and effects.
-for d in dist/jvm dist/jvm-jlink; do
-  J=java; [ -x $d/runtime/bin/java ] && J=$d/runtime/bin/java
-  JAVA=$J RANA_NO_AOT=1 $J -XX:AOTCacheOutput=$d/rana.aot -Xss4m -XX:+UseSerialGC \
-    -Drana.snapshot=$d/lib/prelude.snap -cp "$(echo $CP | sed "s#lib/#$d/lib/#g")" rana.Main run tests/programs/08-effect-nested.rncl > /dev/null
-done
-du -sh dist/jvm dist/jvm-jlink dist/jvm-jlink/runtime dist/jvm/rana.aot
+  chmod +x "$d/bin/rana"
+}
+
+runtime() { jlink --add-modules java.base,java.net.http,jdk.unsupported --strip-debug --no-header-files \
+  --no-man-pages --output "$1/runtime"; }
+
+# Training covers the prelude, the evaluator and effects. Absolute paths, as the launcher gives them.
+train() {
+  local d j=java
+  d=$(cd "$1" && pwd -P)
+  [ -x "$d/runtime/bin/java" ] && j="$d/runtime/bin/java"
+  rm -f "$d/lib/rana.aot"
+  [ -n "${RANA_JAR_MTIME:-}" ] && find "$d" -exec touch -h -d "@$RANA_JAR_MTIME" {} +
+  "$j" -XX:AOTCacheOutput="$d/lib/rana.aot" -Xss4m -XX:+UseSerialGC -Drana.snapshot="$d/lib/prelude.snap" \
+    -cp "$(classpath "$d" "$d")" rana.Main run tests/programs/08-effect-nested.rncl > /dev/null
+  # a run that cannot map the cache still works, so check here that it maps (AOTMode=on stops otherwise)
+  "$j" -XX:AOTCache="$d/lib/rana.aot" -XX:AOTMode=on -Xss4m -XX:+UseSerialGC -cp "$(classpath "$d" "$d")" \
+    rana.Main --version > /dev/null
+}
+
+platform() {
+  local os arch
+  case "$(uname -s)" in Linux) os=linux ;; Darwin) os=macos ;; *) os=$(uname -s | tr 'A-Z' 'a-z') ;; esac
+  case "$(uname -m)" in x86_64|amd64) arch=x86_64 ;; aarch64|arm64) arch=aarch64 ;; *) arch=$(uname -m) ;; esac
+  echo "$os-$arch"
+}
+
+if [ -n "$release" ]; then
+  name="rana-$version-$(platform)"
+  layout "dist/$name"
+  runtime "dist/$name"
+  train "dist/$name"
+  "dist/$name/bin/rana" --version
+  if [ "$release" = pack ]; then
+    # tar keeps modification times, which the AOT cache checks
+    rm -f "dist/$name.tar.gz"
+    tar -C dist -czf "dist/$name.tar.gz" "$name"
+    ls -l "dist/$name.tar.gz"
+  fi
+else
+  layout dist/jvm
+  train dist/jvm
+  layout dist/jvm-jlink
+  runtime dist/jvm-jlink
+  train dist/jvm-jlink
+  du -sh dist/jvm dist/jvm-jlink dist/jvm-jlink/runtime dist/jvm/lib/rana.aot
+fi
