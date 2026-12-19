@@ -1,0 +1,2 @@
+tests/cases/v32_s1_string_crlf.rncl -text
+tests/cases/v32_s1_string_lone_cr.rncl -text

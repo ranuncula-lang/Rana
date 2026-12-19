@@ -14,3 +14,4 @@ tests/_v*.tmp
 tests/bad_utf8_dir/
 tests/bad_utf8_link
 tests/cases/glob_fixture/loop
+*.vsix

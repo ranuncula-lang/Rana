@@ -56,11 +56,13 @@ jobs:
           sbt -batch -no-colors ranaJS/fullLinkJS "export ranaJVM/Runtime/fullClasspath" | tee "$RUNNER_TEMP/sbt.log"
           grep -v '^\[' "$RUNNER_TEMP/sbt.log" | grep '\.jar' | tail -1 > rana/jvm/target/classpath.txt
           test -s rana/jvm/target/classpath.txt
+      - name: Diagnostic codes (docs/messages.tsv against the sources, docs/errors.md up to date)
+        run: python3 tools/gen_messages.py --check
       - name: Programs (JVM and Node.js)
         run: tools/test-programs.sh
       - name: Cases of the OCaml rana
         run: tools/test-cases.sh
-      - name: Library tests (fmt, large, tokenize, internal)
+      - name: Library tests (fmt, large, tokenize, random, internal)
         run: tools/test-ocaml-lib.sh
       - name: Command line, language server, adversarial
         run: tools/test-ocaml-tools.sh

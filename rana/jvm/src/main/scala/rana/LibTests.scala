@@ -129,10 +129,37 @@ object LibTests:
         if same then s"${a.length} characters" else s"with both: ${a.take(200)}\nno snapshot: ${b.take(200)}\nno simplifier: ${c.take(200)}")
     }
 
+  /** tests/random_test.ml: the generators against published reference values (reference "Random numbers").
+    * xoshiro256** from the state {1, 2, 3, 4}: the first 10 values of https://prng.di.unimi.it/xoshiro256starstar.c;
+    * SplitMix64 from 0: 0xe220a8397b1dcdaf (https://prng.di.unimi.it/splitmix64.c), the first word of seed-of 0;
+    * the state made by seed-of 0 with the xoshiro256++ output function: the test values of
+    * Xoshiro256PlusPlus::seed_from_u64(0) in Rust's rand 0.10 (the same SplitMix64 procedure). That seed-of takes
+    * its number modulo 2^64 is the case v27_a6_seed_of_minus_one. */
+  def random(): Unit =
+    import rana.text.Xoshiro
+    def u(s: String) = java.lang.Long.parseUnsignedLong(s)
+    def check(name: String, got: Long, want: Long) =
+      report(name, got == want, s"${java.lang.Long.toUnsignedString(got)}, expected ${java.lang.Long.toUnsignedString(want)}")
+    val star = List("11520", "0", "1509978240", "1215971899390074240", "1216172134540287360", "607988272756665600",
+      "16172922978634559625", "8476171486693032832", "10595114339597558777", "2904607092377533576").map(u)
+    var s = Array(1L, 2L, 3L, 4L)
+    star.zipWithIndex.foreach { (want, i) => val (v, s2) = Xoshiro.next(s); s = s2; check(s"xoshiro256** $i", v, want) }
+    check("splitmix64 0", Xoshiro.seedOf(0)(0), java.lang.Long.parseUnsignedLong("e220a8397b1dcdaf", 16))
+    val plus = List("5987356902031041503", "7051070477665621255", "6633766593972829180", "211316841551650330",
+      "9136120204379184874", "379361710973160858", "15813423377499357806", "15596884590815070553",
+      "5439680534584881407", "1369371744833522710").map(u)
+    var st = Xoshiro.seedOf(0)
+    plus.zipWithIndex.foreach { (want, i) =>
+      val r = java.lang.Long.rotateLeft(st(0) + st(3), 23) + st(0)
+      st = Xoshiro.next(st)._2
+      check(s"seed-of 0 / xoshiro256++ $i", r, want)
+    }
+
   def main(args: Array[String]): Unit =
     args.headOption match
       case Some("large") => large()
       case Some("tokenize") => tokenize()
       case Some("internal") => internal()
-      case _ => println("usage: LibTests large|tokenize|internal")
+      case Some("random") => random()
+      case _ => println("usage: LibTests large|tokenize|internal|random")
     System.exit(if fails > 0 then 1 else 0)

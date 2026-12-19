@@ -1,0 +1,34 @@
+{
+  "name": "rana-ranuncula",
+  "displayName": "Ranuncula (rana lsp)",
+  "description": "Ranuncula language support via rana lsp: diagnostics, hover, go to definition, completion, formatting and a quickfix for a missing `,`",
+  "version": "0.12.0-rc.1",
+  "publisher": "rana",
+  "license": "MPL-2.0",
+  "private": true,
+  "engines": { "vscode": "^1.82.0" },
+  "categories": ["Programming Languages", "Formatters"],
+  "activationEvents": [],
+  "main": "./extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "ranuncula",
+        "aliases": ["Ranuncula", "rncl"],
+        "extensions": [".rncl"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "configuration": {
+      "title": "Ranuncula",
+      "properties": {
+        "ranuncula.ranaPath": {
+          "type": "string",
+          "default": "rana",
+          "description": "Path to the rana executable (rana lsp is started from it)"
+        }
+      }
+    }
+  },
+  "dependencies": { "vscode-languageclient": "9.0.1" }
+}

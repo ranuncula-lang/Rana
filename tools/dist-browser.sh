@@ -28,8 +28,10 @@ check "$opt/__loader.js" 'export async function load('
 check "$opt/main.js" 'import { load as __load } from "./__loader.js";'
 check "$opt/main.js" '(await __load("./main.wasm",'
 check "$root/web/rana.js" 'from "./main.js";'
+# Keep the literal `"./code-<h>.wasm"` in rana_web.js: the playground (scripts/fetch-rana.mjs) reads the name of
+# the body from it.
 {
-  echo "// Rana-Scala, browser build: the Scala.js output with its loader. Read by rana.js; code-$h.wasm is beside it."
+  echo "// Rana, browser build: the Scala.js output with its loader. Read by rana.js; code-$h.wasm is beside it."
   sed 's/^export async function load(/async function __load(/' "$opt/__loader.js"
   sed -e '/^import { load as __load } from "\.\/__loader\.js";$/d' \
       -e "s|(await __load(\"./main.wasm\",|(await __load(\"./code-$h.wasm\",|" "$opt/main.js"
