@@ -52,3 +52,14 @@ instance before each call instead of instantiating again.
 - `rana lsp` reports types in the order of the last check; after an error it keeps the types of the
   check before for the names it did not reach (as the OCaml rana), but the Scala checker gives no
   types at all for a check that stopped, so hover shows the older types until the error is fixed.
+
+## Speed after stage 5
+
+- Startup (hello, dist/jvm-jlink with the AOT cache) is about 185 ms on a quiet machine and up to
+  about 230 ms when the machine is busy. Of the about 100 ms spent in the process: 16 ms before
+  loading, 21 ms lexing (mostly the first use of Scala collection classes), 12 ms parsing, 13 ms
+  reading the prelude snapshot, 35 ms checking the program; the rest is under 15 ms.
+- Warm evaluation on the JVM: fib25 and sum1m are at or better than the prototype; resume100k is
+  about 10% slower (the time is in ordinary built-in calls and the copy of the stack when an
+  operation captures its continuation; garbage collection is the same as in the prototype).
+- The first `#re` of a run on the JVM costs about 250 ms for Chicory's parser (see Regex above).
