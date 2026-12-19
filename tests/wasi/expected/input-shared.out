@@ -1,0 +1,3 @@
+Some "first line"
+line Ok(()) "second\n"
+rest Ok(()) "third\n"

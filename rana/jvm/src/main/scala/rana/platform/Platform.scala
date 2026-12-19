@@ -40,6 +40,9 @@ object Platform:
   def stdout(s: String): Unit = out.print(s)
   def stderr(s: String): Unit = { out.flush(); System.err.print(s); System.err.flush() }
   def flush(): Unit = out.flush()
+  /** bytes as they are (output of wasm extensions), in order with the text written before */
+  def stdoutBytes(b: Array[Byte]): Unit = out.write(b, 0, b.length)
+  def stderrBytes(b: Array[Byte]): Unit = { out.flush(); System.err.write(b, 0, b.length); System.err.flush() }
 
   private lazy val client = java.net.http.HttpClient.newBuilder()
     .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
@@ -99,6 +102,11 @@ object Platform:
 
   // ---- host operations of Io (reference "Io and input/output") ----
   private val stdin = new java.io.BufferedInputStream(System.in)
+  /** standard input as Rana reads it (WASI fd_read of extensions reads the same stream, after Rana's buffer) */
+  def stdinStream: java.io.InputStream = new java.io.InputStream:
+    def read(): Int = { flush(); stdin.read() }
+    override def read(b: Array[Byte], off: Int, len: Int): Int = { flush(); stdin.read(b, off, len) }
+    override def available(): Int = stdin.available()
   /** one line including its \n, or None at the end of input */
   def readLine(): Option[Array[Byte]] =
     flush()

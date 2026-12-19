@@ -1,0 +1,12 @@
+;; WASI 0.1: proc_exit 300 ends the program
+project { entry: Main.main, },
+
+Main: {
+  quit: Text -> Io Text,
+  quit: extern "wasm_modules/wasi_check.wasm" "quit",
+  main: do {
+    Io.println "before",
+    r <- quit "300",
+    Io.println r,
+  },
+},

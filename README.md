@@ -31,6 +31,10 @@ The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` s
   a pattern once and match by its number (a `Regex` value keeps the number). `stdext/build.sh`
   rebuilds `stdext/regex.wasm`; the JVM build also saves Chicory's translation of it
   (`rana.GenRegexCache`, resource `/rana/stdext-regex.chicory`).
+- `rana/jvm/src/main/java/rana/platform/wasi` — WASI 0.1 (preview1) for extensions: Chicory's implementation
+  (Apache License 2.0, from com.dylibso.chicory:wasi 1.7.5), changed so that paths are resolved as wasmtime
+  resolves them (no absolute paths, `..` and symbolic links stay inside the preopened folder), renames work on
+  the default file system, and links hold the path as given.
 - `rana/jvm`, `rana/js` — `rana.platform.Platform` for each environment (output, big integers,
   grapheme clusters, HTTP, wasm extensions) and the entry points. Shared code reaches the
   environment only through this object. `rana/jvm` also holds the command line (`Main`, a port of
@@ -82,6 +86,9 @@ positions. Put it next to the Scala.js output (`main.js`, `main.wasm`, `__loader
 - `rana.CaseRunner DIR` — cases in the format of the OCaml `tests/cases` (`;; expect:`, `;; error:`,
   `;; out:`, `;; warning:` …):
   `java -Xss64m -cp $(cat rana/jvm/target/classpath.txt) rana.CaseRunner tests/cases`
+- `tools/test-wasi.sh` — WASI 0.1: `tests/wasi/*.rncl` call a test extension that uses files, folders, links,
+  clocks, random numbers, standard input and output and proc_exit; the output is compared with the OCaml rana's
+  (wasmtime), recorded in `tests/wasi/expected` (`RANA_OCAML=path` records it again).
 - `tools/test-async-chrome.mjs` — the same programs, the fetch test and GraphemeBreakTest in Chromium
   (Playwright), and the contract of `web/rana.js` in a Worker.
 - `tools/test-async-node.mjs` — operations that finish later (fetch, timers) in the browser build.

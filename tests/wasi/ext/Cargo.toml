@@ -1,0 +1,13 @@
+[package]
+name = "wasi-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "A test extension using WASI 0.1 broadly, to compare Rana-Scala (Chicory) with the OCaml rana (wasmtime)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = "s"
+panic = "abort"

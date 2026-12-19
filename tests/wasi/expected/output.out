@@ -1,0 +1,3 @@
+before, no line feed; out: cafÃ© split
+out: bad ÿş end
+written

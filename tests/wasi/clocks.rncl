@@ -1,0 +1,15 @@
+;; WASI 0.1: clocks, random_get, poll_oneoff (sleep), arguments, environment variables
+project { entry: Main.main, },
+
+Main: {
+  clocks: Unit -> Io Text,
+  clocks: extern "wasm_modules/wasi_check.wasm" "clocks",
+  environment: Unit -> Io Text,
+  environment: extern "wasm_modules/wasi_check.wasm" "environment",
+  main: do {
+    a <- clocks Unit,
+    Io.println a,
+    b <- environment Unit,
+    Io.println b,
+  },
+},

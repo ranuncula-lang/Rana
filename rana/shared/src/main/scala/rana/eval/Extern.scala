@@ -144,7 +144,7 @@ object Extern:
     if !wasiSet.contains(w) then
       wasiSet.add(w)
       val env = Platform.environment().collect { case (k, v) if Platform.getenv(k).contains(v) => s"$k=$v" }
-      w.setWasi(shown :: rt.args, env, b => rt.output.out(TextFns.decodeLossy(b)), b => rt.output.err(TextFns.decodeLossy(b)))
+      w.setWasi(shown :: rt.args, env, b => rt.output.outBytes(b), b => rt.output.errBytes(b))
 
   def callModule(m: Machine, rt: Runtime, w: WasmInstance, shown: String, io: Boolean, what: String, fname: String,
                  args: List[(Thunk, XTy)], ret: XTy): Value =

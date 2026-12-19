@@ -8,10 +8,15 @@ import rana.platform.{Async, Platform}
 trait Output:
   def out(s: String): Unit
   def err(s: String): Unit
+  /** bytes written by a wasm extension (WASI fd_write): decoded as UTF-8 here, written as they are by StdOutput */
+  def outBytes(b: Array[Byte]): Unit = out(rana.text.TextFns.decodeLossy(b))
+  def errBytes(b: Array[Byte]): Unit = err(rana.text.TextFns.decodeLossy(b))
 
 object StdOutput extends Output:
   def out(s: String): Unit = Platform.stdout(s)
   def err(s: String): Unit = Platform.stderr(s)
+  override def outBytes(b: Array[Byte]): Unit = Platform.stdoutBytes(b)
+  override def errBytes(b: Array[Byte]): Unit = Platform.stderrBytes(b)
 
 /** Io.exit: leaves the program with this exit code */
 final class ExitCode(val code: Int) extends Exception(null, null, false, false)

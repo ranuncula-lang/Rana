@@ -25,12 +25,9 @@ instance before each call instead of instantiating again.
 - `rana check` lists the operations of the effects of a namespace in declaration order (decided:
   the reference will say so, and the OCaml rana follows in 0.11.1). The OCaml rana 0.11.0 lists
   them in hash order, so the case f05_spec_effect_decl fails until the submodule moves to 0.11.1.
-- **To close before the switch from the OCaml rana:** the reference says that at least the WASI
-  0.1 imports are provided. Wasm extensions get only a subset here: arguments, environment
-  variables, `fd_write` to standard output and error, `proc_exit`. Other WASI functions return
-  ENOSYS, so an extension that reads files works with the OCaml rana (wasmtime, all of WASI, with
-  the current folder preopened) and not here. Output written by an extension is decoded as UTF-8
-  one write at a time.
+- Done in stage 6: WASI 0.1 in full for extensions (`rana.platform.wasi`, Chicory's WASI preview1 taken in
+  and changed so that paths are resolved as wasmtime resolves them; see `tests/wasi`). Output written by an
+  extension goes out as bytes, in order with the program's own output.
 - Modules are loaded again (and translated by Chicory again) for each program load.
 - Names and environment values that are not valid UTF-8: the JVM decodes them lossily. On Linux
   the environment is read from `/proc/self/environ`; elsewhere invalid values are not detected.

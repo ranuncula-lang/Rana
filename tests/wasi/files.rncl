@@ -1,0 +1,19 @@
+;; WASI 0.1: files, folders and links below the preopened ".", paths outside it
+project { entry: Main.main, },
+
+Main: {
+  files: Text -> Io Text,
+  files: extern "wasm_modules/wasi_check.wasm" "files",
+  links: Text -> Io Text,
+  links: extern "wasm_modules/wasi_check.wasm" "links",
+  outside: Unit -> Io Text,
+  outside: extern "wasm_modules/wasi_check.wasm" "outside",
+  main: do {
+    a <- files "wasi_tmp_files",
+    Io.println a,
+    b <- links "wasi_tmp_links",
+    Io.println b,
+    c <- outside Unit,
+    Io.println c,
+  },
+},

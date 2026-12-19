@@ -1,0 +1,8 @@
+realtime after 2024 true
+slept at least 20 ms true
+slept less than 2 s true
+random errno 0 nonzero true
+random differs true
+args ["a1", "a 2"]
+RANA_WASI_TEST "v1"
+cwd ok "/"

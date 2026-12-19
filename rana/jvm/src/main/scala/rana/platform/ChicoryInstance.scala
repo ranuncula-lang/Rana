@@ -3,7 +3,6 @@ package rana.platform
 import com.dylibso.chicory.runtime.{HostFunction, ImportValues, Instance, WasmFunctionHandle}
 import com.dylibso.chicory.wasm.Parser as WasmParser
 import com.dylibso.chicory.wasm.types.{ExternalType, FunctionImport, FunctionType, ValType}
-import java.nio.charset.StandardCharsets.UTF_8
 import scala.jdk.CollectionConverters.*
 
 /** A wasm extension module run with Chicory, called in the passing format version 2:
@@ -13,7 +12,9 @@ import scala.jdk.CollectionConverters.*
   * As in the OCaml rana (wasmhost): functions declared without Io, of a module without imports, get a fresh instance
   * per call; functions declared with Io, and every function of a module with imports, share one instance kept for the
   * whole run. `_initialize`, if exported, is called once on each new instance. Imports from wasi_snapshot_preview1
-  * are provided by [[Wasi]]. */
+  * are Chicory's WASI 0.1 (preview1), set up as the OCaml rana sets up wasmtime: the arguments and environment of
+  * the program, its standard input, output and error, and the current folder preopened as "." for reading and
+  * writing. */
 final class ChicoryInstance(bytes: Array[Byte], compiled: Boolean = true, fresh: Boolean = true,
                             cache: com.dylibso.chicory.compiler.Cache = ChicoryCache.bundled) extends WasmInstance:
   private val module = WasmParser.parse(bytes)
@@ -40,24 +41,48 @@ final class ChicoryInstance(bytes: Array[Byte], compiled: Boolean = true, fresh:
     val sec = module.exportSection()
     (0 until sec.exportCount()).map(sec.getExport).filter(_.exportType() == ExternalType.FUNCTION).map(_.name())
 
-  private val wasi = new Wasi
+  private var wasiArgs: Seq[String] = Nil
+  private var wasiEnv: Seq[String] = Nil
+  private var wasiOut: Array[Byte] => Unit = _ => ()
+  private var wasiErr: Array[Byte] => Unit = _ => ()
 
   def setWasi(args: Seq[String], env: Seq[String], out: Array[Byte] => Unit, err: Array[Byte] => Unit): Unit =
-    wasi.args = args.map(_.getBytes(UTF_8))
-    wasi.env = env.map(_.getBytes(UTF_8))
-    wasi.out = out
-    wasi.err = err
+    wasiArgs = args
+    wasiEnv = env
+    wasiOut = out
+    wasiErr = err
+
+  /** WASI for the kept instance (made when it is) */
+  private def wasiFunctions(): Map[String, com.dylibso.chicory.runtime.HostFunction] =
+    def stream(f: Array[Byte] => Unit): java.io.OutputStream = new java.io.OutputStream:
+      def write(b: Int): Unit = f(Array(b.toByte))
+      override def write(b: Array[Byte], off: Int, len: Int): Unit = f(java.util.Arrays.copyOfRange(b, off, off + len))
+    val o = rana.platform.wasi.WasiOptions.builder()
+      .withArguments(wasiArgs.asJava)
+      .withStdin(Platform.stdinStream)
+      .withStdout(stream(wasiOut))
+      .withStderr(stream(wasiErr))
+      .withDirectory(".", java.nio.file.Paths.get("."))
+      .withThrowOnExit0(true)
+    wasiEnv.foreach { kv =>
+      val i = kv.indexOf('=')
+      if i > 0 then o.withEnvironment(kv.substring(0, i), kv.substring(i + 1))
+    }
+    val w = rana.platform.wasi.WasiPreview1.builder().withOptions(o.build()).build()
+    w.toHostFunctions().map(h => h.name() -> h).toMap
 
   private def typeOf(f: FunctionImport): FunctionType = module.typeSection().getType(f.typeIndex())
 
-  /** imports: WASI from [[Wasi]]; with `traps`, any import is a function that traps when called */
+  /** imports: WASI 0.1; with `traps`, or for other modules, a function that traps when called */
   private def importValues(traps: Boolean): ImportValues =
+    lazy val wasi = wasiFunctions()
     val fns = importList.map { f =>
-      val t = typeOf(f)
-      val h: WasmFunctionHandle =
-        if !traps && f.module() == "wasi_snapshot_preview1" then wasi.handle(f.name(), t)
-        else Wasi.fn((_, _) => throw new com.dylibso.chicory.runtime.TrapException(s"the import ${f.module()}.${f.name()} is not provided"))
-      new HostFunction(f.module(), f.name(), t, h): com.dylibso.chicory.runtime.ImportFunction
+      if !traps && f.module() == "wasi_snapshot_preview1" && wasi.contains(f.name()) then wasi(f.name())
+      else
+        val h: WasmFunctionHandle = new WasmFunctionHandle:
+          def apply(i: Instance, a: Long*): Array[Long] =
+            throw new com.dylibso.chicory.runtime.TrapException(s"the import ${f.module()}.${f.name()} is not provided")
+        new HostFunction(f.module(), f.name(), typeOf(f), h): com.dylibso.chicory.runtime.ImportFunction
     }
     ImportValues.builder().withFunctions(fns.asJava).build()
 
@@ -113,7 +138,7 @@ final class ChicoryInstance(bytes: Array[Byte], compiled: Boolean = true, fresh:
 
   private def exitIn(e: Throwable): Option[Int] = e match
     case null => None
-    case Wasi.Exit(c) => Some(c)
+    case x: rana.platform.wasi.WasiExitException => Some(x.exitCode())
     case _ => if e.getCause eq e then None else exitIn(e.getCause)
 
   private final class Fail(msg: String) extends RuntimeException(msg)
@@ -149,66 +174,3 @@ final class ChicoryInstance(bytes: Array[Byte], compiled: Boolean = true, fresh:
     inst.memory().write(p, args)
   /** a call that returns the result bytes or throws */
   def call(fname: String, args: Array[Byte]): Array[Byte] = callIn(measured, fname, args)
-
-/** The WASI 0.1 (preview1) functions given to extensions: arguments, environment variables, writing to standard
-  * output and error, and proc_exit. Any other WASI function returns ENOSYS. */
-final class Wasi:
-  var args: Seq[Array[Byte]] = Nil
-  var env: Seq[Array[Byte]] = Nil
-  var out: Array[Byte] => Unit = _ => ()
-  var err: Array[Byte] => Unit = _ => ()
-
-  private val ESUCCESS = 0L
-  private val EBADF = 8L
-  private val ENOSYS = 52L
-
-  private def sizes(items: Seq[Array[Byte]], inst: Instance, a: Array[Long]): Array[Long] =
-    val m = inst.memory()
-    m.writeI32(a(0).toInt, items.size)
-    m.writeI32(a(1).toInt, items.map(_.length + 1).sum)
-    Array(ESUCCESS)
-
-  private def fill(items: Seq[Array[Byte]], inst: Instance, a: Array[Long]): Array[Long] =
-    val m = inst.memory()
-    var ptrs = a(0).toInt
-    var buf = a(1).toInt
-    items.foreach { b =>
-      m.writeI32(ptrs, buf)
-      m.write(buf, b)
-      m.writeByte(buf + b.length, 0)
-      ptrs += 4
-      buf += b.length + 1
-    }
-    Array(ESUCCESS)
-
-  def handle(name: String, t: FunctionType): WasmFunctionHandle = Wasi.fn((name match
-    case "args_sizes_get" => (inst, a) => sizes(args, inst, a)
-    case "args_get" => (inst, a) => fill(args, inst, a)
-    case "environ_sizes_get" => (inst, a) => sizes(env, inst, a)
-    case "environ_get" => (inst, a) => fill(env, inst, a)
-    case "fd_write" => (inst, a) =>
-      val m = inst.memory()
-      val fd = a(0).toInt
-      if fd != 1 && fd != 2 then Array(EBADF)
-      else
-        var iov = a(1).toInt
-        var n = 0
-        var k = 0
-        while k < a(2).toInt do
-          val base = m.readInt(iov)
-          val len = m.readInt(iov + 4)
-          val bytes = m.readBytes(base, len)
-          if fd == 1 then out(bytes) else err(bytes)
-          n += len
-          iov += 8
-          k += 1
-        m.writeI32(a(3).toInt, n)
-        Array(ESUCCESS)
-    case "proc_exit" => (_, a) => throw Wasi.Exit(a(0).toInt)
-    case _ => (_, _) => if t.returns().isEmpty then Array() else Array(ENOSYS)): (Instance, Array[Long]) => Array[Long])
-
-object Wasi:
-  def fn(f: (Instance, Array[Long]) => Array[Long]): WasmFunctionHandle = new WasmFunctionHandle:
-    def apply(i: Instance, a: Long*): Array[Long] = f(i, a.toArray)
-  /** proc_exit: ends the program with this code */
-  final case class Exit(code: Int) extends RuntimeException(s"proc_exit $code", null, false, false)

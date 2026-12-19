@@ -1,0 +1,13 @@
+;; WASI 0.1: bytes written by the extension go out as they are, in order with the program's own output
+project { entry: Main.main, },
+
+Main: {
+  output: Unit -> Io Text,
+  output: extern "wasm_modules/wasi_check.wasm" "output",
+  main: do {
+    Io.print "before, no line feed; ",
+    r <- output Unit,
+    Io.println r,
+    Io.eprintln "err: from rana",
+  },
+},

@@ -1,0 +1,11 @@
+;; WASI 0.1: the extension reads standard input
+project { entry: Main.main, },
+
+Main: {
+  input: Unit -> Io Text,
+  input: extern "wasm_modules/wasi_check.wasm" "input",
+  main: do {
+    r <- input Unit,
+    Io.println r,
+  },
+},

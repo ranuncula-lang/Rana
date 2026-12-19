@@ -1,0 +1,47 @@
+mkdir ok ()
+mkdir again err AlreadyExists Some(20)
+mkdir nested ok ()
+write ok ()
+append ok ()
+read ok "hello\nworld\n"
+size ok (12, true, false)
+dir meta ok (false, true)
+mtime set ok true
+seek ok ("world\n", 12)
+truncate ok "hel"
+create_new existing err AlreadyExists Some(20)
+open missing err NotFound Some(44)
+write b ok ()
+rename ok ()
+rename gone err NotFound Some(44)
+list ok ["a.txt", "sub"]
+list sub ok ["c.txt", "deeper"]
+rmdir not empty err Uncategorized Some(55)
+remove file as dir err NotADirectory Some(54)
+unlink ok ()
+unlink dir err IsADirectory Some(31)
+remove all ok ()
+after err NotFound Some(44)
+symlink ok ()
+readlink ok "t.txt"
+read through ok "target"
+lstat ok true
+escape link ok ()
+read escape link err PermissionDenied Some(63)
+absolute link err PermissionDenied Some(63)
+link to subfolder ok ()
+read through folder link ok "in"
+list through folder link ok 1
+dangling link err NotFound Some(44)
+remove link ok true
+hard link ok "target"
+parent err PermissionDenied Some(63)
+dotdot file err PermissionDenied Some(63)
+absolute err NotFound Some(44)
+write outside err PermissionDenied Some(63)
+dot ok true
+host link out err PermissionDenied Some(63)
+host link out stat err PermissionDenied Some(63)
+host link out lstat ok true
+host link out readlink is absolute err PermissionDenied Some(63)
+host link out write err PermissionDenied Some(63)

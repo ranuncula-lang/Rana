@@ -36,7 +36,8 @@ lazy val rana = crossProject(JSPlatform, JVMPlatform)
     }.taskValue
   )
   .jvmSettings(
-    libraryDependencies ++= Seq("com.dylibso.chicory" % "runtime" % "1.7.5", "com.dylibso.chicory" % "compiler" % "1.7.5"),
+    libraryDependencies ++= Seq("com.dylibso.chicory" % "runtime" % "1.7.5", "com.dylibso.chicory" % "compiler" % "1.7.5",
+      "com.dylibso.chicory" % "log" % "1.7.5"),
     Compile / mainClass := Some("rana.Main"),
     run / fork := true,
     run / javaOptions += "-Xss4m",

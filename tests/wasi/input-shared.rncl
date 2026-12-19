@@ -1,0 +1,13 @@
+;; WASI 0.1: the program reads a line of standard input, then the extension reads the rest
+project { entry: Main.main, },
+
+Main: {
+  input: Unit -> Io Text,
+  input: extern "wasm_modules/wasi_check.wasm" "input",
+  main: do {
+    l <- Io.read-line,
+    Io.println (inspect l),
+    r <- input Unit,
+    Io.println r,
+  },
+},

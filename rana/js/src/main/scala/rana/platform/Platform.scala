@@ -57,6 +57,8 @@ object Platform:
   def stdout(s: String): Unit = outFn(s)
   def stderr(s: String): Unit = errFn(s)
   def flush(): Unit = ()
+  def stdoutBytes(b: Array[Byte]): Unit = stdout(rana.text.TextFns.decodeLossy(b))
+  def stderrBytes(b: Array[Byte]): Unit = stderr(rana.text.TextFns.decodeLossy(b))
 
   private def fromPromise[A](p: js.Promise[A]): Async[A] = new Async[A]:
     def now = None
