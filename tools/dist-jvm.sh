@@ -6,6 +6,7 @@
 # RANA_JAR_MTIME=<seconds>: set the modification times of the bundle's files before training, for a place that
 # sets them so afterwards (the Nix store sets them to 1; see flake.nix).
 # A bundle is
+#   LICENSE, THIRD-PARTY-NOTICES.txt
 #   bin/rana           the launcher (it may be called through a symbolic link)
 #   lib/*.jar          Rana and its libraries; lib/prelude.snap, the checked prelude (also in rana.jar)
 #   lib/rana.aot       JDK AOT cache (JEP 483/514; JDK 25), trained on tests/programs/08-effect-nested.rncl
@@ -35,7 +36,7 @@ layout() {
   # a file beside the jars is read faster at startup than the copy in rana.jar
   cp rana/jvm/target/scala-3.10.1/resource_managed/main/rana/prelude.snap "$d/lib/prelude.snap"
   tr ':' '\n' < rana/jvm/target/classpath.txt | grep '\.jar$' | xargs -I{} cp {} "$d/lib/"
-  cp rana/jvm/src/main/java/rana/platform/wasi/LICENSE "$d/lib/LICENSE-chicory-wasi"
+  cp LICENSE THIRD-PARTY-NOTICES.txt "$d/"
   cat > "$d/bin/rana" <<LAUNCH
 #!/bin/sh
 # Rana $version (Rana-Scala). Find the bundle: follow symbolic links to this file, then take its absolute path

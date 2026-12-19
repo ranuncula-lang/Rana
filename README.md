@@ -123,3 +123,10 @@ Firefox and Safari; Node.js 24 or later).
 ## Not yet
 
 See `docs/todo.md`.
+
+## License
+
+Rana is licensed under the Mozilla Public License 2.0 (`LICENSE`). The software that its bundles and its
+browser build contain (Scala, Chicory, ASM, the OpenJDK runtime, Scala.js, Rust's regex crates, the Unicode
+data) is listed with its licenses in `THIRD-PARTY-NOTICES.txt`; both files are in every bundle and next to
+the browser files.

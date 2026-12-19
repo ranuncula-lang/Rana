@@ -24,7 +24,7 @@ instance before each call instead of instantiating again.
 
 - `rana check` lists the operations of the effects of a namespace in declaration order (decided:
   the reference will say so, and the OCaml rana follows in 0.11.1). The OCaml rana 0.11.0 lists
-  them in hash order, so the case f05_spec_effect_decl fails until the submodule moves to 0.11.1.
+  them in hash order, so the case f05_spec_effect_decl fails until the differences of 0.11.1 are taken in (tests/UPSTREAM.md).
 - Done in stage 6: WASI 0.1 in full for extensions (`rana.platform.wasi`, Chicory's WASI preview1 taken in
   and changed so that paths are resolved as wasmtime resolves them; see `tests/wasi`). Output written by an
   extension goes out as bytes, as it was written, in order with the program's own output.
