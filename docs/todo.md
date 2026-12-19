@@ -79,8 +79,14 @@ instance before each call instead of instantiating again.
   browser/test) are kept here (tests/UPSTREAM.md); the submodule is gone.
 - macOS bundles are not signed or notarized: a bundle downloaded with a browser is quarantined
   (`xattr -dr com.apple.quarantine`), one fetched with curl is not. flake.nix is untested on macOS.
-- The browser build needs WasmGC and js-string builtins (the OCaml build needs WasmGC only); check the
-  browsers the playground supports.
+- The browser build needs WasmGC, tail calls, exnref and js-string builtins (README.md: Chrome 137, Firefox 134,
+  Safari 26.2, Node.js 24.15); the OCaml build needs fewer. Check them against the browsers the playground
+  supports.
+- Done (v0.12.0-rc.1): the release has the three bundles, the four browser files, LICENSE and
+  THIRD-PARTY-NOTICES.txt, as a pre-release. The playground's scripts/fetch-rana.mjs fetches the browser files
+  with the repository name changed (and ranaVersion in public/rana-config.json); its verify-rana gives the same
+  results as with the OCaml rana 0.11.1: 33 ok, and 4 examples fail on both because they use names removed in
+  0.11 (List.filter, List.length, Set.to-list, Random.int with one argument).
 - Install instructions (site, README of the OCaml repository) and the VS Code extension's notes still point
   to the OCaml rana.
 - Startup (about 180 ms against a few ms for the OCaml rana) and bundle size (35 to 39 MB): native-image later.
