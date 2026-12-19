@@ -1,17 +1,17 @@
 package rana.check
 
 /** The types of the built-ins (generated from the OCaml rana 0.11.0 prims.ml, coll.ml and extern.ml), and the
-  * built-ins of this prototype alone (`prototype`). */
+  * built-ins added after it (`added`). */
 object PrimSigs:
-  /** this prototype's own built-ins, which the OCaml rana does not have: operations that finish later, for the
+  /** built-ins that the OCaml rana does not have: operations that finish later, for the
     * tests of the browser build's asynchronous machine. Internal names, so programs cannot use them (the network
     * comes later as the effect Http, A72) */
-  val prototype: Map[String, (String, Int)] = Map(
+  val added: Map[String, (String, Int)] = Map(
     "#Io.fetch" -> ("Text -> Eff {Io (Fail Error)} Text", 1),
     "#Io.sleep" -> ("Num -> Io Unit", 1)
   )
 
-  lazy val table: Map[String, (String, Int)] = generated ++ prototype
+  lazy val table: Map[String, (String, Int)] = generated ++ added
 
   val generated: Map[String, (String, Int)] = Map(
     "#Array.length" -> ("Array a -> Num", 1),

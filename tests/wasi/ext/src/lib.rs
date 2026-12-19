@@ -1,6 +1,6 @@
 //! A test extension that uses WASI 0.1 (preview1) broadly. Every function is called as `-> Text (Io Text)` or
 //! `-> Unit (Io Text)` and returns a report as Text, so that the same program can be run on the OCaml rana
-//! (wasmtime) and on Rana-Scala (Chicory) and the outputs compared (tools/test-wasi.sh).
+//! (wasmtime) and on Rana 0.12 (Chicory) and the outputs compared (tools/test-wasi.sh).
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 

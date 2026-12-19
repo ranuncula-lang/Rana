@@ -39,7 +39,7 @@ layout() {
   cp LICENSE THIRD-PARTY-NOTICES.txt "$d/"
   cat > "$d/bin/rana" <<LAUNCH
 #!/bin/sh
-# Rana $version (Rana-Scala). Find the bundle: follow symbolic links to this file, then take its absolute path
+# Rana $version. Find the bundle: follow symbolic links to this file, then take its absolute path
 p=\$0
 while [ -L "\$p" ]; do
   l=\$(readlink "\$p")

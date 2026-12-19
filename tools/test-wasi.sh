@@ -6,7 +6,7 @@
 #   RANA_OCAML=path/to/rana tools/test-wasi.sh record the expected files again with the OCaml rana
 # Each program runs in a fresh copy of tests/wasi (the preopened "."), with the arguments `a1` and `a 2`, the
 # variable RANA_WASI_TEST=v1, tests/wasi/input.txt as standard input, and `wasi_link_out`, a link to a folder
-# outside the copy. The programs listed in tests/wasi/expected/DIFFERENCES keep their expected files (Rana-Scala
+# outside the copy. The programs listed in tests/wasi/expected/DIFFERENCES keep their expected files (Rana 0.12
 # differs there on purpose; tests/wasi/README.md).
 set -u
 cd "$(dirname "$0")/.."

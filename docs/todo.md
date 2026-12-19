@@ -4,7 +4,7 @@
 
 - Standard extensions are exempt from "a fresh state for each call": they may keep state as long
   as the results do not change. (The reference would gain one sentence saying so.)
-- Done: `stdext/regex.wasm` is Rana-Scala's own build (the OCaml version's source plus `new_pattern`,
+- Done: `stdext/regex.wasm` is Rana's own build (the OCaml version's source plus `new_pattern`,
   `<f>_id` and `dealloc`), called on one kept instance. A `Regex` value (`RegexV`) keeps the number
   of its compiled pattern; the same pattern text always gets the same number. A `#re` literal is
   compiled when it is checked at the syntax stage. Compiled patterns are never freed (one per
@@ -86,7 +86,16 @@ instance before each call instead of instantiating again.
   THIRD-PARTY-NOTICES.txt, as a pre-release. The playground's scripts/fetch-rana.mjs fetches the browser files
   with the repository name changed (and ranaVersion in public/rana-config.json); its verify-rana gives the same
   results as with the OCaml rana 0.11.1: 33 ok, and 4 examples fail on both because they use names removed in
-  0.11 (List.filter, List.length, Set.to-list, Random.int with one argument).
-- Install instructions (site, README of the OCaml repository) and the VS Code extension's notes still point
-  to the OCaml rana.
+  0.11 (List.filter, List.length, Set.to-list, Random.int with one argument); the playground has fixed them since.
+- Done: taken in from the OCaml repository: the VS Code extension (editors/vscode), .gitattributes, .envrc,
+  docs/errors.md (now made from docs/messages.tsv by tools/gen_messages.py, which checks the table against the
+  Scala sources; CI runs it), docs/stdlib-list.md, docs/draft/, the random tests. README.md and
+  docs/implementation.md are written again for this implementation.
+- Left in the tag v0.11.1 only: the OCaml sources and build (src/, bin/, dune-project, rana.opam, the dune
+  test drivers, browser/build.sh, rana_web.ml, browser/vendor/zarith, wasmhost/, tools/embed.ml), the OCaml
+  workflow browser.yml (ci.yml replaces it) and the OCaml flake.nix.
+- The switch: master of the Ranuncula repository is merged with this main by `-s ours` plus `read-tree`, so
+  both histories are kept and the tree is this one (tried in a clone; the user does it). Then v0.12.0 is
+  tagged there, with docs/reference.typ for 0.12 and the version 0.12.0. This repository is archived after.
+- Site install instructions still point to the OCaml rana.
 - Startup (about 180 ms against a few ms for the OCaml rana) and bundle size (35 to 39 MB): native-image later.

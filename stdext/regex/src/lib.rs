@@ -11,7 +11,7 @@
 //!   replace  : -> Text Text Text Text                  pattern, replacement, target
 //!   split    : -> Text Text (List Text)
 //!
-//! Rana-Scala adds functions that compile a pattern once and then match by its number (answer to P3: a standard
+//! Rana 0.12 adds functions that compile a pattern once and then match by its number (answer to P3: a standard
 //! extension may keep state as long as results do not change). Rana calls them on one kept instance:
 //!   new_pattern : -> Text (Result Num Text)    the number of the compiled pattern, or a description if invalid
 //!   <f>_id      : the functions above with the pattern replaced by its number, written as a raw u32

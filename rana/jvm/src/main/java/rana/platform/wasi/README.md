@@ -3,7 +3,7 @@
 These files come from Chicory's WASI module, com.dylibso.chicory:wasi 1.7.5
 (https://github.com/dylibso/chicory, the sources jar on Maven Central), under the Apache License 2.0 (`LICENSE`).
 
-Changes made in Rana-Scala:
+Changes made for Rana:
 
 - The package is `rana.platform.wasi`; the annotations for Chicory's annotation processor are removed (the
   generated `WasiPreview1_ModuleFactory` is kept as it was generated) and `module-info.java` is left out.
@@ -16,4 +16,4 @@ Changes made in Rana-Scala:
 - `path_readlink` returns the whole path the link holds (Chicory returned its last part); an absolute one gives
   EPERM.
 
-Every change is marked with a comment starting `Rana-Scala:`.
+Every change is marked with a comment starting `Rana:`.

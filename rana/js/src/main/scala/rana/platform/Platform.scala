@@ -162,7 +162,11 @@ object Platform:
   def defaultMaxMemory(): Long = 0L
   def nowMs(): Double = js.Date.now()
   def monotonicNs(): Long = (js.Dynamic.global.performance.now().asInstanceOf[Double] * 1e6).toLong
-  def randomBytes(n: Int): Array[Byte] = Array.fill(n)((math.random() * 256).toInt.toByte)
+  /** crypto.getRandomValues (browsers, Node.js), as the OCaml browser build */
+  def randomBytes(n: Int): Array[Byte] =
+    val a = new scala.scalajs.js.typedarray.Uint8Array(n)
+    js.Dynamic.global.crypto.getRandomValues(a)
+    Array.tabulate(n)(i => a(i).toByte)
   def globSupported: Boolean = false
   def runProgram(prog: String, args: List[String], input: String): Either[SysErr, (Int, String, String)] = none(prog)
 

@@ -627,7 +627,7 @@ object Prims:
           result(prog, Platform.runProgram(prog, args, txt(m, a(2))))((c, o, e) => rt.run(c, o, e))
         }
       case "#Io.fetch" =>
-        // this prototype's own operations that finish later (rana.check.PrimSigs.prototype)
+        // operations that finish later, which the OCaml rana does not have (rana.check.PrimSigs.added)
         action("#Io.fetch", 1, fails = true)((m, a) =>
           rt.fromAsync(Platform.httpGet(txt(m, a(0)))) {
             case Right(body) => rt.ok(t(body))

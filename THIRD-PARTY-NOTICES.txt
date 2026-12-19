@@ -1,5 +1,5 @@
-Third-party notices for Rana (Rana-Scala)
-=========================================
+Third-party notices for Rana
+============================
 
 Rana is licensed under the Mozilla Public License 2.0 (LICENSE). Its distributions also contain the
 software below, under the licenses named for each. The full texts of these licenses follow the list.
@@ -15,7 +15,7 @@ What each distribution contains:
    License: Apache License 2.0 (text A)
 
 2. Chicory (runtime, compiler, wasm, log) 1.7.5, and its WASI preview1 implementation, taken into
-   rana/jvm/src/main/java/rana/platform/wasi and changed (the changes are marked "Rana-Scala:" and listed in
+   rana/jvm/src/main/java/rana/platform/wasi and changed (the changes are marked "Rana:" and listed in
    the README.md of that folder)
    https://github.com/dylibso/chicory
    Copyright the Chicory authors (the project names no copyright holder)

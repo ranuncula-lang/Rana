@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuild stdext/regex.wasm, Rana-Scala's version of the standard regex extension (the OCaml version's
+# Rebuild stdext/regex.wasm, Rana's version of the standard regex extension (the OCaml rana's
 # stdext/regex plus compiled patterns by number). Requires Rust and the wasm32-unknown-unknown target:
 #   rustup target add wasm32-unknown-unknown
 set -e

@@ -114,7 +114,7 @@ public final class WasiPreview1 implements Closeable {
         return new Builder();
     }
 
-    // Rana-Scala: paths are resolved as wasmtime (cap-std) resolves them, so that an extension never leaves the
+    // Rana: paths are resolved as wasmtime (cap-std) resolves them, so that an extension never leaves the
     // preopened folders: no absolute paths, ".." stops at the folder, and symbolic links on the way (and at the end
     // when they are followed) must stay inside it and hold a relative path.
 
@@ -1423,7 +1423,7 @@ public final class WasiPreview1 implements Closeable {
             return wasiResult(WasiErrno.EIO);
         }
 
-        // Rana-Scala: the whole path the link holds (not only its last part); an absolute one is not shown (as wasmtime)
+        // Rana: the whole path the link holds (not only its last part); an absolute one is not shown (as wasmtime)
         if (link.isAbsolute()) {
             return wasiResult(WasiErrno.EPERM);
         }
@@ -1512,7 +1512,7 @@ public final class WasiPreview1 implements Closeable {
         }
 
         try {
-            // Rana-Scala: rename(2); ATOMIC_MOVE with other options is refused by the default file system
+            // Rana: rename(2); ATOMIC_MOVE with other options is refused by the default file system
             try {
                 Files.move(oldPath, newPath, StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException e) {
@@ -1542,7 +1542,7 @@ public final class WasiPreview1 implements Closeable {
         }
         Path directory = ((Directory) descriptor).path();
 
-        // Rana-Scala: the link holds the path as given (as wasmtime); an absolute one is refused, a relative one
+        // Rana: the link holds the path as given (as wasmtime); an absolute one is refused, a relative one
         // that leads outside is made but cannot be followed
         if (oldRawPath.startsWith("/")) {
             return wasiResult(WasiErrno.EPERM);
@@ -1903,7 +1903,7 @@ public final class WasiPreview1 implements Closeable {
         return WasiErrno.ESUCCESS;
     }
 
-    // Rana-Scala: through resolveIn; null (the path leaves the folder) gives EPERM in the callers (Chicory: EACCES)
+    // Rana: through resolveIn; null (the path leaves the folder) gives EPERM in the callers (Chicory: EACCES)
     private Path resolvePath(Path directory, String rawPathString) {
         try {
             return resolveIn(directory, rawPathString, false);

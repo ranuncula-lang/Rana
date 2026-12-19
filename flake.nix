@@ -1,5 +1,5 @@
 {
-  description = "Rana-Scala: Rana, the implementation of the Ranuncula language, on the JVM and in the browser";
+  description = "Rana, the implementation of the Ranuncula language, on the JVM and in the browser";
 
   inputs.nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz";
   # sbt-derivation (builds sbt projects with their dependencies fixed by a hash), taken as a source
