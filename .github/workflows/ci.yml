@@ -29,8 +29,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-          cache: sbt
-      # sbt 1.x; the sbt 2 disk cache would hash every file of the tree, which fails on the cases' fixtures
+      # the dependencies of sbt, one cache per job and machine (the test job also needs those of Scala.js); the
+      # key names the build files without ** (hashFiles would walk the whole tree)
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/coursier
+            ~/Library/Caches/Coursier
+            ~/.ivy2/cache
+            ~/.sbt
+          key: sbt-deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', 'project/*.scala') }}
+          restore-keys: sbt-deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
+      # sbt 1.x: the disk cache of sbt 2 is not used
       - uses: sbt/setup-sbt@v1
         with:
           disk-cache: false
@@ -42,8 +52,9 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib
       - name: Build
         run: |
-          sbt -batch ranaJS/fullLinkJS
-          sbt -batch -no-colors "export ranaJVM/Runtime/fullClasspath" | grep -v '^\[' | grep '\.jar' | tail -1 > rana/jvm/target/classpath.txt
+          # one sbt: the browser build and the class path of the JVM build (the last line with jars)
+          sbt -batch -no-colors ranaJS/fullLinkJS "export ranaJVM/Runtime/fullClasspath" | tee "$RUNNER_TEMP/sbt.log"
+          grep -v '^\[' "$RUNNER_TEMP/sbt.log" | grep '\.jar' | tail -1 > rana/jvm/target/classpath.txt
           test -s rana/jvm/target/classpath.txt
       - name: Programs (JVM and Node.js)
         run: tools/test-programs.sh
@@ -78,8 +89,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-          cache: sbt
-      # sbt 1.x; the sbt 2 disk cache would hash every file of the tree, which fails on the cases' fixtures
+      # the dependencies of sbt, one cache per job and machine (the test job also needs those of Scala.js); the
+      # key names the build files without ** (hashFiles would walk the whole tree)
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/coursier
+            ~/Library/Caches/Coursier
+            ~/.ivy2/cache
+            ~/.sbt
+          key: sbt-deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', 'project/*.scala') }}
+          restore-keys: sbt-deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
+      # sbt 1.x: the disk cache of sbt 2 is not used
       - uses: sbt/setup-sbt@v1
         with:
           disk-cache: false
