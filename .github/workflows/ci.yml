@@ -26,7 +26,10 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: sbt
+      # sbt 1.x; the sbt 2 disk cache would hash every file of the tree, which fails on the cases' fixtures
       - uses: sbt/setup-sbt@v1
+        with:
+          disk-cache: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -73,7 +76,10 @@ jobs:
           distribution: temurin
           java-version: 25
           cache: sbt
+      # sbt 1.x; the sbt 2 disk cache would hash every file of the tree, which fails on the cases' fixtures
       - uses: sbt/setup-sbt@v1
+        with:
+          disk-cache: false
       - name: Check the tag against the version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
