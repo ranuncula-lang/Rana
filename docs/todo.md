@@ -66,3 +66,22 @@ instance before each call instead of instantiating again.
   about 10% slower (the time is in ordinary built-in calls and the copy of the stack when an
   operation captures its continuation; garbage collection is the same as in the prototype).
 - The first `#re` of a run on the JVM costs about 250 ms for Chicory's parser (see Regex above).
+
+## Left for the switch (after stage 6)
+
+- Where the release goes: the playground fetches the four browser files from the release `v<version>` of
+  ranuncula-lang/Ranuncula (scripts/fetch-rana.mjs there). Either it reads Rana-Scala's releases, or the
+  workflow attaches to the Ranuncula repository (it would need a token).
+- The version and tag of the first Rana-Scala release (Driver.scala says 0.11.0, the OCaml rana's number).
+- A license for the repository and the bundles (they carry Scala, ASM and Chicory under Apache 2.0 / BSD, and
+  an OpenJDK runtime under GPLv2 with the Classpath Exception, whose texts are in runtime/legal).
+- The ranuncula submodule to 0.11.1, then f05_spec_effect_decl leaves tests/known-failures.txt.
+- The tests that still live in the OCaml repository (tests/cases, the harnesses of cli, lsp and adversarial,
+  browser/test) are read from the submodule; after the OCaml rana stops they need a home here.
+- macOS bundles are not signed or notarized: a bundle downloaded with a browser is quarantined
+  (`xattr -dr com.apple.quarantine`), one fetched with curl is not. flake.nix is untested on macOS.
+- The browser build needs WasmGC and js-string builtins (the OCaml build needs WasmGC only); check the
+  browsers the playground supports.
+- Install instructions (site, README of the OCaml repository) and the VS Code extension's notes still point
+  to the OCaml rana.
+- Startup (about 180 ms against a few ms for the OCaml rana) and bundle size (35 to 39 MB): native-image later.
