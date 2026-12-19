@@ -3,11 +3,12 @@
 # with the expected files (made with the OCaml rana 0.10.0).
 set -u
 cd "$(dirname "$0")/.."
+# RANA_JVM: the launcher to test (default tools/rana-jvm); RANA_TARGETS: "jvm", "node" or both (default)
 JVM="${RANA_JVM:-tools/rana-jvm}"
 fail=0
 for f in tests/programs/*.rncl; do
   b="${f%.rncl}"
-  for target in jvm node; do
+  for target in ${RANA_TARGETS:-jvm node}; do
     if [ $target = jvm ]; then out=$($JVM run "$f" 2>/tmp/rana-test-err); code=$?
     else out=$(node tools/rana-node.mjs "$f" 2>/tmp/rana-test-err); code=$?; fi
     if [ "$out" == "$(cat "$b.out")" ] && [ "$code" == "$(cat "$b.exit")" ]; then echo "ok   $target $(basename "$f")"

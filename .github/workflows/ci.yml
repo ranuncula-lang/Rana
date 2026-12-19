@@ -1,0 +1,117 @@
+# Tests on every push; on a tag v<version> (the version of Driver.scala), also the bundles for Linux (x86_64,
+# aarch64) and macOS (aarch64), and a GitHub release of the tag with the bundles and the browser files.
+# The browser files have the names of the OCaml rana's release (rana.js, rana_web.js, code-*.wasm, regex.wasm),
+# so the playground fetches them unchanged. Tags that do not start with v (draft/...) make no release.
+name: ci
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # the OCaml rana's harnesses of tests/cli_test.ml, lsp_test.ml and adversarial_test.ml are compiled as they are
+      - name: Install OCaml
+        run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib
+      - name: Build
+        run: |
+          sbt -batch ranaJS/fullLinkJS
+          sbt -batch "export ranaJVM/Runtime/fullClasspath" | tail -1 > rana/jvm/target/classpath.txt
+      - name: Programs (JVM and Node.js)
+        run: tools/test-programs.sh
+      - name: Cases of the OCaml rana
+        run: tools/test-cases.sh
+      - name: Library tests (fmt, large, tokenize, internal)
+        run: tools/test-ocaml-lib.sh
+      - name: Command line, language server, adversarial
+        run: tools/test-ocaml-tools.sh
+      - name: WASI
+        run: tools/test-wasi.sh
+      - name: Platform (names that are not UTF-8, locale)
+        run: tools/test-platform.sh
+      - name: Browser build (the release files)
+        run: tools/test-browser.sh
+      - name: Browser files
+        run: tools/dist-browser.sh dist/browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rana-browser
+          path: dist/browser/
+
+  bundle:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+          cache: sbt
+      - uses: sbt/setup-sbt@v1
+      - name: Check the tag against the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(sed -n 's/^  val version = "\(.*\)"$/\1/p' rana/shared/src/main/scala/rana/Driver.scala)
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then echo "tag $GITHUB_REF_NAME, but Driver.scala has $v" >&2; exit 1; fi
+      - name: Bundle
+        run: tools/dist-jvm.sh --release
+      # unpacked elsewhere, as a user would; the AOT cache must load there (AOTMode=on stops otherwise)
+      - name: Check the bundle
+        run: |
+          mkdir -p "$RUNNER_TEMP/inst"
+          tar -C "$RUNNER_TEMP/inst" -xzf dist/rana-*.tar.gz
+          r=$(echo "$RUNNER_TEMP"/inst/rana-*)
+          "$r/bin/rana" --version
+          JAVA_TOOL_OPTIONS=-XX:AOTMode=on "$r/bin/rana" --version
+          RANA_JVM="$r/bin/rana" RANA_TARGETS=jvm tools/test-programs.sh
+          if [ "$(uname -s)" = Linux ]; then RANA_JVM="$r/bin/rana" tools/test-wasi.sh; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rana-bundle-${{ matrix.os }}
+          path: dist/rana-*.tar.gz
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, bundle]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - run: ls -l assets
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            assets/rana-*.tar.gz
+            assets/rana.js
+            assets/rana_web.js
+            assets/code-*.wasm
+            assets/regex.wasm

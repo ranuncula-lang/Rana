@@ -1,0 +1,3 @@
+# Cases of the ranuncula submodule that are known to fail here, one file name and the reason per line.
+# tools/test-cases.sh exits with 0 when every failing case is listed here.
+f05_spec_effect_decl.rncl  rana check lists the operations of an effect in declaration order (decided after P4); the OCaml rana 0.11.0 lists them in hash order, and 0.11.1 follows

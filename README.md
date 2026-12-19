@@ -77,6 +77,10 @@ Firefox and Safari; Node.js 24 or later).
   JDK 25, sbt, Node.js 24 and Python. The dependencies are fetched by a fixed-output derivation
   (sbt-derivation): when `build.sbt` or the sbt plugins change, set `depsSha256` to the hash that the next
   `nix build` prints.
+- `.github/workflows/ci.yml` runs the tests on every push. On a tag `v<version>` (it must be the version in
+  `Driver.scala`) it also builds the three bundles on their own runners, checks each one unpacked elsewhere
+  (the AOT cache must load; tests/programs, and on Linux tests/wasi), and attaches them with the four browser
+  files to the GitHub release of the tag. `workflow_dispatch` builds the bundles without a release.
 - `rana --version` prints `rana 0.11.0 (Ranuncula 0.11 Beta)`, as the OCaml rana does.
 
 ## Tests and measurements
@@ -85,7 +89,8 @@ Firefox and Safari; Node.js 24 or later).
   output was made with the OCaml rana 0.11.0.
 - `tools/test-cases.sh [PREFIX]` — the cases of the OCaml rana, from the `ranuncula` submodule
   (ranuncula-lang/Ranuncula, pinned at the commit of Ranuncula 0.11 / rana 0.11.0; its
-  `docs/reference.typ` is the authority). After cloning: `git submodule update --init`.
+  `docs/reference.typ` is the authority). After cloning: `git submodule update --init`. The exit code is 0
+  when every failing case is listed in `tests/known-failures.txt`.
   981 of the 982 cases pass on the JVM (see `docs/todo.md` for the one left).
 - `tools/test-ocaml-tools.sh [cli|lsp|adversarial]` — the OCaml rana's harnesses `tests/cli_test.ml`,
   `tests/lsp_test.ml` and `tests/adversarial_test.ml`, compiled as they are with OCaml (ocamlfind and

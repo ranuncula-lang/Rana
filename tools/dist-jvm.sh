@@ -13,7 +13,7 @@
 # The AOT cache works only with the JVM that made it, and only while the jars keep their modification times; the
 # folder may be moved (the JVM accepts class paths with a different common prefix). A cache that does not fit is
 # left unused without a message. Build each platform on itself.
-set -eu
+set -euo pipefail
 cd "$(dirname "$0")/.."
 release=""
 case "${1:-}" in --release) release=pack ;; --bundle) release=folder ;; "") ;; *) echo "dist-jvm.sh: unknown option $1" >&2; exit 2 ;; esac
