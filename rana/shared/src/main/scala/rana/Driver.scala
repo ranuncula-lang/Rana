@@ -124,7 +124,11 @@ object Driver:
 
   def load(sources: List[(String, String)], baseDir: String = ".", mode: Mode = Mode.Run): Loaded =
     s4Hinted = false
-    try loadOnce(sources, baseDir, mode)
+    try
+      // an expression nested too deeply exhausts the host stack in the parser, desugaring or the checker: an
+      // implementation limit (E0601), as in the OCaml rana
+      try loadOnce(sources, baseDir, mode)
+      catch case _: StackOverflowError => throw new Diag.Error(Diag.Kind.Syntax, "E0601", nestingLimitMsg, None)
     catch
       case e: Diag.Error if s4Codes(e.code) && e.pos.isDefined =>
         val hint = try s4Hint(sources, baseDir, e.code, e.pos.get) catch case scala.util.control.NonFatal(_) => None

@@ -65,8 +65,9 @@ positions. Put it next to the Scala.js output (`main.js`, `main.wasm`, `__loader
 - `tools/test-browser.sh` — the OCaml rana's browser tests (`browser/test/*.mjs`) on Node.js against
   `web/rana.js`: the cases through run, check and test (969 of 969, 13 skipped as in the OCaml
   build), large inputs, tokenize, exit codes, the diagnostics contract and the appendix sample.
-- `tools/test-fmt.sh` — a port of the OCaml `tests/fmt_test.ml` (`rana.FmtTest`): 1854 of 1854, the
-  same count as the OCaml rana.
+- `tools/test-ocaml-lib.sh [fmt|large|tokenize]` — ports of the OCaml tests that call its library
+  directly: `tests/fmt_test.ml` (`rana.FmtTest`, 1854 of 1854, the same count as the OCaml rana),
+  `tests/large_test.ml` and `tests/tokenize_test.ml` (`rana.LibTests`).
 - `rana.CaseRunner DIR` — cases in the format of the OCaml `tests/cases` (`;; expect:`, `;; error:`,
   `;; out:`, `;; warning:` …):
   `java -Xss64m -cp $(cat rana/jvm/target/classpath.txt) rana.CaseRunner tests/cases`
