@@ -43,7 +43,7 @@ The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` s
 ## Building and running
 
     sbt ranaJVM/compile ranaJS/fullLinkJS
-    sbt "export ranaJVM/Runtime/fullClasspath" | tail -1 > rana/jvm/target/classpath.txt
+    sbt -batch -no-colors "export ranaJVM/Runtime/fullClasspath" | grep -v '^\[' | grep '\.jar' | tail -1 > rana/jvm/target/classpath.txt
     tools/rana-jvm run tests/programs/07-effect-ask.rncl
     tools/rana-jvm run tests/projects/app          # a project folder
     tools/rana-jvm run FILE.rncl ARG...            # arguments for Io.args

@@ -14,6 +14,11 @@ on:
 permissions:
   contents: write
 
+# bash with pipefail
+defaults:
+  run:
+    shell: bash
+
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -39,7 +44,8 @@ jobs:
       - name: Build
         run: |
           sbt -batch ranaJS/fullLinkJS
-          sbt -batch "export ranaJVM/Runtime/fullClasspath" | tail -1 > rana/jvm/target/classpath.txt
+          sbt -batch -no-colors "export ranaJVM/Runtime/fullClasspath" | grep -v '^\[' | grep '\.jar' | tail -1 > rana/jvm/target/classpath.txt
+          test -s rana/jvm/target/classpath.txt
       - name: Programs (JVM and Node.js)
         run: tools/test-programs.sh
       - name: Cases of the OCaml rana
@@ -69,8 +75,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
+      # the build reads only src/prelude.rncl of the submodule; its test fixtures include a file name that is not
+      # valid UTF-8, which macOS cannot create
+      - name: Submodule (prelude only)
+        run: |
+          rev=$(git rev-parse HEAD:ranuncula)
+          git clone --filter=blob:none --no-checkout "$(git config -f .gitmodules submodule.ranuncula.url)" ranuncula
+          git -C ranuncula sparse-checkout set --no-cone /src/prelude.rncl
+          git -C ranuncula checkout -q "$rev"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

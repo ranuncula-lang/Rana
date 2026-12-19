@@ -18,7 +18,8 @@ cd "$(dirname "$0")/.."
 release=""
 case "${1:-}" in --release) release=pack ;; --bundle) release=folder ;; "") ;; *) echo "dist-jvm.sh: unknown option $1" >&2; exit 2 ;; esac
 mkdir -p rana/jvm/target
-sbt -batch ranaJVM/package "export ranaJVM/Runtime/fullClasspath" | tail -1 > rana/jvm/target/classpath.txt
+# the class path is the last line with jars (without colours: sbt colours its output on CI runners)
+sbt -batch -no-colors ranaJVM/package "export ranaJVM/Runtime/fullClasspath" | grep -v '^\[' | grep '\.jar' | tail -1 > rana/jvm/target/classpath.txt
 version=$(sed -n 's/^  val version = "\(.*\)"$/\1/p' rana/shared/src/main/scala/rana/Driver.scala)
 [ -n "$version" ] || { echo "dist-jvm.sh: no version in Driver.scala" >&2; exit 1; }
 
