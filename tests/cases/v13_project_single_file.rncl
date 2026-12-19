@@ -1,8 +1,8 @@
 ;; expect: 7
-;; 0.2 (A14-4, A14-5): a single source can hold project { }; it is read (its spec is compared and warns)
+;; 0.2 (A14-4, A14-5): a single source can hold project { }; it is read (its spec is compared and warns; 0.1 differs from every Rana since 0.2)
 ;; warning: W0010
 project {
-  spec: 0.13,
+  spec: 0.1,
   entry: Main.main,
 },
 

@@ -20,4 +20,12 @@ and that were committed by accident (`bad_utf8_dir`, `bad_utf8_link`, `_v13_io_f
 The expected results are those of the OCaml rana 0.11.1. They were first taken from 0fae57a (0.11.0); the
 differences of 6e701c9 (0.11.1) were then taken in: five new cases (v38_*), f05_spec_effect_decl and v13_io_run,
 the version in cli_test.ml and browser/test/diagnostics.mjs, the prelude (Pair derives inspect) and the
-reference. Tests that expect a running 0.11 are listed in `tests/known-failures.txt`.
+reference.
+
+Changed here so that no expected result holds a version (the harnesses fill in `{VERSION}`, rana's version, and
+`{LANGUAGE_VERSION}`, Major.Minor, from `Driver.version`): the `--version` check of cli_test.ml and the version
+check of browser/test/diagnostics.mjs; in tests/cases, the `spec` of f04_spec_project, f05_spec_project,
+s2_project_spec, v21_project_spec_same and v21_project_spec_patch (`{LANGUAGE_VERSION}`, `{LANGUAGE_VERSION}.1`)
+and the warning text of b01_project_spec_draft; and the `spec` that must differ from the running Rana is 0.1 in
+b01_project_spec_draft (was 0.48), v13_project_spec_warn (was 0.12) and v13_project_single_file (was 0.13).
+browser/test/run_tests.mjs fills in the markers (browser/test/version.mjs).

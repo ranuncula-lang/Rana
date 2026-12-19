@@ -1,9 +1,9 @@
 ;; expect: 1
 ;; warning: W0010
-;; reference "#project": a warning if it differs from Major.Patch of the running Rana
+;; reference "#project": a warning if it differs from Major.Patch of the running Rana; 0.1 differs from every Rana since 0.2
 project {
   entry: Main.main,
-  spec: 0.12,
+  spec: 0.1,
 },
 
 Main: {

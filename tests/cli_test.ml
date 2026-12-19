@@ -70,7 +70,7 @@ let repl_cmd inputs = Printf.sprintf "printf '%%s\\n' %s | %s repl 2>&1 | tail -
 
 let () =
   (* exit codes: 0 for success, 2 for errors of the check stage, 3 for runtime failures, n for Io.exit n (1 outside 0-255) *)
-  check "--version" (r "--version") 0 (Some "rana 0.11.1 (Ranuncula 0.11 Beta)");
+  check "--version" (r "--version") 0 (Some "rana {VERSION} (Ranuncula {LANGUAGE_VERSION} Beta)");
   (* -e is one REPL input for every subcommand (N92, N101): an expression is evaluated and shown, bindings are defined; no entry is needed *)
   check "normal exit" (r ("-e " ^ src "+ 1 2")) 0 (Some "3");
   check "syntax error is 2" (r ("-e " ^ src "(1")) 2 None;

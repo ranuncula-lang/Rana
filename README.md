@@ -54,15 +54,30 @@ The prelude, `rana/shared/src/main/rncl/prelude.rncl`, is the OCaml rana's `src/
     tools/rana-jvm fmt FILE.rncl                   # the formatter (--check, or standard input)
     tools/rana-jvm doc FILE.rncl                   # Markdown from the `;;;` comments (--prelude)
     tools/rana-jvm lsp                             # the language server (standard input and output)
-    node tools/rana-node.mjs tests/programs/07-effect-ask.rncl   # Node.js 24 or later (js-string builtins)
+    node tools/rana-node.mjs tests/programs/07-effect-ask.rncl   # Node.js 24.15 or later (see below)
 
 The browser build is used through `web/rana.js`, an ES module with the contract of the OCaml rana's
 `browser/rana.js` (the playground's): the default export has `run`, `check`, `test`, `tokenize`,
 `version` and `languageVersion`; diagnostics are `{ severity, message, from, to, code }` with UTF-16
 positions. `tools/dist-browser.sh` lays it out as the OCaml rana's release does, so that the playground fetches
 it unchanged: `rana.js`, `rana_web.js` (the Scala.js output with its loader), `code-<hash>.wasm` and
-`regex.wasm`, in one folder (`dist/browser`). It needs WasmGC and js-string builtins (current Chromium,
-Firefox and Safari; Node.js 24 or later).
+`regex.wasm`, in one folder (`dist/browser`).
+
+The browser build uses these WebAssembly features: garbage collection (WasmGC), tail calls, exception handling
+with exnref (`try_table`), and JS string builtins (`wasm:js-string` with imported string constants). There is no
+fallback for an engine that lacks one of them: the module does not load. The first versions that have all four,
+from the feature table of webassembly.org (`features.json` of WebAssembly/website):
+
+- Chrome 137 (and browsers built on the same Chromium: WasmGC 119, tail calls 112, exnref 137, string
+  builtins 130)
+- Firefox 134 (WasmGC 120, tail calls 121, exnref 131, string builtins 134)
+- Safari 26.2 (WasmGC 18.2, tail calls 18.2, exnref 18.4, string builtins 26.2)
+- Node.js 24.15 (checked here: 24.0 stops with "Invalid opcode 0x1f (enable with --experimental-wasm-exnref)",
+  24.15 and 26 run it without flags; the table lists string builtins behind a flag for Node.js, which these
+  versions do not need)
+
+The tests run on Node.js 26 and on the Chromium of Playwright (`tools/test-async-chrome.mjs`); Firefox and
+Safari have not been tried.
 
 ## Distribution
 
@@ -92,8 +107,10 @@ Firefox and Safari; Node.js 24 or later).
 - `tools/test-cases.sh [PREFIX]` — the cases of the OCaml rana 0.11.1 (`tests/cases`) and this
   implementation's own (`tests/scala-cases`, 19). The exit code is 0 when every failing case is listed in
   `tests/known-failures.txt` (suite, name, reason; checked by `tools/known-failures.sh`, also for cli, lsp,
-  adversarial and browser). Since the version is 0.12.0-rc.1, the six cases that compare `spec` with a running 0.11
-  (W0010) and the two checks of the version strings (cli, browser) are listed there; the others pass (981 of 987).
+  adversarial and browser); none is listed now. No expected result holds a version: the tests write
+  `{VERSION}` (rana's version, 0.12.0-rc.1) and `{LANGUAGE_VERSION}` (Major.Minor, 0.12), which `rana.CaseRunner`,
+  `rana.FmtTest`, `browser/test/version.mjs` and `tools/test-ocaml-tools.sh` fill in from `Driver.version`; a
+  `spec` that must differ from the running Rana is 0.1. All 987 pass.
   The tests taken from the OCaml rana, with their expected results, are listed in `tests/UPSTREAM.md`.
 - `tools/test-ocaml-tools.sh [cli|lsp|adversarial]` — the OCaml rana's harnesses `tests/cli_test.ml`,
   `tests/lsp_test.ml` and `tests/adversarial_test.ml`, compiled as they are with OCaml (ocamlfind and

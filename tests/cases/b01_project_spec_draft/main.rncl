@@ -1,9 +1,9 @@
 ;; expect: 1
-;; warning: differs from the version 0.11 of the running Rana
-;; reference "#project": the Draft-period version 0.28 differs from 0.1 and warns (Draft versions are counted separately)
+;; warning: differs from the version {LANGUAGE_VERSION} of the running Rana
+;; reference "#project": a spec that differs from the running Rana warns (0.1 differs from every Rana since 0.2; the test writes {LANGUAGE_VERSION} for the running version)
 project {
   entry: Main.main,
-  spec: 0.48,
+  spec: 0.1,
 },
 
 Main: {

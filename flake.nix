@@ -78,7 +78,7 @@
           packages = [
             pkgs.jdk25
             (sbtOf pkgs)
-            # the browser build needs Node.js 24 or later (js-string builtins)
+            # the browser build needs Node.js 24.15 or later (exnref and js-string builtins)
             pkgs.nodejs_24
             pkgs.python3
           ];

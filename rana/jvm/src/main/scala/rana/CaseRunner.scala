@@ -78,13 +78,18 @@ object CaseRunner:
     b.toString
   private def latin1(s: String): String = new String(s.getBytes("UTF-8"), "ISO-8859-1")
 
+  /** The version markers of the tests: {VERSION} is this rana's version (0.12.0-rc.1) and {LANGUAGE_VERSION} the
+    * language version (Major.Minor, 0.12), so that no expected result holds a version */
+  def fillVersion(s: String): String =
+    s.replace("{VERSION}", Driver.version).replace("{LANGUAGE_VERSION}", Driver.versionMP)
+
   def runCase(path: String): (Boolean, String) =
     val isDir = Platform.isDir(path)
-    val text0 = Driver.decodeLossy(Platform.readBytes(if isDir then Platform.join(path, "main.rncl") else path))
+    val text0 = fillVersion(Driver.decodeLossy(Platform.readBytes(if isDir then Platform.join(path, "main.rncl") else path)))
     val sources =
       try
-        if isDir then Right(Platform.rnclFiles(path).map(f => (java.nio.file.Paths.get(f).getFileName.toString, Driver.decode(f, Platform.readBytes(f)))))
-        else Right(List((java.nio.file.Paths.get(path).getFileName.toString, Driver.decode(path, Platform.readBytes(path)))))
+        if isDir then Right(Platform.rnclFiles(path).map(f => (java.nio.file.Paths.get(f).getFileName.toString, fillVersion(Driver.decode(f, Platform.readBytes(f))))))
+        else Right(List((java.nio.file.Paths.get(path).getFileName.toString, fillVersion(Driver.decode(path, Platform.readBytes(path))))))
       catch case e: Diag.Error => Left((e.code, e.render))
     val text = text0.dropWhile(_ == '\uFEFF')
     val lines = text.split("\n", -1).toList.map(l => if l.startsWith(";;; ") then l.substring(1) else l)

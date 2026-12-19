@@ -58,9 +58,9 @@ object FmtTest:
     // 2. syntax trees and idempotence
     val dirs = Option(new java.io.File("cases").listFiles()).map(_.toList).getOrElse(Nil).filter(_.isDirectory).map("cases/" + _.getName)
     val files = rncl("cases") ++ dirs.flatMap(rncl) ++ rncl("fmt") ++ rncl("../examples") ++ rncl("../examples/sample")
-    // a source that is not valid UTF-8 cannot be read (E0104), as in the OCaml rana's lexer
+    // a source that is not valid UTF-8 cannot be read (E0104), as in the OCaml rana's lexer; the version markers of the cases are filled in as CaseRunner does
     files.sorted.foreach { f =>
-      try checkSource(f, Driver.decode(f, java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(f))))
+      try checkSource(f, CaseRunner.fillVersion(Driver.decode(f, java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(f)))))
       catch case _: Diag.Error => skipped += 1
     }
     checkSource("prelude.rncl", PreludeSource.text, internal = true)

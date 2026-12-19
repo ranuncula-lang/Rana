@@ -10,7 +10,8 @@
 // The default export has run, check, test, tokenize, version and languageVersion.
 // Diagnostics are { severity, message, from, to, code } (code is a code such as E0402), with `related` for notes.
 // Put main.js, main.wasm and __loader.js (the Scala.js output) in the same place. The standard regex extension is
-// built in. Works in browsers with WasmGC and js-string builtins, and on Node.js 24 or later.
+// built in. Needs WasmGC, tail calls, exnref and js-string builtins: Chrome 137, Firefox 134, Safari 26.2,
+// Node.js 24.15 or later (README.md).
 import * as api from "./main.js";
 
 // outside the contract: used by the tests to supply bytes instead of #extern module files

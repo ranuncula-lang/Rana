@@ -7,6 +7,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { overrides } from "./browser_cases.mjs";
+import { fillVersion } from "./version.mjs";
 
 const [dist, casesDir] = process.argv.slice(2).map((p) => resolve(p));
 const { default: rana, __testing } = await import(pathToFileURL(join(dist, "rana.js")).href);
@@ -28,7 +29,7 @@ for (const f of files) {
   const ov = overrides[f] ?? {};
   if (ov.skip) { skipped.push([f, ov.skip]); continue; }
   // source: a function that rewrites the source (turns tests of invalid UTF-8 bytes into tests of unpaired surrogates)
-  const raw = readFileSync(join(casesDir, f), "utf8");
+  const raw = fillVersion(readFileSync(join(casesDir, f), "utf8"));
   const text = ov.source ? ov.source(raw) : raw;
   // Leading BOMs (any number) are removed only when reading the directives (for the N45 tests)
   const rawLines = text.replace(/^\uFEFF+/, "").split("\n");

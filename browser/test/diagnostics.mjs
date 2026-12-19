@@ -3,6 +3,7 @@
 //   node browser/test/diagnostics.mjs DIST
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { fillVersion } from "./version.mjs";
 
 const dist = resolve(process.argv[2] ?? "_build/browser-dist");
 const { default: rana } = await import(pathToFileURL(resolve(dist, "rana.js")).href);
@@ -13,7 +14,7 @@ const check = (name, ok, got) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : ` (${JSON.stringify(got)})`}`);
 };
 const keys = (d) => Object.keys(d).sort().join(",");
-check("version and languageVersion", rana.version === "0.11.1" && rana.languageVersion === "Ranuncula 0.11 Beta" && rana.specVersion === undefined, [rana.version, rana.languageVersion]);
+check("version and languageVersion", rana.version === fillVersion("{VERSION}") && rana.languageVersion === fillVersion("Ranuncula {LANGUAGE_VERSION} Beta") && rana.specVersion === undefined, [rana.version, rana.languageVersion]);
 const prog = (body) => "project {\n  entry: Main.main,\n},\n" + body;
 const bad = prog("not: \\(b Bool). b,\nmain: nothing,");
 
