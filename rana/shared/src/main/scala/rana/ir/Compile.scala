@@ -3,6 +3,7 @@ package rana.ir
 import rana.Diag
 import rana.core.*
 import rana.eval.*
+import scala.collection.mutable
 
 /** Core to intermediate code: variables become (frame, slot) references, patterns become Switch/IfLit chains. */
 final class Compile(prog: Program, prims: String => Option[PrimDef]):
@@ -64,7 +65,13 @@ final class Compile(prog: Program, prims: String => Option[PrimDef]):
     case Core.Handle(comp, ops, pure, _) =>
       new MkHandle(expr(comp, sc), ops.map(_._1).toArray, ops.map(o => expr(o._2, sc)).toArray, ops.map(_._3).toArray,
         pure.map(p => expr(p._1, sc)).orNull, pure.exists(_._2))
-    case Core.Match(scrut, arms, _) => new Select(expr(scrut, sc), arms.map(expr(_, sc)).toArray)
+    case Core.Match(scrut, arms, _) =>
+      // equal arms (Opt's case of case shares an outer arm between inner arms) are translated once
+      val done = mutable.ArrayBuffer[(Core, Code)]()
+      val codes = arms.map { a =>
+        done.collectFirst { case (b, code) if (b eq a) || b == a => code }.getOrElse { val code = expr(a, sc); done += ((a, code)); code }
+      }
+      new Select(expr(scrut, sc), codes.toArray)
     case Core.Hole(h) =>
       if h.target == null then Diag.internal("unresolved implementation") else expr(h.target, sc)
     case Core.Perform(key, arity) => new Lit(performValue(key, arity))

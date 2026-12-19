@@ -167,13 +167,16 @@ final class Machine(val rt: Runtime):
     c match
       case r: Ref => th = lookup(r.depth, r.idx); mode = FORCE
       case a: App =>
-        a.f match
-          case g: Glob if g.th.value != null =>
-            val fv = g.th.value
+        // a function already known (an evaluated global, or a built-in placed by the compiler): no frame for it
+        val known = a.f match
+          case g: Glob => g.th.value
+          case l: Lit => l.v
+          case _ => null
+        known match
+          case fv: (Clo | PrimV) =>
             val m = fv match
               case cl: Clo => cl.arity - cl.have.length
               case p: PrimV => p.prim.arity - p.have.length
-              case _ => Int.MaxValue
             val n = a.args.length
             if n <= m then
               val args = new Array[Thunk](n)
@@ -186,9 +189,9 @@ final class Machine(val rt: Runtime):
               var i = 0
               while i < m do { args(i) = delay(a.args(i), e); i += 1 }
               applyTo(fv, args)
-          case f =>
+          case _ =>
             push(new KArgs(a.args, e))
-            c = f
+            c = a.f
       case l: Lit => v = l.v; mode = RET
       case g: Glob => th = g.th; mode = FORCE
       case s: Switch =>

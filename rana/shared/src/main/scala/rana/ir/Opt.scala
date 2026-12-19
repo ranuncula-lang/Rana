@@ -46,10 +46,9 @@ final class Opt(prog: Program):
     prog.defs.collect { case (k, GlobalDef.Value(b, _)) => k -> prog.preOptimized.getOrElse(k, b) }.toMap
 
   private val ctorGlobals: Map[String, CtorInfo] =
-    prog.defs.collect {
-      case (k, GlobalDef.Ctor(i)) => k -> i
-      case (k, GlobalDef.Value(Core.Con(i, _), _)) => k -> i
-    }.toMap
+    // (from `bodies`: with a Snapshot the prelude's code in prog.defs is only a placeholder)
+    prog.defs.collect { case (k, GlobalDef.Ctor(i)) => k -> i }.toMap ++
+      bodies.collect { case (k, Core.Con(i, _)) => k -> i }
 
   /** the constructor that code stands for, if it is one */
   private object ConOf:
@@ -190,6 +189,13 @@ final class Opt(prog: Program):
     case _ => false
 
   /** how often the variable occurs: 0, 1, or 2 for more (an occurrence under a lambda or a handler counts as 2) */
+  /** whether c introduces a variable (so that a copy would repeat its id) */
+  private def binds(c: Core): Boolean = c match
+    case _: Core.Lam | _: Core.Let | _: Core.Case | _: Core.Handle => true
+    case Core.App(f, as, _) => binds(f) || as.exists(binds)
+    case Core.Match(sc, arms, _) => binds(sc) || arms.exists(binds)
+    case _ => false
+
   private def occ(c: Core, id: Int): Int =
     var n = 0
     def go(c: Core, under: Boolean): Unit =
@@ -326,9 +332,11 @@ final class Opt(prog: Program):
     case Core.Let(bs, b) if !arms.exists(freeIn(_, bs.map(_._1).toSet)) =>
       Core.Let(bs, matchOn(b, arms, p, depth))
     // a match whose arms are all constants (`<` gives True or False from an Order): the outer arms go into it
-    // (an outer arm used by more than one inner arm is copied when it is small)
+    // (an outer arm used by more than one inner arm is copied when it is small, or shared when it binds nothing:
+    // Compile translates equal arms of a match once)
     case Core.Match(isc, iarms, ip) if iarms.forall { case ConOf(i) => i.arity == 0 && i.tag < arms.length; case _ => false } =>
       val tags = iarms.map { case ConOf(i) => i.tag; case _ => -1 }
-      val copied = tags.groupBy(identity).forall((t, ts) => ts.length == 1 || size(arms(t), maxSize + 1) <= maxSize)
+      val copied = tags.groupBy(identity).forall((t, ts) =>
+        ts.length == 1 || size(arms(t), maxSize + 1) <= maxSize || !binds(arms(t)))
       if copied then Core.Match(isc, tags.map(arms(_)), ip) else Core.Match(sc, arms, p)
     case _ => Core.Match(sc, arms, p)

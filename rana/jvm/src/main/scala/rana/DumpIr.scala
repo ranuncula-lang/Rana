@@ -63,6 +63,7 @@ object DumpCore:
     case Core.Hole(h) => if h.target == null then "?" else "?" + show(h.target)
     case Core.Perform(k, _) => "perform " + k
   def main(args: Array[String]): Unit =
+    if System.getenv("RANA_NO_SNAPSHOT") != null then Driver.useSnapshot = false
     val l = Driver.load(List((args(0), Platform0.read(args(0)))), ".")
     val p = if System.getenv("RANA_NO_OPT") != null then l.program else Opt.run(l.program)
     p.defs.foreach { case (k, GlobalDef.Value(b, _)) if k.contains(args(1)) => println(s"$k = ${show(b)}"); case _ => }
