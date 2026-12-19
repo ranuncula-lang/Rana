@@ -1,7 +1,7 @@
 package rana
 
-import rana.core.Program
-import rana.check.Checker
+import rana.core.{Core, GlobalDef, Program}
+import rana.check.{Checker, Snapshot}
 import rana.eval.*
 import rana.front.Desugar
 import rana.ir.Compile
@@ -96,8 +96,51 @@ object Driver:
       if differs then List(Diag.Warn(e.vpos, "W0010", s"the project spec ${e.value} differs from the version ${r(0)}.${r(1)} of the running Rana")) else Nil
     }
 
+  /** RANA_PHASES: the time of each phase of loading, on standard error (to measure startup) */
+  var phases: Boolean = false
+  private var phaseT0 = 0L
+  def phase(name: String): Unit =
+    if phases then
+      val t = System.nanoTime()
+      if phaseT0 != 0 then Platform.stderr(f"rana: phase $name%-16s ${(t - phaseT0) / 1e6}%7.1f ms\n")
+      phaseT0 = t
+
+  lazy val preludeSource: Source = new Source("<prelude>", PreludeSource.text)
+
+  /** whether the checked prelude is read from the snapshot made at build time (RANA_NO_SNAPSHOT=1 checks it at
+    * every start, to compare) */
+  var useSnapshot: Boolean = true
+  private lazy val snapshotBytes: Option[Array[Byte]] = Platform.preludeSnapshot()
+
+  /** a desugarer and a checker that have done the prelude, and the prelude's simplified code: from the snapshot,
+    * or None (no snapshot, or one made from another prelude) */
+  private def fromSnapshot(): Option[(Desugar, Checker, List[(String, Core)])] =
+    if !useSnapshot then None
+    else snapshotBytes.flatMap(b => Snapshot.read(b, PreludeSource.text, () => preludeSource))
+
+  /** the bytes of a snapshot of the checked prelude (rana.GenPrelude, at build time) */
+  def makeSnapshot(): Array[Byte] =
+    val ds = new Desugar
+    val prel = ds.lowerPrelude(preludeItems)
+    ds.warnings.clear()
+    val c = new Checker(ds)
+    c.checkPrelude(prel)
+    // every implementation of the prelude is finished: its code is in `codes`
+    c.globals.values.foreach {
+      case rana.check.Entry.EGroup(g) => g.insts.foreach(i =>
+        if i.state != rana.check.IState.Done || c.codes.get(i.islot).forall(_ == null) then
+          Diag.internal(s"the prelude implementation ${i.islot} is not finished"))
+      case _ =>
+    }
+    val prog = Program(c.codes.toVector.map((k, b) => k -> GlobalDef.Value(b, Pos.none)), None, c.preludeCtors.toMap)
+    val opt = new rana.ir.Opt(prog)
+    val optimized = c.codes.keys.toList.map(k => k -> opt.optimize(k))
+    // ids made by the simplifier stay below those the checker makes after the snapshot
+    c.idCounter = math.max(c.idCounter, opt.lastId + 1)
+    Snapshot.write(PreludeSource.text, preludeSource, ds, c, optimized)
+
   private lazy val preludeItems: List[Item] =
-    val src = new Source("<prelude>", PreludeSource.text)
+    val src = preludeSource
     val toks = Lexer.tokenize(src, internal = true)
     val tn = new TypeNames
     tn.collect(toks)
@@ -118,6 +161,9 @@ object Driver:
   /** Load a program from sources (file name, text). baseDir is the folder the paths of `libs` start from. */
   /** a test hook: sources may use internal names (`#Io.fetch` and the like), which programs cannot write */
   var internalNames: Boolean = false
+
+  /** whether core code is simplified before it is compiled (RANA_NO_OPT=1 turns it off, to compare) */
+  var optimize: Boolean = true
 
   /** whether the last error of load got the hint of S4 as a note */
   var s4Hinted = false
@@ -196,11 +242,13 @@ object Driver:
   var lastLibFiles: List[String] = Nil
 
   private def loadOnce(sources: List[(String, String)], baseDir: String, mode: Mode): Loaded =
+    phase("before load")
     lastLibFiles = Nil
     Extern.reset()
     Extern.baseDir = baseDir
     val warns = mutable.ListBuffer[Diag.Warn]()
     val toks = sources.map((n, t) => Lexer.tokenize(new Source(n, t), internal = internalNames))
+    phase("lex program")
     val types = new TypeNames
     toks.foreach(types.collect)
     def parseAll() = toks.map(Parser.parseSource(_, types))
@@ -288,15 +336,29 @@ object Driver:
       case _ :: b :: _ => err(b.pos, "E0602", "there are two `project { }`s (a program has at most one)")
     project.foreach(p => warns ++= checkProject(p))
     val entry = project.flatMap(_.entries.find(_.key == "entry")).map(e => (e.value, e.vpos))
-    val ds = new Desugar
-    val prel = ds.lowerPrelude(preludeItems)
-    ds.warnings.clear()
+    phase("parse program")
+    val snap = fromSnapshot()
+    phase("read snapshot")
+    val ds = snap.fold(new Desugar)(_._1)
+    val prel =
+      if snap.isDefined then Nil
+      else
+        val pi = preludeItems
+        phase("parse prelude")
+        val p = ds.lowerPrelude(pi)
+        ds.warnings.clear()
+        phase("desugar prelude")
+        p
     val xns = ds.lowerProgram(all)
-    val (prog, checker, cws) =
-      try Checker.check(ds, prel, xns, entry, needMain = mode == Mode.Run)
+    phase("desugar program")
+    val (prog0, checker, cws) =
+      try snap match
+        case Some((_, c, _)) => Checker.checkAfterPrelude(c, xns, entry, needMain = mode == Mode.Run)
+        case None => Checker.check(ds, prel, xns, entry, needMain = mode == Mode.Run)
       catch case e: Diag.Error =>
         e.warnings = (warns ++ ds.warnings).toList ++ e.warnings
         throw e
+    val prog = snap.fold(prog0)(sn => prog0.copy(preOptimized = sn._3.toMap))
     Loaded(prog, (warns ++ ds.warnings ++ cws).toList, checker.report.toList, checker.tests.toList, checker.preludeType,
       libSources.flatMap(_._3))
 
@@ -311,7 +373,14 @@ object Driver:
     val machine = new Machine(runtime)
     private val globals =
       val externs = prog.externs.map((k, x) => k -> new PrimDef(k, 0, 0, (_, _) => Extern.externValue(runtime, x)))
-      new Compile(prog, Prims.table(runtime) ++ externs).run()
+      phase("session")
+      val p2 = if optimize then rana.ir.Opt.run(prog) else rana.ir.Opt.unoptimized(prog)
+      phase("optimize")
+      val pt = new Prims.Table(runtime)
+      phase("built-ins")
+      val g = new Compile(p2, n => externs.get(n).orElse(pt.get(n))).run()
+      phase("compile")
+      g
 
     def start(): Status =
       prog.entry match

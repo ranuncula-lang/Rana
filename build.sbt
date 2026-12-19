@@ -7,6 +7,9 @@ ThisBuild / organization := "org.ranuncula"
 ThisBuild / version := "0.1.0-SNAPSHOT"
 ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-Wunused:imports")
 
+/** the snapshot of the checked prelude (rana.check.Snapshot), made by running rana.GenPrelude on the JVM build */
+lazy val preludeSnap = taskKey[File]("the snapshot of the checked prelude")
+
 lazy val rana = crossProject(JSPlatform, JVMPlatform)
   .crossType(CrossType.Full)
   .in(file("rana"))
@@ -35,9 +38,33 @@ lazy val rana = crossProject(JSPlatform, JVMPlatform)
     libraryDependencies ++= Seq("com.dylibso.chicory" % "runtime" % "1.7.5", "com.dylibso.chicory" % "compiler" % "1.7.5"),
     Compile / mainClass := Some("rana.Main"),
     run / fork := true,
-    run / javaOptions += "-Xss4m"
+    run / javaOptions += "-Xss4m",
+    preludeSnap := {
+      (Compile / compile).value
+      val classes = (Compile / classDirectory).value
+      val cp = (Compile / dependencyClasspath).value.files :+ classes
+      val out = (Compile / resourceManaged).value / "rana" / "prelude.snap"
+      val newest = (classes ** "*.class").get.map(_.lastModified).foldLeft(0L)(math.max)
+      if (!out.exists || out.lastModified < newest) {
+        val r = scala.sys.process.Process(Seq("java", "-Xss8m", "-cp", cp.mkString(java.io.File.pathSeparator),
+          "rana.GenPrelude", out.getPath)).!
+        if (r != 0) sys.error("rana.GenPrelude failed")
+      }
+      out
+    },
+    Compile / resourceGenerators += Def.task { Seq(preludeSnap.value) }.taskValue
   )
   .jsSettings(
+    Compile / sourceGenerators += Def.task {
+      // the snapshot of the checked prelude, made by the JVM build, as base64 (pieces below the JVM's limit on
+      // string constants)
+      val snap = (LocalProject("ranaJVM") / preludeSnap).value
+      val out = (Compile / sourceManaged).value / "rana" / "PreludeSnap.scala"
+      val b64 = java.util.Base64.getEncoder.encodeToString(IO.readBytes(snap))
+      val parts = b64.grouped(60000).map("\"" + _ + "\"").mkString(",\n    ")
+      IO.write(out, "package rana\n\nobject PreludeSnap:\n  def base64: String = Array(\n    " + parts + "\n  ).mkString\n")
+      Seq(out)
+    }.taskValue,
     scalaJSUseMainModuleInitializer := false,
     scalaJSLinkerConfig ~= {
       _.withESFeatures(_.withESVersion(org.scalajs.linker.interface.ESVersion.ES2022).withUseWebAssembly(true))

@@ -119,6 +119,9 @@ object Platform:
 
   /** module files given by the host (`provide`): the browser build reads no files */
   val provided = scala.collection.mutable.HashMap[String, Array[Byte]]()
+  /** the snapshot of the checked prelude, compiled into the build as base64 (rana.PreludeSnap, made by sbt from
+    * the JVM build's rana.GenPrelude) */
+  def preludeSnapshot(): Option[Array[Byte]] = Some(java.util.Base64.getDecoder.decode(rana.PreludeSnap.base64))
   def readModule(path: String): Either[SysErr, Array[Byte]] =
     provided.get(path).toRight(SysErr.Other(s"$path: the browser version cannot read files"))
   def realPath(path: String): String = path

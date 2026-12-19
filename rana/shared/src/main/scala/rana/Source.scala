@@ -3,8 +3,8 @@ package rana
 /** A source text, held as code points. Offsets count code points; columns are 1-based code point counts (as in the
   * reference "Diagnostics"). */
 final class Source(val name: String, val text: String):
-  val cps: Array[Int] = Cp.array(text)
-  val lineStarts: Array[Int] =
+  lazy val cps: Array[Int] = Cp.array(text)
+  lazy val lineStarts: Array[Int] =
     val b = scala.collection.mutable.ArrayBuffer(0)
     var i = 0
     while i < cps.length do

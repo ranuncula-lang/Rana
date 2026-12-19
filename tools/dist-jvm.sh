@@ -9,8 +9,11 @@ sbt -batch ranaJVM/package "export ranaJVM/Runtime/fullClasspath" | tail -1 > ra
 rm -rf dist/jvm dist/jvm-jlink
 mkdir -p dist/jvm/lib
 cp rana/jvm/target/scala-3.10.1/rana_3-*.jar dist/jvm/lib/rana.jar
+# the snapshot of the checked prelude is also in the jar; a file beside it is read faster at startup
+cp rana/jvm/target/scala-3.10.1/resource_managed/main/rana/prelude.snap dist/jvm/lib/prelude.snap
 tr ':' '\n' < rana/jvm/target/classpath.txt | grep '\.jar$' | xargs -I{} cp {} dist/jvm/lib/
-CP=$(cd dist/jvm && ls lib/*.jar | tr '\n' ':' | sed 's/:$//')
+# rana and the Scala library first: classes are looked up along the class path in order
+CP=$(cd dist/jvm && { ls lib/rana.jar lib/scala*.jar; ls lib/*.jar | grep -v -e 'lib/rana.jar' -e 'lib/scala'; } | tr '\n' ':' | sed 's/:$//')
 cat > dist/jvm/rana <<LAUNCH
 #!/bin/sh
 d=\$(dirname "\$0")
@@ -18,7 +21,7 @@ JAVA=\${JAVA:-java}
 [ -x "\$d/runtime/bin/java" ] && JAVA="\$d/runtime/bin/java"
 AOT=""
 [ -f "\$d/rana.aot" ] && [ -z "\${RANA_NO_AOT:-}" ] && AOT="-XX:AOTCache=\$d/rana.aot"
-exec "\$JAVA" -Xss4m -XX:+UseSerialGC -XX:TieredStopAtLevel=\${RANA_TIER:-4} \$AOT -cp "$(echo $CP | sed "s#lib/#\$d/lib/#g")" rana.Main "\$@"
+exec "\$JAVA" -Xss4m -XX:+UseSerialGC -XX:TieredStopAtLevel=\${RANA_TIER:-4} \$AOT -Drana.snapshot="\$d/lib/prelude.snap" -cp "$(echo $CP | sed "s#lib/#\$d/lib/#g")" rana.Main "\$@"
 LAUNCH
 chmod +x dist/jvm/rana
 cp -r dist/jvm dist/jvm-jlink
@@ -29,6 +32,6 @@ jlink --add-modules java.base,java.net.http,jdk.unsupported --strip-debug --no-h
 for d in dist/jvm dist/jvm-jlink; do
   J=java; [ -x $d/runtime/bin/java ] && J=$d/runtime/bin/java
   JAVA=$J RANA_NO_AOT=1 $J -XX:AOTCacheOutput=$d/rana.aot -Xss4m -XX:+UseSerialGC \
-    -cp "$(ls $d/lib/*.jar | tr '\n' ':')" rana.Main run tests/programs/08-effect-nested.rncl > /dev/null
+    -Drana.snapshot=$d/lib/prelude.snap -cp "$(echo $CP | sed "s#lib/#$d/lib/#g")" rana.Main run tests/programs/08-effect-nested.rncl > /dev/null
 done
 du -sh dist/jvm dist/jvm-jlink dist/jvm-jlink/runtime dist/jvm/rana.aot

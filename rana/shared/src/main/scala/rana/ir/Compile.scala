@@ -5,7 +5,7 @@ import rana.core.*
 import rana.eval.*
 
 /** Core to intermediate code: variables become (frame, slot) references, patterns become Switch/IfLit chains. */
-final class Compile(prog: Program, prims: Map[String, PrimDef]):
+final class Compile(prog: Program, prims: String => Option[PrimDef]):
   /** one thunk per global, created first so that code can point at them directly */
   val globals: Map[String, Thunk] = prog.defs.map((k, _) => k -> new Thunk(null, null, null)).toMap
 
@@ -15,7 +15,7 @@ final class Compile(prog: Program, prims: Map[String, PrimDef]):
     prog.defs.foreach { (k, d) =>
       val t = globals(k)
       d match
-        case GlobalDef.Value(body, _) => t.code = expr(body, Scope.top)
+        case GlobalDef.Value(body, _) => t.code = new Deferred(() => expr(body, Scope.top))
         case GlobalDef.Ctor(info) => t.value = ctorValue(info)
         case GlobalDef.EffOp(key, arity) => t.value = performValue(key, arity)
     }
@@ -45,7 +45,7 @@ final class Compile(prog: Program, prims: Map[String, PrimDef]):
     case Core.Local(id, p) => sc.ref(sc.vars.getOrElse(id, Diag.internal(s"unbound local at $p")))
     case Core.Global(name, p) => new Glob(name, globals.getOrElse(name, Diag.internal(s"no global $name at $p")))
     case Core.Prim(name, p) =>
-      val pd = prims.get(name).orElse(Prims.dynamic(name)).getOrElse(Diag.internal(s"no built-in $name at $p"))
+      val pd = prims(name).orElse(Prims.dynamic(name)).getOrElse(Diag.internal(s"no built-in $name at $p"))
       new Lit(if pd.arity == 0 then pd.fn(null, Machine.NoArgs) else new PrimV(pd, Machine.NoArgs))
     case Core.Lit(v) => new Lit(v)
     case Core.Con(info, _) => new Lit(ctorValue(info))

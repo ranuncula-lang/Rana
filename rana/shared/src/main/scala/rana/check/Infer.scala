@@ -696,7 +696,7 @@ trait Infer:
     }
 
   // ---- extern (reference "Extensions") ----
-  private val externCache = mutable.HashMap[Int, (Ty, Core)]()
+  private[rana] val externCache = mutable.HashMap[Int, (Ty, Core)]()
 
   def inferExtern(k: Int, p: Pos): (Ty, Core) =
     externCache.getOrElseUpdate(k, {

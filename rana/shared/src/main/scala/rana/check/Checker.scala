@@ -15,6 +15,8 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
   // ---- constructors: their run-time form ----
   private val ctorInfos = mutable.HashMap[String, CtorInfo]()     // constructor key (as in ctorTbl) -> info
   val preludeCtors = mutable.HashMap[String, CtorInfo]()
+  private[rana] def ctorInfosList: List[(String, CtorInfo)] = ctorInfos.toList
+  private[rana] def ctorInfosList_=(l: List[(String, CtorInfo)]): Unit = ctorInfos ++= l
 
   private def ctorInfo(c: CtorEntry): CtorInfo =
     ctorInfos.getOrElseUpdate(c.full, {
@@ -580,10 +582,16 @@ object Checker:
   /** check the prelude items and the program's namespaces */
   def check(ds: Desugar, prelude: List[XItem], nss: List[XNs], entry: Option[(String, Pos)], needMain: Boolean = true): (Program, Checker, List[Diag.Warn]) =
     val c = new Checker(ds)
-    if Record.on then Record.last = c
     c.checkPrelude(prelude)
+    rana.Driver.phase("check prelude")
+    checkAfterPrelude(c, nss, entry, needMain)
+
+  /** check the program's namespaces with a checker that has checked the prelude (or was restored from a Snapshot) */
+  def checkAfterPrelude(c: Checker, nss: List[XNs], entry: Option[(String, Pos)], needMain: Boolean): (Program, Checker, List[Diag.Warn]) =
+    if Record.on then Record.last = c
     try
       val r = c.checkSources(nss, entry, needMain)
+      rana.Driver.phase("check program")
       (c.program(r), c, c.warnings.toList)
     catch case e: Diag.Error =>
       e.warnings = c.warnings.toList

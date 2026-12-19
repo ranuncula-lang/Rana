@@ -95,9 +95,44 @@ object LibTests:
     go(lines)
     println(s"tokenize: ${total - fails}/$total passed")
 
+  /** checks of this implementation's own shortcuts: they must agree with what they stand for */
+  private def internal(): Unit =
+    // the lexer's ASCII part of the invisible characters (Lexer.isInvisible)
+    val ascii = (0 until 0x80).filter(c => rana.text.Grapheme.inRanges(rana.text.UnicodeData.invisible, c))
+    report("invisible ASCII characters", ascii == ((0 to 0x20) :+ 0x7f), ascii.map(c => f"$c%02x").mkString(" "))
+    // the snapshot of the checked prelude is there and matches this prelude
+    val snap = rana.platform.Platform.preludeSnapshot()
+    report("prelude snapshot", snap.exists(b => rana.check.Snapshot.read(b, PreludeSource.text, () => Driver.preludeSource).isDefined),
+      snap.fold("missing")(b => s"${b.length} bytes"))
+    // programs give the same results with and without the snapshot, and with and without the simplifier
+    val dir = new java.io.File("../../tests/programs")
+    val files = Option(dir.listFiles()).toList.flatten.filter(_.getName.endsWith(".rncl")).sortBy(_.getName)
+    def out(f: java.io.File, snapshot: Boolean, opt: Boolean): String =
+      Driver.useSnapshot = snapshot
+      Driver.optimize = opt
+      val buf = new StringBuilder
+      val o = new rana.eval.Output { def out(s: String) = buf ++= s; def err(s: String) = buf ++= s }
+      try buf ++= Driver.runSources(List((f.getPath, new String(java.nio.file.Files.readAllBytes(f.toPath), "UTF-8"))), o, f.getParent,
+        setup = rt => { rt.readLine = () => None; rt.readAll = () => Array.emptyByteArray }).text
+      catch
+        case e: Diag.Error => buf ++= e.render
+        case e: Diag.Runtime => buf ++= e.render
+        case e: rana.eval.ExitCode => buf ++= s"[exit ${e.code}]"
+      finally { Driver.useSnapshot = true; Driver.optimize = true }
+      buf.toString
+    files.foreach { f =>
+      val a = out(f, true, true)
+      val b = out(f, false, true)
+      val c = out(f, true, false)
+      val same = b == a && c == a
+      report(s"snapshot and simplifier: ${f.getName}", same,
+        if same then s"${a.length} characters" else s"with both: ${a.take(200)}\nno snapshot: ${b.take(200)}\nno simplifier: ${c.take(200)}")
+    }
+
   def main(args: Array[String]): Unit =
     args.headOption match
       case Some("large") => large()
       case Some("tokenize") => tokenize()
-      case _ => println("usage: LibTests large|tokenize")
+      case Some("internal") => internal()
+      case _ => println("usage: LibTests large|tokenize|internal")
     System.exit(if fails > 0 then 1 else 0)

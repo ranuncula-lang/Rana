@@ -235,6 +235,7 @@ final class Machine(val rt: Runtime):
           push(new KSelect(s, e))
           c = s.scrut
       case n: NoMatch => Diag.runtime(s"no arm of `case` matched the value (${n.where})")
+      case d: Deferred => c = d.get
 
   /** the value of a variable or global if it is already evaluated, else null */
   private def quick(code: Code): Value = code match
@@ -267,7 +268,7 @@ final class Machine(val rt: Runtime):
           e = new Env(k.fields, env)
           mode = EVAL
         case _ =>
-          if n > 0 then push(new KApply(k.fields))
+          if n > 0 then push(new KApply(k.fields.clone())) // a built-in may clear its argument array (Coll.take)
           c = arm
           e = env
           mode = EVAL

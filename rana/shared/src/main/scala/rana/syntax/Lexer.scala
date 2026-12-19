@@ -43,7 +43,9 @@ object Lexer:
     c == 0x0b || c == 0x0c || c == 0x85 || c == 0xa0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
       c == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000
 
-  private def isInvisible(c: Int) = Grapheme.inRanges(UnicodeData.invisible, c)
+  /** the table's ASCII part is U+0000..U+0020 and U+007F (tested in LibTests); the table itself is decoded only for
+    * other code points, which saves its decoding at startup */
+  private def isInvisible(c: Int) = if c < 0x80 then c <= 0x20 || c == 0x7f else Grapheme.inRanges(UnicodeData.invisible, c)
   private def isTag(c: Int) = c >= 0xe0020 && c <= 0xe007e
 
   /** offset and code point of a disallowed invisible character in cps(a until b). Only parts of emoji sequences are

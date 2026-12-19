@@ -29,6 +29,9 @@ object Main:
     throw new Exit(2)
 
   def main(argv: Array[String]): Unit =
+    if System.getenv("RANA_NO_OPT") != null then Driver.optimize = false
+    if System.getenv("RANA_NO_SNAPSHOT") != null then Driver.useSnapshot = false
+    if System.getenv("RANA_PHASES") != null then { Driver.phases = true; Driver.phase("start") }
     val code =
       try run(argv.toList)
       catch case e: Exit => e.code
@@ -120,6 +123,8 @@ object Main:
     val code =
       try
         val r = Driver.runSources(sources, StdOutput, base, mode, progArgs, maxMemory)
+        Platform.flush()
+        Driver.phase("run")
         warnings = r.warnings
         showWarnings()
         if !r.ioRan then out(r.text)

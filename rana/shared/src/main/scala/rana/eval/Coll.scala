@@ -101,6 +101,12 @@ object Coll:
   private val appCodes: Array[Code] = Array.tabulate(8)(n => new App(new Ref(0, 0), Array.tabulate[Code](n)(i => new Ref(0, i + 1))))
   def lazyApp(f: Thunk, args: Thunk*): Thunk =
     new Thunk(appCodes(args.length), new Env((f +: args).toArray, null), null)
+  def lazyApp(f: Thunk, a: Thunk): Thunk = new Thunk(appCodes(1), new Env(Array(f, a), null), null)
+  def lazyApp(f: Thunk, a: Thunk, b: Thunk): Thunk = new Thunk(appCodes(2), new Env(Array(f, a, b), null), null)
+
+  /** an argument of a built-in, cleared in the argument array (a fresh array for each call) so that the head of a
+    * long list being consumed is not kept alive by it */
+  def take(a: Array[Thunk], i: Int): Thunk = { val t = a(i); a(i) = null; t }
 
   def whnf(m: Machine, k: Thunk): Thunk = { m.force(k); k }
 
@@ -142,147 +148,195 @@ object Coll:
         else { if keepBoth then out += a(i); i += 1; j += 1 }
     ofSorted(out.result())
 
-  /** name -> (arity, lazy argument positions, implementation) */
-  def table(rt: Runtime): List[(String, Int, List[Int], (Machine, Array[Thunk]) => Value)] =
+  /** the built-ins on collections: name -> (name, arity, lazy argument positions, implementation), made when a
+    * program first uses one (the functions of all of them cost time to set up when the JVM starts) */
+  final class Table(rt: Runtime, prims: String => Option[PrimDef]):
+    def self(n: String): Thunk = Thunk.done(new PrimV(prims(n).get, Machine.NoArgs))
     def tv(t: Tree): Value = new TreeV(t)
     val unitTh = Thunk.done(rt.unit)
     def maybe(t: Thunk): Value = if t == null then rt.none else rt.some(t)
     val keep: (Thunk, Thunk) => Thunk = (nv, _) => nv
     val old: (Thunk, Thunk) => Thunk = (_, ov) => ov
-    lazy val selfs: Map[String, PrimDef] = list.map((n, k, lz, f) => n -> new PrimDef(n, k, Prims.strictBits(k, lz), f)).toMap
-    def self(n: String): Thunk = Thunk.done(new PrimV(selfs(n), Machine.NoArgs))
+    lazy val self_0 = self("#List.filter")
+    lazy val self_1 = self("#List.map")
+    lazy val self_2 = self("#List.range-until")
+    lazy val self_3 = self("#List.unique")
+    lazy val self_4 = self("List.range")
     def strictFold(m: Machine, f: Thunk, a: Thunk, xs: Iterable[Thunk]): Value =
       var acc = a
       xs.foreach(x => acc = whnf(m, lazyApp(f, acc, x)))
       m.tailForce(acc)
-    lazy val list: List[(String, Int, List[Int], (Machine, Array[Thunk]) => Value)] = List(
-      ("List.range", 2, Nil, (m, a) =>
-        val x = m.force(a(0)).asInstanceOf[Num]
-        if Num.compare(x, m.force(a(1)).asInstanceOf[Num]) > 0 then rt.nil
-        else rt.cons(a(0), lazyApp(self("List.range"), Thunk.done(Num.add(x, Num.one)), a(1)))),
-      ("#List.range-until", 2, Nil, (m, a) =>
-        val x = m.force(a(0)).asInstanceOf[Num]
-        if Num.compare(x, m.force(a(1)).asInstanceOf[Num]) >= 0 then rt.nil
-        else rt.cons(a(0), lazyApp(self("#List.range-until"), Thunk.done(Num.add(x, Num.one)), a(1)))),
-      ("#List.map", 2, List(0), (m, a) =>
-        val k = uncons(m, a(1))
-        if k == null then rt.nil else rt.cons(lazyApp(a(0), k.fields(0)), lazyApp(self("#List.map"), a(0), k.fields(1)))),
-      ("#List.filter", 2, Nil, (m, a) =>
-        val p = m.force(a(0))
-        var t = a(1)
-        var r: Value = null
-        while r == null do
-          val k = uncons(m, t)
-          if k == null then r = rt.nil
-          else if toBool(m.apply(p, Array(k.fields(0)))) then r = rt.cons(k.fields(0), lazyApp(self("#List.filter"), a(0), k.fields(1)))
-          else t = k.fields(1)
-        r),
-      ("#List.unique", 3, Nil, (m, a) =>
-        val c = a(0)
-        var seen = tree(m, a(1))
-        var t = a(2)
-        var r: Value = null
-        while r == null do
-          val k = uncons(m, t)
-          if k == null then r = rt.nil
-          else if find(m, c, k.fields(0), seen) != null then t = k.fields(1)
-          else
-            seen = insert(m, c, old, k.fields(0), unitTh, seen)
-            r = rt.cons(k.fields(0), lazyApp(self("#List.unique"), c, Thunk.done(tv(seen)), k.fields(1)))
-        r),
-      ("#List.back-info", 2, Nil, (m, a) =>
-        val k = Num.truncB(m.force(a(0)).asInstanceOf[Num])
-        val n = rana.platform.Platform.big.toLong(k).toInt
-        val xs = items(m, a(1))
-        rt.pair(Thunk.done(Num.small(xs.length)), Thunk.done(rt.listOf(xs.drop(math.max(0, xs.length - n)))))),
-      ("#List.length", 1, Nil, (m, a) =>
-        var n = 0L
-        var k = uncons(m, a(0))
-        while k != null do { n += 1; k = uncons(m, k.fields(1)) }
-        Num.small(n)),
-      ("#List.reverse", 1, Nil, (m, a) =>
-        var acc: Value = rt.nil
-        var k = uncons(m, a(0))
-        while k != null do { acc = rt.cons(k.fields(0), Thunk.done(acc)); k = uncons(m, k.fields(1)) }
-        acc),
-      ("#List.fold", 3, List(0, 1), (m, a) =>
-        var acc = a(1)
-        var k = uncons(m, a(2))
-        while k != null do { acc = whnf(m, lazyApp(a(0), acc, k.fields(0))); k = uncons(m, k.fields(1)) }
-        m.tailForce(acc)),
-      ("List.sort-by", 2, Nil, (m, a) =>
-        val xs = items(m, a(1)).toArray
-        val sorted = xs.sortWith((x, y) => ord(m, a(0), x, y) < 0) // stable (merge sort)
-        rt.listOf(sorted)),
-      ("#List.best", 3, Nil, (m, a) =>
-        val o = rana.platform.Platform.big.toLong(Num.truncB(m.force(a(1)).asInstanceOf[Num])).toInt
-        val xs = items(m, a(2))
-        if xs.isEmpty then rt.none
-        else rt.some(xs.tail.foldLeft(xs.head)((best, y) => if ord(m, a(0), y, best) == o then y else best))),
-    )
-    List[(String, Int, List[Int], (Machine, Array[Thunk]) => Value)](
-      ("Map.empty", 0, Nil, (_, _) => tv(null)),
-      ("Map.singleton", 2, List(1), (_, a) => tv(new Tree(1, a(0), a(1), null, null))),
-      ("#Map.insert-with", 5, List(1, 3), (m, a) =>
-        tv(insert(m, a(0), (nv, ov) => lazyApp(a(1), nv, ov), a(2), a(3), tree(m, a(4))))),
-      ("#Map.insert", 4, List(2), (m, a) => tv(insert(m, a(0), keep, a(1), a(2), tree(m, a(3))))),
-      ("#Map.remove", 3, Nil, (m, a) => tv(remove(m, a(0), a(1), tree(m, a(2))))),
-      ("#Map.update", 4, List(1), (m, a) =>
-        val t = tree(m, a(3))
-        val cur = find(m, a(0), a(2), t)
-        toMaybe(m.apply(m.force(a(1)), Array(Thunk.done(maybe(cur))))) match
-          case null => tv(remove(m, a(0), a(2), t))
-          case v => tv(insert(m, a(0), keep, a(2), v, t))),
-      ("#Map.get", 3, Nil, (m, a) => maybe(find(m, a(0), a(1), tree(m, a(2))))),
-      ("#Map.has?", 3, Nil, (m, a) => rt.bool(find(m, a(0), a(1), tree(m, a(2))) != null)),
-      ("#Map.size", 1, Nil, (m, a) => Num.small(size(tree(m, a(0))))),
-      ("Map.to-pairs", 1, Nil, (m, a) => rt.listOf(toList(tree(m, a(0))).map((k, v) => Thunk.done(rt.pair(k, v))))),
-      ("Map.keys", 1, Nil, (m, a) => rt.listOf(toList(tree(m, a(0))).map(_._1))),
-      ("#Map.values", 1, Nil, (m, a) => rt.listOf(toList(tree(m, a(0))).map(_._2))),
-      ("#Map.map", 2, List(0), (m, a) =>
-        def go(t: Tree): Tree = if t == null then null else new Tree(t.size, t.k, lazyApp(a(0), t.v), go(t.l), go(t.r))
-        tv(go(tree(m, a(1))))),
-      ("#Map.map-with-key", 2, List(0), (m, a) =>
-        def go(t: Tree): Tree = if t == null then null else new Tree(t.size, t.k, lazyApp(a(0), t.k, t.v), go(t.l), go(t.r))
-        tv(go(tree(m, a(1))))),
-      ("#Map.filter-with-key", 2, Nil, (m, a) =>
-        val p = m.force(a(0))
-        tv(ofSorted(toList(tree(m, a(1))).filter((k, v) => toBool(m.apply(p, Array(k, v))))))),
-      ("#Map.filter", 2, Nil, (m, a) =>
-        val p = m.force(a(0))
-        tv(ofSorted(toList(tree(m, a(1))).filter((_, v) => toBool(m.apply(p, Array(v))))))),
-      ("#Map.from-list-with", 3, List(1), (m, a) =>
-        tv(items(m, a(2)).foldLeft(null: Tree) { (t, p) =>
-          val (k, v) = toPair(m, p)
-          insert(m, a(0), (nv, ov) => lazyApp(a(1), nv, ov), whnf(m, k), v, t)
-        })),
-      ("#Map.from-list", 2, Nil, (m, a) =>
-        tv(items(m, a(1)).foldLeft(null: Tree) { (t, p) =>
-          val (k, v) = toPair(m, p)
-          insert(m, a(0), keep, whnf(m, k), v, t)
-        })),
-      ("#Map.union-with", 4, List(1), (m, a) =>
-        tv(toList(tree(m, a(3))).foldLeft(tree(m, a(2))) { case (t, (k, v)) =>
-          insert(m, a(0), (bv, av) => lazyApp(a(1), av, bv), k, v, t)
-        })),
-      ("Set.empty", 0, Nil, (_, _) => tv(null)),
-      ("Set.singleton", 1, Nil, (_, a) => tv(new Tree(1, a(0), unitTh, null, null))),
-      ("#Set.from-list", 2, Nil, (m, a) =>
-        tv(items(m, a(1)).foldLeft(null: Tree)((t, x) => insert(m, a(0), old, whnf(m, x), unitTh, t)))),
-      ("#Set.insert", 3, Nil, (m, a) => tv(insert(m, a(0), old, a(1), unitTh, tree(m, a(2))))),
-      ("#Set.remove", 3, Nil, (m, a) => tv(remove(m, a(0), a(1), tree(m, a(2))))),
-      ("#Set.has?", 3, Nil, (m, a) => rt.bool(find(m, a(0), a(1), tree(m, a(2))) != null)),
-      ("#Set.size", 1, Nil, (m, a) => Num.small(size(tree(m, a(0))))),
-      ("#Set.to-list", 1, Nil, (m, a) => rt.listOf(toList(tree(m, a(0))).map(_._1))),
-      ("#Set.union", 3, Nil, (m, a) => tv(merge(m, a(0), true, true, true, toList(tree(m, a(1))), toList(tree(m, a(2)))))),
-      ("#Set.intersection", 3, Nil, (m, a) => tv(merge(m, a(0), false, false, true, toList(tree(m, a(1))), toList(tree(m, a(2)))))),
-      ("#Set.difference", 3, Nil, (m, a) => tv(merge(m, a(0), true, false, false, toList(tree(m, a(1))), toList(tree(m, a(2)))))),
-      ("#Set.subset?", 3, Nil, (m, a) =>
-        val x = tree(m, a(1))
-        val y = tree(m, a(2))
-        rt.bool(size(x) <= size(y) && toList(x).forall((k, _) => find(m, a(0), k, y) != null))),
-      ("#Set.filter", 2, Nil, (m, a) =>
-        val p = m.force(a(0))
-        tv(ofSorted(toList(tree(m, a(1))).filter((k, _) => toBool(m.apply(p, Array(k))))))),
-      ("#Set.fold", 3, List(0, 1), (m, a) => strictFold(m, a(0), a(1), toList(tree(m, a(2))).map(_._1))),
-    ) ++ list
+    def entry(name: String): (String, Int, List[Int], (Machine, Array[Thunk]) => Value) = name match
+      case "List.range" =>
+        ("List.range", 2, Nil, (m, a) =>
+          val x = m.force(a(0)).asInstanceOf[Num]
+          if Num.compare(x, m.force(a(1)).asInstanceOf[Num]) > 0 then rt.nil
+          else rt.cons(a(0), lazyApp(self_4, Thunk.done(Num.add(x, Num.one)), a(1))))
+      case "#List.range-until" =>
+        ("#List.range-until", 2, Nil, (m, a) =>
+          val x = m.force(a(0)).asInstanceOf[Num]
+          if Num.compare(x, m.force(a(1)).asInstanceOf[Num]) >= 0 then rt.nil
+          else rt.cons(a(0), lazyApp(self_2, Thunk.done(Num.add(x, Num.one)), a(1))))
+      case "#List.map" =>
+        ("#List.map", 2, List(0), (m, a) =>
+          val k = uncons(m, a(1))
+          if k == null then rt.nil else rt.cons(lazyApp(a(0), k.fields(0)), lazyApp(self_1, a(0), k.fields(1))))
+      case "#List.filter" =>
+        ("#List.filter", 2, Nil, (m, a) =>
+          val p = m.force(a(0))
+          var t = a(1)
+          var r: Value = null
+          while r == null do
+            val k = uncons(m, t)
+            if k == null then r = rt.nil
+            else if toBool(m.apply(p, Array(k.fields(0)))) then r = rt.cons(k.fields(0), lazyApp(self_0, a(0), k.fields(1)))
+            else t = k.fields(1)
+          r)
+      case "#List.unique" =>
+        ("#List.unique", 3, Nil, (m, a) =>
+          val c = a(0)
+          var seen = tree(m, a(1))
+          var t = a(2)
+          var r: Value = null
+          while r == null do
+            val k = uncons(m, t)
+            if k == null then r = rt.nil
+            else if find(m, c, k.fields(0), seen) != null then t = k.fields(1)
+            else
+              seen = insert(m, c, old, k.fields(0), unitTh, seen)
+              r = rt.cons(k.fields(0), lazyApp(self_3, c, Thunk.done(tv(seen)), k.fields(1)))
+          r)
+      case "#List.back-info" =>
+        ("#List.back-info", 2, Nil, (m, a) =>
+          val k = Num.truncB(m.force(a(0)).asInstanceOf[Num])
+          val n = rana.platform.Platform.big.toLong(k).toInt
+          val xs = items(m, a(1))
+          rt.pair(Thunk.done(Num.small(xs.length)), Thunk.done(rt.listOf(xs.drop(math.max(0, xs.length - n))))))
+      case "#List.length" =>
+        ("#List.length", 1, Nil, (m, a) =>
+          var n = 0L
+          var k = uncons(m, a(0))
+          while k != null do { n += 1; k = uncons(m, k.fields(1)) }
+          Num.small(n))
+      case "#List.reverse" =>
+        ("#List.reverse", 1, Nil, (m, a) =>
+          var acc: Value = rt.nil
+          var k = uncons(m, a(0))
+          while k != null do { acc = rt.cons(k.fields(0), Thunk.done(acc)); k = uncons(m, k.fields(1)) }
+          acc)
+      case "#List.fold" =>
+        ("#List.fold", 3, List(0, 1), (m, a) =>
+          var acc = a(1)
+          val f = a(0)
+          var k = uncons(m, take(a, 2))
+          while k != null do { acc = whnf(m, lazyApp(f, acc, k.fields(0))); k = uncons(m, k.fields(1)) }
+          m.tailForce(acc))
+      case "List.sort-by" =>
+        ("List.sort-by", 2, Nil, (m, a) =>
+          val xs = items(m, a(1)).toArray
+          val sorted = xs.sortWith((x, y) => ord(m, a(0), x, y) < 0) // stable (merge sort)
+          rt.listOf(sorted))
+      case "#List.best" =>
+        ("#List.best", 3, Nil, (m, a) =>
+          val o = rana.platform.Platform.big.toLong(Num.truncB(m.force(a(1)).asInstanceOf[Num])).toInt
+          val xs = items(m, a(2))
+          if xs.isEmpty then rt.none
+          else rt.some(xs.tail.foldLeft(xs.head)((best, y) => if ord(m, a(0), y, best) == o then y else best)))
+      case "Map.empty" =>
+        ("Map.empty", 0, Nil, (_, _) => tv(null))
+      case "Map.singleton" =>
+        ("Map.singleton", 2, List(1), (_, a) => tv(new Tree(1, a(0), a(1), null, null)))
+      case "#Map.insert-with" =>
+        ("#Map.insert-with", 5, List(1, 3), (m, a) =>
+          tv(insert(m, a(0), (nv, ov) => lazyApp(a(1), nv, ov), a(2), a(3), tree(m, a(4)))))
+      case "#Map.insert" =>
+        ("#Map.insert", 4, List(2), (m, a) => tv(insert(m, a(0), keep, a(1), a(2), tree(m, a(3)))))
+      case "#Map.remove" =>
+        ("#Map.remove", 3, Nil, (m, a) => tv(remove(m, a(0), a(1), tree(m, a(2)))))
+      case "#Map.update" =>
+        ("#Map.update", 4, List(1), (m, a) =>
+          val t = tree(m, a(3))
+          val cur = find(m, a(0), a(2), t)
+          toMaybe(m.apply(m.force(a(1)), Array(Thunk.done(maybe(cur))))) match
+            case null => tv(remove(m, a(0), a(2), t))
+            case v => tv(insert(m, a(0), keep, a(2), v, t)))
+      case "#Map.get" =>
+        ("#Map.get", 3, Nil, (m, a) => maybe(find(m, a(0), a(1), tree(m, a(2)))))
+      case "#Map.has?" =>
+        ("#Map.has?", 3, Nil, (m, a) => rt.bool(find(m, a(0), a(1), tree(m, a(2))) != null))
+      case "#Map.size" =>
+        ("#Map.size", 1, Nil, (m, a) => Num.small(size(tree(m, a(0)))))
+      case "Map.to-pairs" =>
+        ("Map.to-pairs", 1, Nil, (m, a) => rt.listOf(toList(tree(m, a(0))).map((k, v) => Thunk.done(rt.pair(k, v)))))
+      case "Map.keys" =>
+        ("Map.keys", 1, Nil, (m, a) => rt.listOf(toList(tree(m, a(0))).map(_._1)))
+      case "#Map.values" =>
+        ("#Map.values", 1, Nil, (m, a) => rt.listOf(toList(tree(m, a(0))).map(_._2)))
+      case "#Map.map" =>
+        ("#Map.map", 2, List(0), (m, a) =>
+          def go(t: Tree): Tree = if t == null then null else new Tree(t.size, t.k, lazyApp(a(0), t.v), go(t.l), go(t.r))
+          tv(go(tree(m, a(1)))))
+      case "#Map.map-with-key" =>
+        ("#Map.map-with-key", 2, List(0), (m, a) =>
+          def go(t: Tree): Tree = if t == null then null else new Tree(t.size, t.k, lazyApp(a(0), t.k, t.v), go(t.l), go(t.r))
+          tv(go(tree(m, a(1)))))
+      case "#Map.filter-with-key" =>
+        ("#Map.filter-with-key", 2, Nil, (m, a) =>
+          val p = m.force(a(0))
+          tv(ofSorted(toList(tree(m, a(1))).filter((k, v) => toBool(m.apply(p, Array(k, v)))))))
+      case "#Map.filter" =>
+        ("#Map.filter", 2, Nil, (m, a) =>
+          val p = m.force(a(0))
+          tv(ofSorted(toList(tree(m, a(1))).filter((_, v) => toBool(m.apply(p, Array(v)))))))
+      case "#Map.from-list-with" =>
+        ("#Map.from-list-with", 3, List(1), (m, a) =>
+          tv(items(m, a(2)).foldLeft(null: Tree) { (t, p) =>
+            val (k, v) = toPair(m, p)
+            insert(m, a(0), (nv, ov) => lazyApp(a(1), nv, ov), whnf(m, k), v, t)
+          }))
+      case "#Map.from-list" =>
+        ("#Map.from-list", 2, Nil, (m, a) =>
+          tv(items(m, a(1)).foldLeft(null: Tree) { (t, p) =>
+            val (k, v) = toPair(m, p)
+            insert(m, a(0), keep, whnf(m, k), v, t)
+          }))
+      case "#Map.union-with" =>
+        ("#Map.union-with", 4, List(1), (m, a) =>
+          tv(toList(tree(m, a(3))).foldLeft(tree(m, a(2))) { case (t, (k, v)) =>
+            insert(m, a(0), (bv, av) => lazyApp(a(1), av, bv), k, v, t)
+          }))
+      case "Set.empty" =>
+        ("Set.empty", 0, Nil, (_, _) => tv(null))
+      case "Set.singleton" =>
+        ("Set.singleton", 1, Nil, (_, a) => tv(new Tree(1, a(0), unitTh, null, null)))
+      case "#Set.from-list" =>
+        ("#Set.from-list", 2, Nil, (m, a) =>
+          tv(items(m, a(1)).foldLeft(null: Tree)((t, x) => insert(m, a(0), old, whnf(m, x), unitTh, t))))
+      case "#Set.insert" =>
+        ("#Set.insert", 3, Nil, (m, a) => tv(insert(m, a(0), old, a(1), unitTh, tree(m, a(2)))))
+      case "#Set.remove" =>
+        ("#Set.remove", 3, Nil, (m, a) => tv(remove(m, a(0), a(1), tree(m, a(2)))))
+      case "#Set.has?" =>
+        ("#Set.has?", 3, Nil, (m, a) => rt.bool(find(m, a(0), a(1), tree(m, a(2))) != null))
+      case "#Set.size" =>
+        ("#Set.size", 1, Nil, (m, a) => Num.small(size(tree(m, a(0)))))
+      case "#Set.to-list" =>
+        ("#Set.to-list", 1, Nil, (m, a) => rt.listOf(toList(tree(m, a(0))).map(_._1)))
+      case "#Set.union" =>
+        ("#Set.union", 3, Nil, (m, a) => tv(merge(m, a(0), true, true, true, toList(tree(m, a(1))), toList(tree(m, a(2))))))
+      case "#Set.intersection" =>
+        ("#Set.intersection", 3, Nil, (m, a) => tv(merge(m, a(0), false, false, true, toList(tree(m, a(1))), toList(tree(m, a(2))))))
+      case "#Set.difference" =>
+        ("#Set.difference", 3, Nil, (m, a) => tv(merge(m, a(0), true, false, false, toList(tree(m, a(1))), toList(tree(m, a(2))))))
+      case "#Set.subset?" =>
+        ("#Set.subset?", 3, Nil, (m, a) =>
+          val x = tree(m, a(1))
+          val y = tree(m, a(2))
+          rt.bool(size(x) <= size(y) && toList(x).forall((k, _) => find(m, a(0), k, y) != null)))
+      case "#Set.filter" =>
+        ("#Set.filter", 2, Nil, (m, a) =>
+          val p = m.force(a(0))
+          tv(ofSorted(toList(tree(m, a(1))).filter((k, _) => toBool(m.apply(p, Array(k)))))))
+      case "#Set.fold" =>
+        ("#Set.fold", 3, List(0, 1), (m, a) => strictFold(m, a(0), a(1), toList(tree(m, a(2))).map(_._1)))
+      case _ => null

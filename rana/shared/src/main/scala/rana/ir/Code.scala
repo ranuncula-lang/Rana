@@ -32,6 +32,13 @@ final class MkHandle(val comp: Code, val keys: Array[String], val fns: Array[Cod
   * other value (a function in the Scott form), the value applied to the arms. */
 final class Select(val scrut: Code, val arms: Array[Code]) extends Code
 
+/** the code of a global, compiled when it is first evaluated (most of the prelude is never used by a program) */
+final class Deferred(make: () => Code) extends Code:
+  private var code: Code = null
+  def get: Code =
+    if code == null then code = make()
+    code
+
 object Code:
   /** text of code, for debugging (RANA_DUMP_IR) */
   def show(c: Code): String = c match
@@ -46,3 +53,5 @@ object Code:
     case s: IfLit => s"(iflit ${show(s.scrut)} => ${show(s.onMatch)} | ${show(s.onFail)})"
     case n: NoMatch => "<no match>"
     case h: MkHandle => s"(handle ${show(h.comp)} ${h.keys.mkString(" ")})"
+    case d: Deferred => show(d.get)
+    case s: Select => s"(select ${show(s.scrut)} ${s.arms.map(show).mkString(" | ")})"

@@ -56,7 +56,7 @@ trait Expand:
     val t = E.Var((if info.path.isEmpty then preludePrefix else rootPrefix) + info.full, p)
     if info.nparams == 0 then t else E.App(t, List.fill(info.nparams)(E.Var("_", p)), p)
 
-  private var freshCounter = 0
+  private[rana] var freshCounter = 0
   def fresh(base: String): String = { freshCounter += 1; s"#$base$freshCounter" }
 
   def patText(p: XPat, top: Boolean = true): String = p match
@@ -72,8 +72,8 @@ trait Expand:
 
   def preludeCtor(n: String): CtorEntry = ctorTbl.getOrElse(n, Diag.internal(n + " is missing"))
 
-  private var backMax = 0
-  private var backName = ""
+  private[rana] var backMax = 0
+  private[rana] var backName = ""
 
   def convPat(locals: List[String], p: FPat): XPat = p match
     case FPat.PWild(_) => PWild

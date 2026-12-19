@@ -43,7 +43,7 @@ final class Desugar:
   object derivedCompare:
     def contains(e: E): Boolean = derivedCompareDefs.exists(_ eq e)
 
-  private var counter = 0
+  private[rana] var counter = 0
   private def fresh(base: String): String = { counter += 1; s"#$base$counter" }
   private def syntaxErr(p: Pos, code: String, msg: String): Nothing = Diag.syntax(p, code, msg)
 
@@ -145,7 +145,7 @@ final class Desugar:
     case Pat.PList(front, rest, back, pos) => FPat.PList(front.map(lowerPat(al, _)), rest, back.map(lowerPat(al, _)), pos)
 
   // ---- expressions ----
-  private var inArm = false
+  private[rana] var inArm = false
 
   def lower(al: Aliases, e: Expr): E =
     def lo(x: Expr) = lower(al, x)

@@ -75,6 +75,17 @@ object Platform:
     val r = java.nio.file.Paths.get(rel)
     // as OCaml's Filename.concat: no normalization, so `..` stays in the names shown
     if r.isAbsolute then rel else if dir.endsWith("/") then dir + rel else dir + "/" + rel
+  /** the snapshot of the checked prelude (made at build time by rana.GenPrelude): the file that the system property
+    * rana.snapshot names (the launchers of dist/ point to a copy beside the jars: reading a file is faster at
+    * startup than reading a resource of a jar), else the resource in the jar */
+  def preludeSnapshot(): Option[Array[Byte]] =
+    val file = System.getProperty("rana.snapshot")
+    if file != null && java.nio.file.Files.isRegularFile(java.nio.file.Paths.get(file)) then
+      Some(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(file)))
+    else
+      Option(getClass.getResourceAsStream("/rana/prelude.snap")).map { in =>
+        try in.readAllBytes() finally in.close()
+      }
   def readModule(path: String): Either[SysErr, Array[Byte]] = readFileBytes(path)
   def realPath(path: String): String =
     try java.nio.file.Paths.get(path).toRealPath().toString catch case _: java.io.IOException => path

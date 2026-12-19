@@ -27,7 +27,7 @@ final class Instance(val igroup: Group, val iderived: Boolean, val islot: String
 
 /** the dictionary arguments of one top-level definition or implementation (local ids made on demand) */
 final class DictFrame(fresh: () => Int):
-  private val ids = mutable.ArrayBuffer[Int]()
+  private[rana] val ids = mutable.ArrayBuffer[Int]()
   def id(i: Int): Int =
     while ids.length <= i do ids += fresh()
     ids(i)
@@ -129,10 +129,10 @@ trait CheckBase:
   var preludeTenv: Map[String, TDef] = null
   var curDicts: DictFrame = null
 
-  private var idCounter = 0
+  private[rana] var idCounter = 0
   def freshId(): Int = { idCounter += 1; idCounter }
 
-  private var slotCounter = 0
+  private[rana] var slotCounter = 0
   /** a new global slot; the key is unique */
   def newSlot(name: String): String =
     if !codes.contains(name) then { codes(name) = null; name }

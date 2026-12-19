@@ -42,7 +42,7 @@ final class UnifyFail extends Exception(null, null, false, false)
 object Types:
   val generic: Int = Int.MaxValue
 
-  private var counter = 0
+  private[rana] var counter = 0
   def freshVar(level: Int, hint: String = null): TVar = { counter += 1; new TVar(counter, level, hint) }
   def newRigid(name: String): TRigid = { counter += 1; new TRigid(counter, name) }
 

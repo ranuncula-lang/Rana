@@ -131,6 +131,9 @@ object CaseRunner:
     else (false, "no ;; expect: or ;; error: (or ;; out: lines) on the first line")
 
   def main(args: Array[String]): Unit =
+    // RANA_NO_SNAPSHOT=1 / RANA_NO_OPT=1: check the prelude at every load / no simplifier (to compare)
+    if System.getenv("RANA_NO_SNAPSHOT") != null then Driver.useSnapshot = false
+    if System.getenv("RANA_NO_OPT") != null then Driver.optimize = false
     val dir = args(0)
     val prefix = if args.length > 1 then args(1) else ""
     val files = Option(new java.io.File(dir).list()).map(_.toList).getOrElse(Nil).filter { f =>
