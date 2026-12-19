@@ -73,6 +73,9 @@ object Driver:
   private val s4Codes = Set("E0296", "E0451", "E0407", "E0262", "E0408", "E0409")
 
   /** Load a program from sources (file name, text). baseDir is the folder the paths of `libs` start from. */
+  /** a test hook: sources may use internal names (`#Io.fetch` and the like), which programs cannot write */
+  var internalNames: Boolean = false
+
   def load(sources: List[(String, String)], baseDir: String = ".", mode: Mode = Mode.Run): Loaded =
     try loadOnce(sources, baseDir, mode)
     catch
@@ -138,7 +141,7 @@ object Driver:
     Extern.reset()
     Extern.baseDir = baseDir
     val warns = mutable.ListBuffer[Diag.Warn]()
-    val toks = sources.map((n, t) => Lexer.tokenize(new Source(n, t)))
+    val toks = sources.map((n, t) => Lexer.tokenize(new Source(n, t), internal = internalNames))
     val types = new TypeNames
     toks.foreach(types.collect)
     def parseAll() = toks.map(Parser.parseSource(_, types))

@@ -1,3 +1,4 @@
+; uses internal names (the hosts enable them for this test)
 ; an operation that finishes later: the machine stops, JavaScript waits for the Promise, then the run continues
 project { entry: Main.main, },
 
@@ -13,17 +14,17 @@ count: \n. case n
 
 main: do {
   Io.println "start",
-  Io.sleep 20,
-  body <- Fail.catch (\e. inspect e) (Io.fetch "http://127.0.0.1:8765/data.txt"),
+  #Io.sleep 20,
+  body <- Fail.catch (\e. inspect e) (#Io.fetch "http://127.0.0.1:8765/data.txt"),
   Io.println "fetched: \(body)",
   ; waiting inside a handler, with a captured continuation still on the stack
   r <- handle (count 3)
     | Ask.ask _ -> do {
-      t <- Fail.catch (\e. inspect e) (Io.fetch "http://127.0.0.1:8765/n.txt"),
-      Io.sleep 5,
+      t <- Fail.catch (\e. inspect e) (#Io.fetch "http://127.0.0.1:8765/n.txt"),
+      #Io.sleep 5,
       resume (length t),
     },
   Io.println "handled: \(r)",
-  bad <- Fail.to-result (Io.fetch "http://127.0.0.1:8765/missing"),
+  bad <- Fail.to-result (#Io.fetch "http://127.0.0.1:8765/missing"),
   Io.println (inspect bad),
 },

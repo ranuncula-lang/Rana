@@ -12,7 +12,10 @@ object WebMain:
   /** Run a program. Output goes to the given functions. The Promise gives the exit code once the program has finished,
     * including waiting for host operations (fetch, timers): the machine stops and continues without JSPI. */
   @JSExportTopLevel("run")
-  def run(name: String, src: String, outFn: js.Function1[String, Unit], errFn: js.Function1[String, Unit]): js.Promise[Int] =
+  def run(name: String, src: String, outFn: js.Function1[String, Unit], errFn: js.Function1[String, Unit],
+          opts: js.UndefOr[js.Dynamic] = js.undefined): js.Promise[Int] =
+    // opts.internal: the test hook that lets sources use internal names (Driver.internalNames)
+    Driver.internalNames = opts.exists(o => o.internal.asInstanceOf[js.UndefOr[Boolean]].getOrElse(false))
     new js.Promise[Int]((resolve, _) =>
       val output = new Output:
         def out(s: String): Unit = outFn(s)

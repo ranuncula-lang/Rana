@@ -23,7 +23,7 @@ console.log("browser:", browser.version());
 const runIn = (name, src) => page.evaluate(async ([name, src]) => {
   const rana = await import("/main.js");
   let out = "", err = "";
-  const code = await rana.run(name, src, (s) => out += s, (s) => err += s);
+  const code = await rana.run(name, src, (s) => out += s, (s) => err += s, { internal: name === "fetch.rncl" });
   return { out, err, code };
 }, [name, src]);
 let fail = 0;

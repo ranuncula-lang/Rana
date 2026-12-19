@@ -457,12 +457,12 @@ object Prims:
       result(prog, Platform.runProgram(prog, args, txt(m, a(2))))((c, o, e) => rt.run(c, o, e))
     }
     // this prototype's own operations that finish later (rana.check.PrimSigs.prototype)
-    action("Io.fetch", 1, fails = true)((m, a) =>
+    action("#Io.fetch", 1, fails = true)((m, a) =>
       rt.fromAsync(Platform.httpGet(txt(m, a(0)))) {
         case Right(body) => rt.ok(t(body))
         case Left(msg) => rt.errV(rt.ioError(msg))
       })
-    action("Io.sleep", 1)((m, a) => rt.fromAsync(Platform.sleep(Num.truncB(num(m, a(0))) match
+    action("#Io.sleep", 1)((m, a) => rt.fromAsync(Platform.sleep(Num.truncB(num(m, a(0))) match
       case b if Platform.big.fitsLong(b) => Platform.big.toLong(b).max(0L)
       case _ => Long.MaxValue))(_ => rt.unit))
     action("Io.now", 0)((_, _) => Num.ofLong(Math.floor(Platform.nowMs()).toLong))
