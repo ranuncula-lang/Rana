@@ -82,7 +82,7 @@ instance before each call instead of instantiating again.
 - The browser build needs WasmGC, tail calls, exnref and js-string builtins (README.md: Chrome 137, Firefox 134,
   Safari 26.2, Node.js 24.15); the OCaml build needs fewer. Check them against the browsers the playground
   supports.
-- Done (v0.12.0-rc.1): the release has the three bundles, the four browser files, LICENSE and
+- Done (v0.12.0-rc.1): the release has the three bundles, the four browser files (regex.wasm is left out from 0.12.0), LICENSE and
   THIRD-PARTY-NOTICES.txt, as a pre-release. The playground's scripts/fetch-rana.mjs fetches the browser files
   with the repository name changed (and ranaVersion in public/rana-config.json); its verify-rana gives the same
   results as with the OCaml rana 0.11.1: 33 ok, and 4 examples fail on both because they use names removed in
@@ -99,3 +99,38 @@ instance before each call instead of instantiating again.
   tagged there, with docs/reference.typ for 0.12 and the version 0.12.0. This repository is archived after.
 - Site install instructions still point to the OCaml rana.
 - Startup (about 180 ms against a few ms for the OCaml rana) and bundle size (35 to 39 MB): native-image later.
+
+## Size of the browser body (code-*.wasm), measured after 0.12.0-rc.1
+
+The body is 3,119,931 bytes (1,063,795 with gzip -9). The OCaml rana 0.11.1 had a body of 590,261 bytes and
+fetched the regex extension as a separate file (regex.wasm, 1,063,033 bytes); here the extension is inside the
+body, so the release has no regex.wasm. Without the extension the body would be about 1.69 MB, about 2.9 times
+the OCaml body.
+
+What it holds (sections of the wasm module):
+- String constants: 1,706,179 bytes. With `importedStringConstants`, every string literal is the name of an
+  import, so the literals are stored in the import section as UTF-8.
+  - stdext/regex.wasm as base64 (`StdextRegex`): 1,429,952 bytes, 46% of the body.
+  - the checked prelude snapshot as base64 (`PreludeSnap`): 118,900 bytes.
+  - the prelude source (`PreludeSource`): 29,639 bytes. It is kept: the snapshot is checked against it, and
+    `rana doc --prelude` and the positions of prelude diagnostics use it.
+  - the Unicode tables of `text/Grapheme.scala`: about 16,700 bytes.
+  - every other literal (messages, names): about 76,500 bytes in 3,250 strings.
+- Code: 1,046,174 bytes (34%).
+- Types 191,731, globals 134,555, function declarations 24,953, data 13,080, element segments 3,153.
+
+Ways to make it smaller (measured on the files, not yet tried with the tests):
+- The regex extension (the largest part):
+  - build it with `strip = true` and `opt-level = "z"`: 876,974 bytes instead of 1,072,463 (the name section
+    alone is 130,466 bytes);
+  - also drop the regex crate's `perf` feature: 615,096 bytes. Matching gets slower; measure it first;
+  - `wasm-opt -Oz` (binaryen 132) on the present module: 858,193 bytes;
+  - keep the bytes in a form cheaper than base64 (4/3 of the bytes), or compress them and decompress at
+    start (`DecompressionStream` is asynchronous, so it has to happen before the first synchronous call);
+  - or fetch it as a separate file again, as the OCaml release did. That changes what the playground fetches
+    and needs an asynchronous load before the first `run`, so it is a change of the contract with the
+    playground.
+- The code: `wasm-opt -O3 --all-features` on the body gives 2,915,340 bytes (204,591 fewer, about 20% of the
+  code section); the result has not been run through the browser tests. Looking at which Scala and Java
+  library classes pull in the most code (from the source map) may find more.
+- Transfer size depends on the server's compression: gzip -9 gives 1,063,795 bytes.

@@ -54,7 +54,7 @@
             mainProgram = "rana";
           };
         };
-        # the browser build in the form of a release: rana.js, rana_web.js, code-*.wasm, regex.wasm
+        # the browser build in the form of a release: rana.js, rana_web.js, code-*.wasm
         browser = mkRana pkgs {
           pname = "rana-browser";
           buildPhase = ''

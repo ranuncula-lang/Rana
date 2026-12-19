@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "japanese-style": {
+      "commit": "b9303aeee8592564d5f4ece944cd7e93b502b28a",
+      "computedHash": "3ad1b3c270c8cd92757e6ff346f457d4d98a587606902d9f535bfbc700306484",
+      "skillPath": "skills/japanese-style/SKILL.md",
+      "source": "otnc/skills_japanese-style",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

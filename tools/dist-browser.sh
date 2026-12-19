@@ -1,11 +1,11 @@
 #!/bin/sh
 # Lay out the browser build in the form of the OCaml rana's release (browser/build.sh there), so that the
-# playground fetches it unchanged: four files in one folder (default dist/browser).
+# playground fetches it unchanged: three files in one folder (default dist/browser).
 #   rana.js         ES module; its default export keeps the contract with the playground (web/rana.js)
 #   rana_web.js     the Scala.js output (main.js) with its loader (__loader.js) put in, read by rana.js
 #   code-<h>.wasm   the body of Rana; <h> is the first 20 hex digits of its SHA-256
-#   regex.wasm      the standard regex extension (stdext/regex.wasm; the build also has it built in)
-# and LICENSE and THIRD-PARTY-NOTICES.txt (the playground takes the four files above and leaves these).
+# and LICENSE and THIRD-PARTY-NOTICES.txt (the playground takes the three files above and leaves these).
+# There is no regex.wasm, as the OCaml release had: the standard regex extension is built into the body.
 # Run `sbt ranaJS/fullLinkJS` first.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -38,7 +38,6 @@ check "$root/web/rana.js" 'from "./main.js";'
 } > "$out/rana_web.js"
 sed 's|from "./main.js";|from "./rana_web.js";|; s|Put main.js, main.wasm and __loader.js (the Scala.js output)|Put rana_web.js and code-*.wasm|' \
   "$root/web/rana.js" > "$out/rana.js"
-cp "$root/stdext/regex.wasm" "$out/regex.wasm"
 cp "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.txt" "$out/"
 chmod 644 "$out"/*
 ls -l "$out"

@@ -6,7 +6,7 @@ software below, under the licenses named for each. The full texts of these licen
 
 What each distribution contains:
 - the command line bundle (rana-<version>-<os>-<arch>.tar.gz): 1, 2, 3, 4, 6, 7
-- the browser build (rana.js, rana_web.js, code-*.wasm, regex.wasm): 1, 5, 6, 7
+- the browser build (rana.js, rana_web.js, code-*.wasm): 1, 5, 6, 7
 
 1. Scala 3 library (scala-library, scala3-library_3) 3.10.1
    https://www.scala-lang.org
