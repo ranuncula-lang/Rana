@@ -133,6 +133,10 @@ object Platform:
   def realPathOf(path: String): Either[SysErr, String] = none
   def getenv(name: String): Option[String] = None
   def environment(): List[(String, String)] = Nil
+  /** bytes of the heap in use: unknown in the browser */
+  def heapUsed(): Long = -1L
+  def collect(): Unit = ()
+  def defaultMaxMemory(): Long = 0L
   def nowMs(): Double = js.Date.now()
   def monotonicNs(): Long = (js.Dynamic.global.performance.now().asInstanceOf[Double] * 1e6).toLong
   def randomBytes(n: Int): Array[Byte] = Array.fill(n)((math.random() * 256).toInt.toByte)

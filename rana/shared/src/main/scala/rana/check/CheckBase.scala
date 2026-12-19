@@ -830,3 +830,19 @@ trait CheckBase:
         localTypes = savedLocal
     })
     instantiate(level, sch)._1
+
+/** what a reference refers to (records for rana lsp) */
+enum RefTarget:
+  case TLocal(p: Pos)          // a binding inside an expression, at its definition
+  case TGlobal(full: String)   // a namespace name
+  case TPrelude(name: String)  // a name of the initial environment
+
+/** records for tools (rana lsp), collected for user sources while `on` is true */
+object Record:
+  var on = false
+  val refs = mutable.ListBuffer[(Pos, String, RefTarget, Ty)]()
+  val locals = mutable.ListBuffer[(Pos, String, Ty)]()
+  val defs = mutable.ListBuffer[(String, Pos)]()
+  /** the checker of the last check (its report, even after an error) */
+  var last: Checker = null
+  def clear(): Unit = { refs.clear(); locals.clear(); defs.clear(); last = null }

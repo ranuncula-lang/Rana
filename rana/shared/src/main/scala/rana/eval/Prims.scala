@@ -218,7 +218,13 @@ object Prims:
     nb("#Num.mod")((x, y) => if Num.isZero(y) then Num.zero else Num.ediv(x, y)._2)
     nb("Num.checked-div")((x, y) => if Num.isZero(y) then err("DivisionByZero") else rt.ok(Num.div(x, y)))
     nb("Num.checked-mod")((x, y) => if Num.isZero(y) then err("DivisionByZero") else rt.ok(Num.ediv(x, y)._2))
-    nb("#Num.pow")((x, e) => Num.pow(x, Num.truncB(e), () => outOfMemory()))
+    nb("#Num.pow") { (x, e0) =>
+      val e = Num.truncB(e0)
+      // C1: the size of the result is estimated before it is made
+      if big.bitLength(e) <= 40 && !Num.isZero(x) then
+        rt.checkAlloc((big.bitLength(Num.num(x)).toDouble + big.bitLength(Num.den(x))) * big.toDouble(e).abs / 8)
+      Num.pow(x, e, () => outOfMemory())
+    }
     nu("#Num.neg")(Num.neg)
     nb("#Num.eq?")((x, y) => rt.bool(Num.compare(x, y) == 0))
     nb("#Num.lt?")((x, y) => rt.bool(Num.compare(x, y) < 0))
@@ -312,6 +318,7 @@ object Prims:
     p("Text.repeat", 2) { (m, a) =>
       val n = int(m, a(0))
       val s = txt(m, a(1))
+      if big.signum(n) > 0 && s.nonEmpty then rt.checkAlloc(big.toDouble(n) * TextFns.utf8(s).length)
       if big.signum(n) <= 0 || s.isEmpty then t("")
       else if big.bitLength(n) > 40 || big.toLong(n) * s.length > (1L << 29) then outOfMemory()
       else t(s * big.toLong(n).toInt)

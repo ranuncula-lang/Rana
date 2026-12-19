@@ -119,6 +119,15 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
   /** for the test command: the slots of user definitions of type Test, in written order */
   val tests = mutable.ListBuffer[(String, String)]()
 
+  /** the type of a name of the prelude, as `rana check` shows types */
+  def preludeType(name: String): Option[String] =
+    if preludeGlobals == null then None
+    else preludeGlobals.get(name) match
+      case Some(Entry.EDef(g)) => Some(schemeText(g.gsch))
+      case Some(Entry.EGroup(g)) => Some(schemeText(g.gscheme))
+      case Some(Entry.EAnn(s)) => Some(schemeText(s))
+      case _ => None
+
   def schemeText(s: Scheme): String =
     val names = new Names
     val t = show(s.sty, names)
@@ -154,6 +163,8 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
       case XDef(n, _, p) => (n, p)
       case XDecl(n, _, p) => (n, p)
     }
+    if Record.on then
+      nsList.foreach((ns, x) => valueNames(x).foreach((n, p) => if n(0) != '#' then Record.defs += ((fullName(ns.npath, n), p))))
     // ---- type definitions: all registered first so they can refer to each other ----
     val sums = mutable.ListBuffer[(Ns, Decl, Int, E)]()
     nsList.foreach { (ns, x) =>
@@ -162,6 +173,7 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
           if reservedTypes.contains(n) then tErr(p, "E0415", s"`$n` is a core type of the language and cannot be defined")
           if hidesPreludeType(n) then warn(p, "W0003", s"the type `$n` hides the type `$n` of the initial environment (the name refers to this definition)")
           if ns.ntypes.contains(n) then tErr(p, "E0419", s"the type `$n` is defined twice in the same namespace")
+          if Record.on then Record.defs += ((fullName(ns.npath, n), p))
           val (k, body) = rhs match
             case E.Lam(ps, b, _) => (ps.length, b)
             case _ => (0, rhs)
@@ -175,6 +187,7 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
         case XEffect(n, k, p) =>
           if reservedTypes.contains(n) then tErr(p, "E0415", s"`$n` is a core type of the language and cannot be defined")
           if ns.ntypes.contains(n) then tErr(p, "E0419", s"the type `$n` is defined twice in the same namespace")
+          if Record.on then Record.defs += ((fullName(ns.npath, n), p))
           val d = new Decl(fullName(ns.npath, n), k, false, Some(ns.npath))
           effectDecls = d :: effectDecls
           ns.ntypes(n) = TEntry.TDone(TDef.D(d))
@@ -403,8 +416,10 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
     // ---- stage C: checking with instance selection, until the dictionary arguments stop changing ----
     def signature(): List[String] =
       def one(s: Scheme): String =
-        val vars = mutable.HashMap[Int, Int]()
-        typeSig(s.sty, vars) + "|" + s.cons.map((g, ct) => g.gname + ":" + typeSig(ct, vars)).mkString(",")
+        val st = new SigState
+        val r = typeSig(st, s.sty)
+        val cs = s.cons.map((g, ct) => g.gname + ":" + typeSig(st, ct)).mkString(",")
+        st.sbuf.toString + "|" + r + "|" + cs
       plains.map(p => if p.gdef != null then one(p.gdef.gsch) else "") ++
         polys.map(p => if p.gdef != null then one(p.gdef.gsch) else "") ++
         userInsts.toList.map(i => one(i.ischeme))
@@ -565,6 +580,7 @@ object Checker:
   /** check the prelude items and the program's namespaces */
   def check(ds: Desugar, prelude: List[XItem], nss: List[XNs], entry: Option[(String, Pos)], needMain: Boolean = true): (Program, Checker, List[Diag.Warn]) =
     val c = new Checker(ds)
+    if Record.on then Record.last = c
     c.checkPrelude(prelude)
     try
       val r = c.checkSources(nss, entry, needMain)

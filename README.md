@@ -21,9 +21,11 @@ The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` s
   - `eval` — the machine (its own stack; call-by-need), values, numbers, collections, built-ins,
     `Extern` (the passing format, module loading, the Regex built-ins)
   - `text` — grapheme clusters, text functions, paths and globs, the xoshiro generator
+  - `tools` — the REPL and `-e`, `rana fmt`, `rana doc` (ports of the OCaml rana's bin/)
 - `rana/jvm`, `rana/js` — `rana.platform.Platform` for each environment (output, big integers,
   grapheme clusters, HTTP, wasm extensions) and the entry points. Shared code reaches the
-  environment only through this object.
+  environment only through this object. `rana/jvm` also holds the command line (`Main`, a port of
+  bin/rana.ml) and the language server (`Lsp`, a port of bin/lsp.ml).
 
 ## Building and running
 
@@ -34,6 +36,11 @@ The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` s
     tools/rana-jvm run FILE.rncl ARG...            # arguments for Io.args
     tools/rana-jvm check FILE.rncl                 # the types of the definitions
     tools/rana-jvm test FILE.rncl                  # the definitions of type Test
+    tools/rana-jvm -e '+ 1 2'                      # an expression or definitions
+    tools/rana-jvm repl                            # the REPL
+    tools/rana-jvm fmt FILE.rncl                   # the formatter (--check, or standard input)
+    tools/rana-jvm doc FILE.rncl                   # Markdown from the `;;;` comments (--prelude)
+    tools/rana-jvm lsp                             # the language server (standard input and output)
     node tools/rana-node.mjs tests/programs/07-effect-ask.rncl   # Node.js 24 or later (js-string builtins)
 
 `tools/dist-jvm.sh` builds `dist/jvm` (jars and launcher, with a JDK AOT cache) and
@@ -47,6 +54,11 @@ The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` s
   (ranuncula-lang/Ranuncula, pinned at the commit of Ranuncula 0.11 / rana 0.11.0; its
   `docs/reference.typ` is the authority). After cloning: `git submodule update --init`.
   981 of the 982 cases pass on the JVM (see `docs/todo.md` for the one left).
+- `tools/test-ocaml-tools.sh [cli|lsp|adversarial]` — the OCaml rana's harnesses `tests/cli_test.ml`,
+  `tests/lsp_test.ml` and `tests/adversarial_test.ml`, compiled as they are with OCaml (ocamlfind and
+  the unix library) and run against `tools/rana-jvm`. All pass: 170, 56 and 20.
+- `tools/test-fmt.sh` — a port of the OCaml `tests/fmt_test.ml` (`rana.FmtTest`): 1854 of 1854, the
+  same count as the OCaml rana.
 - `rana.CaseRunner DIR` — cases in the format of the OCaml `tests/cases` (`;; expect:`, `;; error:`,
   `;; out:`, `;; warning:` …):
   `java -Xss64m -cp $(cat rana/jvm/target/classpath.txt) rana.CaseRunner tests/cases`
@@ -57,4 +69,4 @@ The prelude is the OCaml rana's `src/prelude.rncl`, taken from the `ranuncula` s
 
 ## Not yet
 
-See `docs/todo.md`. Also: `-e`, the REPL, `fmt`, `doc`, `lsp`, memory limits (`--max-memory`).
+See `docs/todo.md`.

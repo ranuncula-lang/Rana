@@ -13,7 +13,49 @@ import scala.collection.mutable
   * place), intermediate code (ir), evaluation (eval). Shared by the JVM command line and the browser build. */
 object Driver:
   val version = "0.11.0"
+  /** Major.Patch of the running Rana; the `spec` item of `project { }` is compared with it */
+  val versionMP: String = version.split('.').take(2).mkString(".")
+  /** the label of the language version, for display (rana --version, the REPL, the browser build) */
+  val languageLabel: String = s"Ranuncula $versionMP Beta"
+  /** this implementation: the Scala prototype (shown by the browser build and the README, not by --version) */
   val versionLabel = "0.2.0-proto (Ranuncula 0.11, Scala)"
+
+  val nestingLimitMsg =
+    "implementation limit: the expression is nested too deeply to check (split deeply nested parentheses, long `|>` chains or `do` blocks, or `case` with many arms)"
+
+  /** S6, N118: a positive decimal integer, optionally with one of the units K, M and G (uppercase only), or `none`
+    * (no limit, 0). Anything else, values that do not fit and values below 1K are None */
+  def parseSize(s: String): Option[Long] =
+    if s == "none" then Some(0L)
+    else if s.isEmpty then None
+    else
+      val (mult, digits) = s.last match
+        case 'K' => (1024L, s.dropRight(1))
+        case 'M' => (1024L * 1024, s.dropRight(1))
+        case 'G' => (1024L * 1024 * 1024, s.dropRight(1))
+        case _ => (1L, s)
+      if digits.isEmpty || !digits.forall(c => c >= '0' && c <= '9') then None
+      else
+        val limit = ((1L << 62) - 1) / mult  // OCaml max_int on 64-bit systems, so the same values are accepted
+        var v = 0L
+        var ok = true
+        for c <- digits if ok do
+          val d = c - '0'
+          if v > (limit - d) / 10 then ok = false else v = v * 10 + d
+        if ok && v * mult >= 1024 then Some(v * mult) else None
+
+  def maxMemoryMsg(what: String, v: String): String =
+    s"invalid value for $what: $v (write a whole number of at least 1K with the unit K, M or G, such as 512M, or `none` for no limit)"
+
+  /** the default memory limit: half of the physical memory (0, no limit, where it is not known) */
+  def defaultMaxMemory(): Long = Platform.defaultMaxMemory()
+
+  /** a syntax check of one source (the types of this source decide how right sides are read) */
+  def parseCheck(name: String, text: String): Unit =
+    val toks = Lexer.tokenize(new Source(name, text))
+    val types = new TypeNames
+    types.collect(toks)
+    Parser.parseSource(toks, types)
 
   private def err(p: Pos, code: String, msg: String): Nothing = Diag.syntax(p, code, msg)
   private def err0(code: String, msg: String): Nothing = throw new Diag.Error(Diag.Kind.Syntax, code, msg, None)
@@ -67,7 +109,8 @@ object Driver:
 
   /** report: names and types for `rana check`; tests: names and slots of the definitions of type Test */
   final case class Loaded(program: Program, warnings: List[Diag.Warn], report: List[(String, String)] = Nil,
-                          tests: List[(String, String)] = Nil)
+                          tests: List[(String, String)] = Nil, preludeType: String => Option[String] = _ => None,
+                          libFiles: List[String] = Nil)
 
   /** the errors that a right side read as a type annotation by mistake can cause (S4) */
   private val s4Codes = Set("E0296", "E0451", "E0407", "E0262", "E0408", "E0409")
@@ -76,13 +119,18 @@ object Driver:
   /** a test hook: sources may use internal names (`#Io.fetch` and the like), which programs cannot write */
   var internalNames: Boolean = false
 
+  /** whether the last error of load got the hint of S4 as a note */
+  var s4Hinted = false
+
   def load(sources: List[(String, String)], baseDir: String = ".", mode: Mode = Mode.Run): Loaded =
+    s4Hinted = false
     try loadOnce(sources, baseDir, mode)
     catch
       case e: Diag.Error if s4Codes(e.code) && e.pos.isDefined =>
         val hint = try s4Hint(sources, baseDir, e.code, e.pos.get) catch case scala.util.control.NonFatal(_) => None
         hint match
           case Some(h) =>
+            s4Hinted = true
             val e2 = new Diag.Error(e.kind, e.code, e.msg, e.pos, e.related :+ h)
             e2.warnings = e.warnings
             throw e2
@@ -137,7 +185,14 @@ object Driver:
               Some((toks(best).pos, s"`$name: $rhs` is read as a type annotation, because its right side starts with a type name; if it is meant as a value, wrap the right side in parentheses: `$name: ($rhs)`"))
     }
 
+  /** a hook for rana lsp: the text of a library file that is open in the editor */
+  var readLibFile: String => Option[String] = _ => None
+
+  /** the files of the folders of `libs` read by the last load (also after an error) */
+  var lastLibFiles: List[String] = Nil
+
   private def loadOnce(sources: List[(String, String)], baseDir: String, mode: Mode): Loaded =
+    lastLibFiles = Nil
     Extern.reset()
     Extern.baseDir = baseDir
     val warns = mutable.ListBuffer[Diag.Warn]()
@@ -157,14 +212,18 @@ object Driver:
       if seenLib(key) then err(pos, "E0619", s"the library folder `$path` is written twice in `libs`")
       seenLib += key
       val srcs = Platform.rnclFiles(dir).map { f =>
-        val bytes = try Platform.readBytes(f) catch case e: java.io.IOException => err(pos, "E0803", s"cannot read the file: ${e.getMessage}")
-        (f, decode(f, bytes))
+        readLibFile(f) match
+          case Some(t) => (f, t)
+          case None =>
+            val bytes = try Platform.readBytes(f) catch case e: java.io.IOException => err(pos, "E0803", s"cannot read the file: ${e.getMessage}")
+            (f, decode(f, bytes))
       }
-      (path, srcs.map((n, t) => Lexer.tokenize(new Source(n, t))))
+      (path, srcs.map((n, t) => Lexer.tokenize(new Source(n, t))), srcs.map(_._1))
     }
+    lastLibFiles = libSources.flatMap(_._3)
     libSources.foreach(_._2.foreach(types.collect))
     if libSources.nonEmpty then parsed = parseAll()
-    val libNss = libSources.flatMap { (path, ts) =>
+    val libNss = libSources.flatMap { (path, ts, _) =>
       ts.flatMap(t => Parser.parseSource(t, types).map {
         case Item.INs(name, p, items) => (name, p, items, path)
         case Item.INsAlias(name, p, target, _) =>
@@ -234,7 +293,8 @@ object Driver:
       catch case e: Diag.Error =>
         e.warnings = (warns ++ ds.warnings).toList ++ e.warnings
         throw e
-    Loaded(prog, (warns ++ ds.warnings ++ cws).toList, checker.report.toList, checker.tests.toList)
+    Loaded(prog, (warns ++ ds.warnings ++ cws).toList, checker.report.toList, checker.tests.toList, checker.preludeType,
+      libSources.flatMap(_._3))
 
   enum Status:
     case Finished(code: Int)
@@ -268,25 +328,30 @@ object Driver:
 
     def globalThunk(key: String): Thunk = globals(key)
 
-    /** run the tests in written order: the lines `ok   name` / `FAIL name: reason` and the summary; whether all
-      * passed, and whether a runtime failure happened */
-    def runTests(tests: List[(String, String)]): (String, Boolean, Boolean) =
-      var runtimeFailed = false
-      val lines = tests.map { (name, slot) =>
+    /** run the tests in written order: name, whether it passed, the reason of a failure, whether a runtime failure
+      * happened */
+    def testResults(tests: List[(String, String)]): List[(String, Boolean, String, Boolean)] =
+      tests.map { (name, slot) =>
         try
           machine.force(globals(slot)) match
-            case k: Con if k.info.tag == 0 => (true, s"ok   $name")
+            case k: Con if k.info.tag == 0 => (name, true, "", false)
             case k: Con if k.fields.length == 1 =>
               machine.force(k.fields(0)) match
-                case t: Text => (false, s"FAIL $name: ${Diag.safe(t.s, keepTab = false)}")
-                case _ => (false, s"FAIL $name")
-            case _ => (false, s"FAIL $name")
+                case t: Text => (name, false, Diag.safe(t.s, keepTab = false), false)
+                case _ => (name, false, "", false)
+            case _ => (name, false, "", false)
         catch
-          case e: Diag.Runtime => runtimeFailed = true; (false, s"FAIL $name: ${e.render}")
-          case _: StackOverflowError => runtimeFailed = true; (false, s"FAIL $name: runtime error [R0001]: out of memory")
+          case e: Diag.Runtime => (name, false, e.render, true)
+          case _: StackOverflowError | _: OutOfMemoryError => (name, false, "runtime error [R0001]: out of memory", true)
       }
-      val passed = lines.count(_._1)
-      ((lines.map(_._2) :+ s";; tests: ${lines.length}, passed: $passed").mkString("\n"), passed == lines.length, runtimeFailed)
+
+    /** run the tests: the lines `ok   name` / `FAIL name: reason` and the summary; whether all passed, and whether a
+      * runtime failure happened */
+    def runTests(tests: List[(String, String)]): (String, Boolean, Boolean) =
+      val rs = testResults(tests)
+      val lines = rs.map { (name, ok, m, _) => if ok then s"ok   $name" else if m.isEmpty then s"FAIL $name" else s"FAIL $name: $m" }
+      val passed = rs.count(_._2)
+      ((lines :+ s";; tests: ${lines.length}, passed: $passed").mkString("\n"), passed == lines.length, rs.exists(_._4))
 
     def resume(v: Value): Status = guard(finish(machine.resume(v)))
     def fail(msg: String): Status = guard(machine.resumeFailure(msg))
@@ -304,6 +369,45 @@ object Driver:
         case _: StackOverflowError =>
           output.err("runtime error [R0998]: the host stack overflowed (a built-in recursed too deeply)\n")
           Status.Finished(3)
+
+  /** the result of runSources: the text to show (the report of `check`, the test lines, or the inspected value of a
+    * non-Io entry), whether an Io entry ran (its output went to the output), the warnings */
+  final case class RunOut(text: String, ioRan: Boolean, warnings: List[Diag.Warn], testsFailed: Boolean = false,
+                          testsRuntimeFailed: Boolean = false)
+
+  /** Load and run sources as the OCaml rana's run_sources does (the REPL, `-e`, the browser functions). Throws
+    * Diag.Error (check stage), Diag.Runtime, ExitCode */
+  def runSources(sources: List[(String, String)], output: Output, baseDir: String = ".", mode: Mode = Mode.Run,
+                 args: List[String] = Nil, maxMemory: Long = 0): RunOut =
+    val l = load(sources, baseDir, mode)
+    mode match
+      case Mode.Check => RunOut(l.report.map((n, d) => s"$n: $d").mkString("\n"), false, l.warnings)
+      case Mode.Test =>
+        val s = Session(l.program, output)
+        s.runtime.args = args
+        s.runtime.maxMemory = maxMemory
+        val (text, all, rt) = s.runTests(l.tests)
+        RunOut(text, false, l.warnings, !all, rt)
+      case Mode.Run =>
+        val s = Session(l.program, output)
+        s.runtime.args = args
+        s.runtime.maxMemory = maxMemory
+        l.program.entry match
+          case None => RunOut("", false, l.warnings)
+          case Some((key, _)) =>
+            try
+              l.program.inspect match
+                case Some(ik) =>
+                  val text = s.machine.force(s.globalThunk(ik)) match
+                    case t: Text => t.s
+                    case v => try Show.inspect(s.machine, v) catch case _: StackOverflowError =>
+                      Diag.runtimeCode("R0002", "out of memory (the value to display is nested too deeply)")
+                  RunOut(text, false, l.warnings)
+                case None =>
+                  if s.machine.runMain(s.globalThunk(key)) eq Machine.Suspended then
+                    Diag.runtime("a host operation that finishes later was started where the run cannot wait")
+                  RunOut("", true, l.warnings)
+            catch case _: StackOverflowError | _: OutOfMemoryError => Diag.runtimeCode("R0001", "out of memory")
 
   /** load and start; errors before evaluation give exit code 2 */
   def start(files: List[(String, String)], output: Output, baseDir: String = ".", args: List[String] = Nil): (Option[Session], Status) =

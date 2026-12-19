@@ -73,7 +73,8 @@ object Platform:
   def isDir(path: String): Boolean = try java.nio.file.Files.isDirectory(java.nio.file.Paths.get(path)) catch case _: Exception => false
   def join(dir: String, rel: String): String =
     val r = java.nio.file.Paths.get(rel)
-    if r.isAbsolute then rel else java.nio.file.Paths.get(dir).resolve(r).normalize.toString
+    // as OCaml's Filename.concat: no normalization, so `..` stays in the names shown
+    if r.isAbsolute then rel else if dir.endsWith("/") then dir + rel else dir + "/" + rel
   def realPath(path: String): String =
     try java.nio.file.Paths.get(path).toRealPath().toString catch case _: java.io.IOException => path
 
@@ -169,6 +170,15 @@ object Platform:
         System.getenv().asScala.toList
   def getenv(name: String): Option[String] = env.find(_._1 == name).map(_._2)
   def environment(): List[(String, String)] = env
+  /** bytes of the heap in use (-1 if unknown) */
+  def heapUsed(): Long = { val r = java.lang.Runtime.getRuntime; r.totalMemory() - r.freeMemory() }
+  def collect(): Unit = System.gc()
+  /** half of the physical memory (the default memory limit, as the OCaml rana) */
+  def defaultMaxMemory(): Long =
+    try
+      val l = scala.io.Source.fromFile("/proc/meminfo").getLines().find(_.startsWith("MemTotal:"))
+      l.map(x => x.substring(9).trim.split("\\s+")(0).toLong * 1024 / 2).getOrElse(4L << 30)
+    catch case _: Exception => 4L << 30
   def nowMs(): Double = System.currentTimeMillis().toDouble
   def monotonicNs(): Long = System.nanoTime()
   def randomBytes(n: Int): Array[Byte] = { val b = new Array[Byte](n); new java.security.SecureRandom().nextBytes(b); b }

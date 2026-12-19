@@ -13,7 +13,7 @@ object PrimSigs:
 
   lazy val table: Map[String, (String, Int)] = generated ++ prototype
 
-  private val generated: Map[String, (String, Int)] = Map(
+  val generated: Map[String, (String, Int)] = Map(
     "#Array.length" -> ("Array a -> Num", 1),
     "#Array.to-list" -> ("Array a -> List a", 1),
     "#Bytes.compare" -> ("Bytes -> Bytes -> Order", 2),

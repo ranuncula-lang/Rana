@@ -86,6 +86,19 @@ object Lexer:
   def tokenize(src: Source, internal: Boolean = false): Vector[Token] =
     new Lexer(src, internal).lex(interp = false, startOffset(src.cps))._1
 
+  /** the end (after the closing `"`) of the string literal starting at start */
+  def stringEnd(src: Source, start: Int): Int = new Lexer(src, false).stringEnd(start)
+
+  /** characters that end a word */
+  def isDelimChar(c: Int): Boolean = c match
+    case ' ' | '\t' | '\n' | '\r' | '(' | ')' | '[' | ']' | '{' | '}' | '"' | ';' | ',' | ':' | '\\' | '@' => true
+    case _ => unicodeSpace(c)
+
+  /** the end of a `#!` line at the start (after a BOM), if there is one */
+  def shebangEnd(cps: Array[Int]): Option[Int] =
+    val b = if cps.length > 0 && cps(0) == 0xfeff then 1 else 0
+    if cps.length >= b + 2 && cps(b) == '#' && cps(b + 1) == '!' then Some(startOffset(cps)) else None
+
   def tokText(t: Tok): String = t match
     case Tok.Name(s) => s
     case Tok.Kw(s) => s
@@ -108,6 +121,8 @@ private final class Lexer(src: Source, internal: Boolean):
       case _ => unicodeSpace(c)
 
   private def at(off: Int) = Pos(src, off)
+
+  def stringEnd(start: Int): Int = readString(start)._1
 
   /** lex from start; with interp, stop at the `)` that closes the `\(` and return its offset */
   def lex(interp: Boolean, start: Int): (Vector[Token], Int) =

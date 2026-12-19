@@ -1,4 +1,13 @@
 #!/bin/bash
 # Run the JVM build from the sbt output (classpath written by `sbt ranaJVM/stage-cp`, see README).
 d="$(cd "$(dirname "$0")/.." && pwd)"
-exec java -Xss8m -XX:+UseSerialGC -XX:TieredStopAtLevel=4 -cp "$(cat "$d/rana/jvm/target/classpath.txt")" rana.Main "$@"
+opts=(-Xss8m -XX:+UseSerialGC -XX:TieredStopAtLevel=4)
+# under an address-space limit (ulimit -v, in KiB) the JVM's default reservations do not fit: a heap of
+# a sixth of the limit, small code and class spaces, one compiler thread and one malloc arena
+lim=$(ulimit -v)
+if [ "$lim" != unlimited ] && [ "$lim" -lt 8388608 ] 2>/dev/null; then
+  export MALLOC_ARENA_MAX=1
+  opts=(-Xss4m -XX:+UseSerialGC -Xmx$((lim / 6144))m -XX:ReservedCodeCacheSize=16m -XX:CompressedClassSpaceSize=16m
+        -Xshare:off -XX:TieredStopAtLevel=1 -XX:CICompilerCount=1)
+fi
+exec java "${opts[@]}" -cp "$(cat "$d/rana/jvm/target/classpath.txt")" rana.Main "$@"

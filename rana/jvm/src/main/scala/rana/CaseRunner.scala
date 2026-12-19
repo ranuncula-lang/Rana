@@ -140,7 +140,7 @@ object CaseRunner:
     files.foreach { f =>
       val (ok, msg) =
         try runCase(Platform.join(dir, f))
-        catch case e: Throwable => (false, "crash: " + e)
+        catch case e @ (scala.util.control.NonFatal(_) | _: StackOverflowError) => (false, "crash: " + e)
       if ok then println(s"ok   $f") else { failed += 1; println(s"FAIL $f\n     $msg") }
     }
     println(s"${files.length - failed}/${files.length} passed")

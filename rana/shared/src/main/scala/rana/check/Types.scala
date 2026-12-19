@@ -331,20 +331,42 @@ object Types:
       }
     go(a0, b0)
 
-  /** a canonical fingerprint of a type (equal up to the naming of variables iff the fingerprints are equal) */
-  def typeSig(t: Ty, vars: mutable.HashMap[Int, Int]): String =
-    val sb = new StringBuilder
-    def go(t1: Ty): Unit = prune(t1) match
-      case v: TVar => sb.append('v').append(vars.getOrElseUpdate(v.vid, vars.size))
-      case r: TRigid => sb.append('r').append(r.rid)
-      case TCon(d, args) => sb.append('c').append(d.dname).append('('); args.foreach { a => go(a); sb.append(',') }; sb.append(')')
-      case TFun(a, b) => sb.append("f("); go(a); sb.append(','); go(b); sb.append(')')
-      case TApp(a, b) => sb.append("a("); go(a); sb.append(','); go(b); sb.append(')')
-      case TExt(a, b) => sb.append("x("); go(a); sb.append(','); go(b); sb.append(')')
-      case p: TParam => sb.append('p').append(p.i)
-      case TEmpty => sb.append('e')
-    go(t)
-    sb.toString
+  /** a canonical fingerprint of types (equal up to the naming of variables iff the fingerprints are equal), linear
+    * in the size of the type as a graph (C4): variables are numbered by first appearance, nodes are interned, and the
+    * definitions of new nodes are appended to buf */
+  final class SigState:
+    val sv = mutable.HashMap[Int, Int]()
+    val sn = mutable.HashMap[String, Int]()
+    val smemo = new java.util.IdentityHashMap[Ty, Integer]()
+    val sbuf = new StringBuilder
+
+  def typeSig(st: SigState, t0: Ty): Int =
+    def intern(key: String): Int = st.sn.get(key) match
+      case Some(i) => i
+      case None =>
+        val i = st.sn.size
+        st.sn(key) = i
+        st.sbuf.append(i).append('=').append(key).append(';')
+        i
+    def go(t1: Ty): Int =
+      val t = prune(t1)
+      t match
+        case v: TVar => intern("v" + st.sv.getOrElseUpdate(v.vid, st.sv.size))
+        case _ if composite(t) && st.smemo.containsKey(t) => st.smemo.get(t)
+        case _ =>
+          def ids(l: List[Ty]) = l.map(go).mkString(",")
+          val key = t match
+            case r: TRigid => s"r${r.rname}#${r.rid}"
+            case TCon(d, args) => s"c${d.dname}(${ids(args)})"
+            case TFun(a, b) => s"f(${ids(List(a, b))})"
+            case TApp(a, b) => s"a(${ids(List(a, b))})"
+            case TExt(a, b) => s"x(${ids(List(a, b))})"
+            case p: TParam => s"p${p.i}"
+            case _ => "e"
+          val i = intern(key)
+          if composite(t) then st.smemo.put(t, i)
+          i
+    go(t0)
 
   // ---- printing (in Ranuncula syntax) ----
   def letter(k: Int): String = ('a' + k % 26).toChar.toString + (if k >= 26 then (k / 26).toString else "")

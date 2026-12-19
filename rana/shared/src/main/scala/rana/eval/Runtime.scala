@@ -20,6 +20,19 @@ final class ExitCode(val code: Int) extends Exception(null, null, false, false)
   * program's arguments. */
 final class Runtime(val ctors: Map[String, CtorInfo], var output: Output):
   var steps: Long = 0
+  /** the memory limit in bytes (reference "Recursion depth"); 0 for no limit */
+  var maxMemory: Long = 0
+
+  /** C1: a value of about `bytes` bytes about to be made at once fails with R0001 when it alone exceeds the limit */
+  def checkAlloc(bytes: Double): Unit =
+    if maxMemory > 0 && bytes > maxMemory.toDouble then Diag.runtimeCode("R0001", "out of memory")
+
+  /** called now and then by the machine: the heap in use over the limit (after a collection) fails with R0001 */
+  def checkMemory(): Unit =
+    if maxMemory > 0 then
+      val used = Platform.heapUsed()
+      if used > maxMemory && { Platform.collect(); Platform.heapUsed() > maxMemory } then
+        Diag.runtimeCode("R0001", "out of memory")
   /** one line of standard input including its \n, or None at the end */
   var readLine: () => Option[Array[Byte]] = () => Platform.readLine()
   var readAll: () => Array[Byte] = () => Platform.readAllBytes()

@@ -32,3 +32,14 @@ instance before each call instead of instantiating again.
   file; `Io.glob` does not leave such names out yet.
 - The browser build refuses modules with imports (as the OCaml browser build) and has no files,
   processes or standard input.
+
+## Limits of stage 4
+
+- `--max-memory` and `RANA_MAX_MEMORY`: on the JVM the machine compares the used heap with the
+  limit every 2^20 steps (after a collection when it is over), and `Num.pow` and `Text.repeat`
+  check their result size first. The browser build has no limit (no heap measure).
+- `tools/rana-jvm` under an address-space limit (`ulimit -v` below 8 GiB) starts the JVM with a heap
+  of a sixth of the limit, small code and class spaces and the C1 compiler alone.
+- `rana lsp` reports types in the order of the last check; after an error it keeps the types of the
+  check before for the names it did not reach (as the OCaml rana), but the Scala checker gives no
+  types at all for a check that stopped, so hover shows the older types until the error is fixed.

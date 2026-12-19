@@ -302,8 +302,12 @@ trait Infer:
               else scope.iterator.map {
                 case Frame.FBind(b) if b.bname == name =>
                   val t = if b.bscheme != null then openRows(instantiate(level, b.bscheme)._1) else b.mono
+                  if Record.on && !inPrelude then Record.refs += ((p, name, RefTarget.TLocal(b.bpos), t))
                   Some((t, Core.Local(b.id, p)))
-                case Frame.FGroup(frs) => frs.find(_.bname == name).map(b => (b.mono, Core.Local(b.id, p)))
+                case Frame.FGroup(frs) => frs.find(_.bname == name).map { b =>
+                  if Record.on && !inPrelude then Record.refs += ((p, name, RefTarget.TLocal(b.bpos), b.mono))
+                  (b.mono, Core.Local(b.id, p))
+                }
                 case _ => None
               }.collectFirst { case Some(r) => r }
             local match
@@ -312,7 +316,14 @@ trait Infer:
                 resolveValueFull(name, p) match
                   case Some((_, Some((f, q)))) if privateViolation(f, q, name) =>
                     tErr(p, "E0445", s"`${if hasPrefix(rootPrefix, name) then dropPrefix(rootPrefix, name) else name}` is a private name (it starts with `_`) and cannot be referenced from outside the namespace `${f.npath.mkString(".")}`")
-                  case r => inferEntry(r.map(_._1), name, p, user = true)
+                  case r =>
+                    val res = inferEntry(r.map(_._1), name, p, user = true)
+                    if Record.on && !inPrelude then
+                      val tg = r match
+                        case Some((_, Some((f, _)))) => RefTarget.TGlobal(fullName(f.npath, lastPart(name)))
+                        case _ => RefTarget.TPrelude(name)
+                      Record.refs += ((p, name, tg, res._1))
+                    res
 
   def inferEntry(entry: Option[Entry], name: String, p: Pos, user: Boolean = false): (Ty, Core) = entry match
     case Some(Entry.EPending) => Diag.internal(s"`$name` is not inferred yet")
@@ -538,6 +549,7 @@ trait Infer:
       val mono = ann match
         case Some(a) => convType(Some(defVm), a)
         case None => freshVar(level)
+      if Record.on && !inPrelude && n.nonEmpty && n(0) != '#' then Record.locals += ((np, n, mono))
       new BindFrame(n, np, mono, freshId())
     }.toArray
     pushBindFrame(Frame.FGroup(frs))
@@ -573,6 +585,7 @@ trait Infer:
     val mono = ann.getOrElse(freshVar(level))
     val fr = new BindFrame(name, p, mono, freshId())
     pushBindFrame(Frame.FBind(fr))
+    if Record.on && !inPrelude && name.nonEmpty && name(0) != '#' then Record.locals += ((p, name, mono))
     val (t, crhs) = infer(rhs)
     setLevel(outer)
     unifyAt(mono, t, rhs.pos, s"the types of the uses of `$name` do not match")

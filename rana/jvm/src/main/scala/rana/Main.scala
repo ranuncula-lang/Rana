@@ -1,71 +1,214 @@
 package rana
 
-import rana.eval.StdOutput
+import rana.eval.{ExitCode, StdOutput}
 import rana.platform.Platform
+import rana.tools.{Doc, Fmt, Repl, ReplSession, TestOnce}
 
-/** Command line of the JVM build: `rana [run|check|test] FILE [ARG...]` (FILE may be a project folder). */
+/** The command line of the JVM build (a port of the OCaml rana's bin/rana.ml and bin/tools.ml):
+  * `rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]`, `rana fmt`,
+  * `rana repl`, `rana doc`, `rana lsp`, `rana --version`. Exit codes (reference "Io and input/output", D49): 2 for
+  * errors of the check stage, 3 for runtime failures, n for `Io.exit n`. */
 object Main:
-  private val usage = "usage: rana [run|check|test] FILE [ARG...]\n       rana --version"
+  private val usage =
+    "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]\n" +
+      "       rana fmt [--check] [FILE...]\n" +
+      "       rana repl\n" +
+      "       rana doc [--prelude] [--with-private] [FILE...]\n" +
+      "       rana lsp\n" +
+      "       rana --version"
 
-  def main(args: Array[String]): Unit =
-    val code = args.toList match
-      case List("--version") => println("rana " + Driver.version + " " + Driver.versionLabel); 0
-      case ("-h" | "--help") :: _ => println(usage); 0
-      case "run" :: file :: rest => run(file, Driver.Mode.Run, rest)
-      case "check" :: file :: rest => run(file, Driver.Mode.Check, rest)
-      case "test" :: file :: rest => run(file, Driver.Mode.Test, rest)
-      case file :: rest if !Set("run", "check", "test")(file) && !file.startsWith("-") => run(file, Driver.Mode.Run, rest)
-      case _ =>
-        System.err.println(usage)
-        2
+  private final class Exit(val code: Int) extends Exception(null, null, false, false)
+
+  private def out(s: String): Unit = StdOutput.out(s + "\n")
+  private def err(s: String): Unit = { Platform.flush(); StdOutput.err(s + "\n") }
+
+  /** command-line errors: "error [E0801]: ..." and exit code 2 */
+  private def cliError(code: String, msg: String, withUsage: Option[String] = None): Nothing =
+    err(s"error [$code]: ${Diag.safe(msg, keepTab = false)}")
+    withUsage.foreach(err)
+    throw new Exit(2)
+
+  def main(argv: Array[String]): Unit =
+    val code =
+      try run(argv.toList)
+      catch case e: Exit => e.code
     Platform.flush()
+    System.out.flush()
     System.exit(code)
 
-  /** a file, or a project folder (its direct .rncl files, except those starting with `_`). Exit codes as the OCaml
-    * rana: 2 for errors of the check stage, 3 for runtime failures; `test`: 1 if a test failed */
-  def run(file: String, mode: Driver.Mode = Driver.Mode.Run, progArgs: List[String] = Nil): Int =
-    val (files, base) =
+  def run(args: List[String]): Int =
+    args match
+      case List("--version") => out(s"rana ${Driver.version} (${Driver.languageLabel})"); return 0
+      case "fmt" :: r => return fmt(r)
+      case "repl" :: r => return repl(r, memoryFromEnv(Driver.defaultMaxMemory()))
+      case "doc" :: r => return doc(r)
+      case "lsp" :: r => return Lsp.main(r)
+      case _ =>
+    val (mode, rest0) = args match
+      case "run" :: r => (Driver.Mode.Run, r)
+      case "check" :: r => (Driver.Mode.Check, r)
+      case "test" :: r => (Driver.Mode.Test, r)
+      case r => (Driver.Mode.Run, r)
+    // options for rana itself (written before FILE and -e)
+    var maxMemory = Driver.defaultMaxMemory()
+    var memGiven = false
+    def opts(l: List[String]): List[String] = l match
+      case ("-h" | "--help") :: _ => out(usage); throw new Exit(0)
+      case "--max-memory" :: v :: r =>
+        Driver.parseSize(v) match
+          case Some(n) => maxMemory = n; memGiven = true; opts(r)
+          case None => cliError("E0802", Driver.maxMemoryMsg("--max-memory", Diag.safe(v)))
+      case r => r
+    val rest = opts(rest0)
+    // RANA_MAX_MEMORY is checked only where the limit applies (N123, N124)
+    val evaluates = rest match { case "-e" :: _ => true; case _ => mode != Driver.Mode.Check }
+    if evaluates && !memGiven then maxMemory = memoryFromEnv(maxMemory)
+    rest match
+      case "-e" :: e :: r =>
+        // N101: with every subcommand, -e SOURCE is one REPL input
+        return if mode == Driver.Mode.Test then { val c = TestOnce.run(e, StdOutput, r, maxMemory); Platform.flush(); c }
+        else evalOnce(e, r, maxMemory)
+      case _ =>
+    val (target, progArgs) = rest match
+      case "--" :: r => (Option.empty[String], r)
+      case Nil => (Option.empty[String], List.empty[String])
+      case f :: _ if f.nonEmpty && f(0) == '-' && f != "-" => cliError("E0801", s"unknown option: $f", Some(usage))
+      case f :: r => (Some(f), r)
+    val loaded: (List[(String, String)], String) =
       try
-        if Platform.isDir(file) then (Platform.rnclFiles(file).map(f => (f, Platform.readBytes(f))), file)
-        else (List((file, Platform.readBytes(file))), Platform.dirOf(file))
-      catch case e: java.io.IOException =>
-        System.err.println(s"error: cannot read $file: ${e.getMessage}")
-        return 2
-    val sources =
-      try files.map((n, b) => (n, Driver.decode(n, b)))
-      catch case e: Diag.Error =>
-        System.err.println(e.render)
-        return 2
-    if mode != Driver.Mode.Run then return checkOrTest(sources, base, mode, progArgs)
+        target match
+          case None => (read(Platform.rnclFiles(".")), ".")
+          case Some(f) if Platform.isDir(f) => (read(Platform.rnclFiles(f)), f)
+          case Some(f) => (read(List(f)), Platform.dirOf(f))
+      catch case e: Diag.Error => { err(e.render); return 2 }
+    val (sources, base) = loaded
+    if sources.isEmpty then cliError("E0804", "no .rncl files to load", Some(usage))
+    runProgram(sources, base, mode, progArgs, maxMemory)
+
+  private def read(files: List[String]): List[(String, String)] =
+    files.map { f =>
+      val bytes =
+        try Platform.readBytes(f)
+        catch case e: java.io.IOException => cliError("E0803", s"cannot read the file: $f: ${ioMessage(e)}")
+      (f, Driver.decode(f, bytes))
+    }
+
+  private def ioMessage(e: java.io.IOException): String = e match
+    case _: java.nio.file.NoSuchFileException => "No such file or directory"
+    case _: java.nio.file.AccessDeniedException => "Permission denied"
+    case _ => Option(e.getMessage).getOrElse(e.getClass.getSimpleName)
+
+  /** the limit from RANA_MAX_MEMORY, if it is set (an invalid value is E0802, N118) */
+  private def memoryFromEnv(default: Long): Long =
+    Option(System.getenv("RANA_MAX_MEMORY")) match
+      case None => default
+      case Some(s) =>
+        Driver.parseSize(s) match
+          case Some(v) => v
+          case None => err("syntax error [E0802]: " + Driver.maxMemoryMsg("RANA_MAX_MEMORY", Diag.safe(s))); throw new Exit(2)
+
+  private def runProgram(sources: List[(String, String)], base: String, mode: Driver.Mode, progArgs: List[String],
+                         maxMemory: Long): Int =
     // RANA_REPEAT=n: run n-1 times with output discarded first (to measure after the JIT has warmed up)
     val repeat = Option(System.getenv("RANA_REPEAT")).map(_.toInt).getOrElse(1)
+    val quiet = new rana.eval.Output { def out(s: String) = (); def err(s: String) = () }
     for _ <- 1 until repeat do
-      Driver.start(sources, new rana.eval.Output { def out(s: String) = (); def err(s: String) = () }, base)
+      try Driver.runSources(sources, quiet, base, mode, progArgs, maxMemory) catch case scala.util.control.NonFatal(_) => ()
     val t0 = System.nanoTime()
-    val st = Driver.start(sources, StdOutput, base, progArgs)._2
+    var warnings: List[Diag.Warn] = Nil
+    def showWarnings(): Unit = warnings.foreach(w => err(w.render))
+    val code =
+      try
+        val r = Driver.runSources(sources, StdOutput, base, mode, progArgs, maxMemory)
+        warnings = r.warnings
+        showWarnings()
+        if !r.ioRan then out(r.text)
+        if mode == Driver.Mode.Test && r.testsRuntimeFailed then 3
+        else if mode == Driver.Mode.Test && r.testsFailed then 1
+        else 0
+      catch
+        case e: ExitCode => e.code
+        case e: Diag.Error =>
+          e.warnings.foreach(w => err(w.render))
+          err(e.render)
+          2
+        case e: Diag.Runtime => err(e.render); 3
+        case _: StackOverflowError | _: OutOfMemoryError => err("runtime error [R0001]: out of memory"); 3
     if System.getenv("RANA_TIME") != null then
       Platform.flush()
       System.err.println(f"rana: load and run ${(System.nanoTime() - t0) / 1e6}%.1f ms")
-    st match
-      case Driver.Status.Finished(c) => c
-      case Driver.Status.Waiting(_) => rana.Diag.internal("the JVM build does not wait for operations")
+    code
 
-  private def checkOrTest(sources: List[(String, String)], base: String, mode: Driver.Mode, progArgs: List[String]): Int =
-    try
-      val l = Driver.load(sources, base, mode)
-      l.warnings.foreach(w => System.err.println(w.render))
-      if mode == Driver.Mode.Check then
-        l.report.foreach((n, d) => println(s"$n: $d"))
-        0
+  /** rana -e SOURCE: one REPL input (an expression is evaluated and shown, bindings are defined; N92) */
+  private def evalOnce(src: String, progArgs: List[String], maxMemory: Long): Int =
+    val s = new ReplSession(StdOutput, ".", progArgs, once = true, maxMemory = maxMemory)
+    val code =
+      try if s.eval(src) then 0 else if s.lastErrorRuntime then 3 else 2
+      catch
+        case _: Repl.Quit => 0
+        case e: ExitCode => e.code
+    Platform.flush()
+    code
+
+  private def repl(args: List[String], maxMemory: Long): Int =
+    val s = new ReplSession(StdOutput, ".", Nil, maxMemory = maxMemory)
+    out(s";; Rana ${Driver.version} (${Driver.languageLabel}) REPL. :help for help, :quit to exit")
+    val in = new java.io.BufferedReader(new java.io.InputStreamReader(System.in, java.nio.charset.StandardCharsets.UTF_8))
+    var buf = ""
+    var going = true
+    while going do
+      StdOutput.out(if buf.isEmpty then "rana> " else "....> ")
+      Platform.flush()
+      val line = in.readLine()
+      if line == null then
+        if buf.nonEmpty then try s.eval(buf) catch case _: Repl.Quit => ()
+        going = false
+      else if buf.isEmpty && line.trim.isEmpty then ()
       else
-        val s = Driver.Session(l.program, StdOutput)
-        s.runtime.args = progArgs
-        val (text, allPassed, runtimeFailed) = s.runTests(l.tests)
-        Platform.flush()
-        println(text)
-        if runtimeFailed then 3 else if allPassed then 0 else 1
-    catch
-      case e: Diag.Error =>
-        e.warnings.foreach(w => System.err.println(w.render))
-        System.err.println(e.render)
-        2
+        val text = if buf.isEmpty then line else buf + "\n" + line
+        if Repl.inputOpen(text) then buf = text
+        else
+          buf = ""
+          try s.eval(text) catch case _: Repl.Quit => going = false
+      Platform.flush()
+    0
+
+  /** rana fmt [--check] [FILE...]: rewrite the files, or format standard input to standard output. --check prints the
+    * names of files that need formatting and exits with 1. Sources with syntax errors are not formatted (2) */
+  private def fmt(args: List[String]): Int =
+    val check = args.contains("--check")
+    val files = args.filter(_ != "--check")
+    files.find(a => a.nonEmpty && a(0) == '-').foreach(a => cliError("E0801", s"unknown option: $a", Some("usage: rana fmt [--check] [FILE...]")))
+    def format(name: String, text: String): String =
+      try { Driver.parseCheck(name, text); Fmt.format(text) }
+      catch
+        case e: Diag.Error => err(e.render); throw new Exit(2)
+        case _: StackOverflowError => err(Diag.render(Diag.Kind.Syntax, "E0601", Driver.nestingLimitMsg, None, Nil)); throw new Exit(2)
+    var need = false
+    if files.isEmpty then
+      val text = Driver.decode("<stdin>", System.in.readAllBytes())
+      val o = format("<stdin>", text)
+      if check then { if o != text then { need = true; out("<stdin>") } }
+      else StdOutput.out(o)
+    else
+      files.foreach { f =>
+        val text = read(List(f)).head._2
+        val o = format(f, text)
+        if o != text then
+          if check then { need = true; out(f) }
+          else java.nio.file.Files.write(java.nio.file.Paths.get(f), o.getBytes("UTF-8"))
+      }
+    if need then 1 else 0
+
+  private def doc(args: List[String]): Int =
+    val prelude = args.contains("--prelude")
+    val priv = args.contains("--with-private")
+    val files = args.filter(a => a != "--prelude" && a != "--with-private")
+    files.find(a => a.nonEmpty && a(0) == '-').foreach(a =>
+      cliError("E0801", s"unknown option: $a", Some("usage: rana doc [--prelude] [--with-private] [FILE...]")))
+    try
+      val sources = if prelude then Nil else if files.isEmpty then read(Platform.rnclFiles(".")) else read(files)
+      val base = files.headOption.filter(_ => !prelude).map(Platform.dirOf).getOrElse(".")
+      StdOutput.out(Doc(sources, base, prelude, priv))
+      0
+    catch case e: Diag.Error => { err(e.render); 2 }
