@@ -1,7 +1,7 @@
 # Tests taken from the OCaml rana
 
-These files come from ranuncula-lang/Ranuncula at commit 6e701c9 (Ranuncula 0.11, rana 0.11.1, the last
-release of the OCaml rana), unchanged, in the same places, so that the harnesses run as they did there:
+These files come from ranuncula-lang/Ranuncula (archived) at commit 6e701c9, the tag v0.11.1 (Ranuncula 0.11,
+rana 0.11.1, the last release of the OCaml rana), unchanged, in the same places, so that the harnesses run as they did there:
 
 - `tests/cases`, `tests/fmt`, `tests/cli`, `tests/ext`, `tests/tokenize_cases.txt`
 - `tests/cli_test.ml`, `tests/lsp_test.ml`, `tests/adversarial_test.ml` (compiled as they are by

@@ -67,39 +67,29 @@ instance before each call instead of instantiating again.
   operation captures its continuation; garbage collection is the same as in the prototype).
 - The first `#re` of a run on the JVM costs about 250 ms for Chicory's parser (see Regex above).
 
-## Left for the switch (after stage 6)
+## The move to Scala (0.12.0)
 
-- Decided (P11, P12): 0.12.0 is the switch. The content of the Ranuncula repository is replaced with this one and
-  v0.12.0 is released from there, so the playground keeps fetching from the same place; v0.12.0-rc.1 tries the
-  release flow here first.
+- Decided: from 0.12.0, Rana is developed and released in this repository, ranuncula-lang/Rana (named
+  Rana-Scala until then). ranuncula-lang/Ranuncula is archived with the OCaml rana (0.1 to 0.11.1); the OCaml
+  implementation is its tag v0.11.1.
 - Done: MPL-2.0 (LICENSE, as the OCaml rana 0.11.1), with THIRD-PARTY-NOTICES.txt in every bundle and next to the
   browser files.
-- Done: the differences of the OCaml rana 0.11.1 (6e701c9, its last release) are taken in (tests/UPSTREAM.md).
-- Done: the tests of the OCaml repository (tests/cases, the harnesses of cli, lsp and adversarial,
-  browser/test) are kept here (tests/UPSTREAM.md); the submodule is gone.
+- Done: the differences of the OCaml rana 0.11.1 (6e701c9, its last release) are taken in, and its tests
+  (tests/cases, the harnesses of cli, lsp and adversarial, browser/test) are kept here (tests/UPSTREAM.md).
+- Done: taken in from the OCaml rana: the VS Code extension (editors/vscode), .gitattributes, .envrc,
+  docs/errors.md (now made from docs/messages.tsv by tools/gen_messages.py, which checks the table against the
+  Scala sources; CI runs it), docs/stdlib-list.md, docs/draft/, the random tests, the japanese-style skill.
+  README.md and docs/implementation.md are written again for this implementation. The OCaml sources and build,
+  its workflow and its flake.nix stay at the tag v0.11.1 of ranuncula-lang/Ranuncula only.
+- Done (v0.12.0-rc.1): the release has the three bundles, the browser files, LICENSE and
+  THIRD-PARTY-NOTICES.txt, as a pre-release (regex.wasm is left out from 0.12.0). The playground's
+  scripts/fetch-rana.mjs fetches the browser files with the repository name changed (and ranaVersion in
+  public/rana-config.json); its verify-rana gives the same results as with the OCaml rana 0.11.1.
 - macOS bundles are not signed or notarized: a bundle downloaded with a browser is quarantined
   (`xattr -dr com.apple.quarantine`), one fetched with curl is not. flake.nix is untested on macOS.
 - The browser build needs WasmGC, tail calls, exnref and js-string builtins (README.md: Chrome 137, Firefox 134,
-  Safari 26.2, Node.js 24.15); the OCaml build needs fewer. Check them against the browsers the playground
-  supports.
-- Done (v0.12.0-rc.1): the release has the three bundles, the four browser files (regex.wasm is left out from 0.12.0), LICENSE and
-  THIRD-PARTY-NOTICES.txt, as a pre-release. The playground's scripts/fetch-rana.mjs fetches the browser files
-  with the repository name changed (and ranaVersion in public/rana-config.json); its verify-rana gives the same
-  results as with the OCaml rana 0.11.1: 33 ok, and 4 examples fail on both because they use names removed in
-  0.11 (List.filter, List.length, Set.to-list, Random.int with one argument); the playground has fixed them since.
-- Done: taken in from the OCaml repository: the VS Code extension (editors/vscode), .gitattributes, .envrc,
-  docs/errors.md (now made from docs/messages.tsv by tools/gen_messages.py, which checks the table against the
-  Scala sources; CI runs it), docs/stdlib-list.md, docs/draft/, the random tests. README.md and
-  docs/implementation.md are written again for this implementation.
-- Left in the tag v0.11.1 only: the OCaml sources and build (src/, bin/, dune-project, rana.opam, the dune
-  test drivers, browser/build.sh, rana_web.ml, browser/vendor/zarith, wasmhost/, tools/embed.ml), the OCaml
-  workflow browser.yml (ci.yml replaces it) and the OCaml flake.nix.
-- The switch: master of the Ranuncula repository is merged with this main by `-s ours` plus `read-tree`, so
-  both histories are kept and the tree is this one (tried in a clone; the user does it). Then v0.12.0 is
-  tagged there (docs/reference.typ is the 0.12 reference and the version is 0.12.0 here; the 0.11 reference
-  is in docs/draft/). This repository is archived after.
+  Safari 26.2, Node.js 24.15); the OCaml build needed fewer.
 - Site install instructions still point to the OCaml rana.
-- Startup (about 180 ms against a few ms for the OCaml rana) and bundle size (35 to 39 MB): native-image later.
 
 ## Size of the browser body (code-*.wasm)
 

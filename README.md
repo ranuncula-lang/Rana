@@ -1,6 +1,6 @@
 # Ranuncula
 
-Ranuncula is a programming language. Rana is the name of its implementation and tools (this repository), and is also used as a short name for the language. The command is `rana` and source files use the extension `.rncl`.
+Ranuncula is a programming language. Rana is the name of its implementation and tools (this repository, [ranuncula-lang/Rana](https://github.com/ranuncula-lang/Rana)), and is also used as a short name for the language. The command is `rana` and source files use the extension `.rncl`.
 
 This is version 0.12.0 (Ranuncula 0.12 Beta), the first Rana written in Scala (see [Versions](#versions)). The language is defined by one document; the older ones are kept as records:
 
@@ -40,11 +40,11 @@ Ranuncula and Rana share one version, `0.n.x` until 1.0. `n` goes up with a rele
 
 Before 0.1 (Beta), the language specification and Rana had separate documents and versions; that period is called Draft. The Draft-period specifications are kept in [docs/draft/](docs/draft/), and the Draft-period Rana tags are renamed with the prefix `draft/`. In this README, `Dnn`, `Nnn` and `A-n` are the numbers of design decisions and questions, counted through all periods; `Ann` (such as A14-5) refers to the decisions cited in the specifications.
 
-Up to 0.11.1, Rana was written in OCaml; the tag `v0.11.1` keeps that implementation, with its README and its notes on the implementation. From 0.12 Rana is written in Scala 3 and runs on the JVM, and in the browser as WebAssembly through Scala.js. It was developed in the repository ranuncula-lang/Rana-Scala, where `v0.12.0-rc.1` was made, against the tests of the OCaml rana 0.11.1, which it passes (`tests/UPSTREAM.md`); the files of the OCaml implementation are in the history only.
+Up to 0.11.1, Rana was written in OCaml; that implementation, with its README and its notes on the implementation, is kept at the tag `v0.11.1` of [ranuncula-lang/Ranuncula](https://github.com/ranuncula-lang/Ranuncula) (archived), where the releases up to 0.11.1 are. From 0.12 Rana is written in Scala 3 and runs on the JVM, and in the browser as WebAssembly through Scala.js. It is developed and released in this repository, ranuncula-lang/Rana (named Rana-Scala until the release of 0.12.0; `v0.12.0-rc.1` was made under that name), against the tests of the OCaml rana 0.11.1, which it passes (`tests/UPSTREAM.md`).
 
 ## Usage
 
-A release has a bundle for each of Linux x86_64, Linux aarch64 and macOS aarch64 (`rana-<version>-<os>-<arch>.tar.gz`): `bin/rana`, the jars, a Java runtime made by jlink and an AOT cache for a faster start. Nothing else is needed. Unpack it anywhere and put `bin/rana` on the `PATH` (a symbolic link to it works):
+A release ([ranuncula-lang/Rana releases](https://github.com/ranuncula-lang/Rana/releases), from 0.12.0) has a bundle for each of Linux x86_64, Linux aarch64 and macOS aarch64 (`rana-<version>-<os>-<arch>.tar.gz`): `bin/rana`, the jars, a Java runtime made by jlink and an AOT cache for a faster start. Nothing else is needed. Unpack it anywhere and put `bin/rana` on the `PATH` (a symbolic link to it works):
 
 ```bash
 tar -xzf rana-0.12.0-linux-x86_64.tar.gz
@@ -56,7 +56,7 @@ ln -s "$PWD/rana-0.12.0-linux-x86_64/bin/rana" ~/.local/bin/rana
 
 macOS bundles are not signed: a bundle downloaded with a browser is quarantined, and `xattr -dr com.apple.quarantine rana-0.12.0-macos-aarch64` lifts it (one fetched with `curl` is not quarantined).
 
-With Nix, `nix build` builds the same bundle (`result/bin/rana`), and `nix develop` gives JDK 25, sbt, Node.js 24, binaryen and Python.
+With Nix, `nix build github:ranuncula-lang/Rana` (or `nix build` in a checkout) builds the same bundle (`result/bin/rana`), and `nix develop` gives JDK 25, sbt, Node.js 24, binaryen and Python.
 
 To build from the sources, see [Building](#building) below. The examples:
 
@@ -259,7 +259,7 @@ npm install
 ```
 
 ```bash
-npx @vscode/vsce package --allow-missing-repository
+npx @vscode/vsce package
 ```
 
 ```bash

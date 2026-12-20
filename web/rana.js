@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0. Rana, licensed under the Mozilla Public License 2.0; the notices of the
-// software it contains are in THIRD-PARTY-NOTICES.txt (https://github.com/ranuncula-lang/Ranuncula).
+// software it contains are in THIRD-PARTY-NOTICES.txt (https://github.com/ranuncula-lang/Rana).
 //
 // The browser build of Rana (Scala.js, WebAssembly with WasmGC). Load it as an ES module; it keeps the contract of
 // the OCaml rana's browser/rana.js:

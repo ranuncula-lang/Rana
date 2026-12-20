@@ -1,6 +1,6 @@
 # How Rana works
 
-A guided tour of the implementation, for people who want to read or change it. It follows one program from source to result and points at the code on the way. Rana is written in Scala 3; one code base builds for the JVM and, through Scala.js, for the browser (WebAssembly). Up to 0.11.1 Rana was written in OCaml: its own tour is `docs/implementation.md` at the tag `v0.11.1`. Most parts here are ports of the OCaml modules, and the comments name the module a part comes from.
+A guided tour of the implementation, for people who want to read or change it. It follows one program from source to result and points at the code on the way. Rana is written in Scala 3; one code base builds for the JVM and, through Scala.js, for the browser (WebAssembly). Up to 0.11.1 Rana was written in OCaml: its own tour is `docs/implementation.md` at the tag `v0.11.1` of ranuncula-lang/Ranuncula (archived). Most parts here are ports of the OCaml modules, and the comments name the module a part comes from.
 
 1. [The pipeline](#1-the-pipeline)
 2. [The checked prelude](#2-the-checked-prelude)

@@ -30,7 +30,7 @@
 + 1.0 以降の版の付け方は、1.0 の条件(A69)と合わせて決める。
 
 == 処理系の作りと配り方
-+ Rana は 0.12 から Scala 3 で書かれている(A73)。0.11 までの OCaml の実装は `v0.11.1` のタグに残る。言語の意味は、実装の言語に依存しない。
++ Rana は 0.12 から Scala 3 で書かれている(A73)。0.11 までの OCaml の実装は、ranuncula-lang/Ranuncula(アーカイブ)の `v0.11.1` のタグに残る。0.12 からのリポジトリは ranuncula-lang/Rana である。言語の意味は、実装の言語に依存しない。
 + ネイティブ版は、JVM の実行環境を同梱したまとまり(Linux の x86_64 と aarch64、macOS の aarch64)として配る。利用者の環境に JVM は要らない。
 + ブラウザ版は Scala.js の WebAssembly 出力で、WasmGC、末尾呼び出し、exnref の例外処理、js-string builtins を必要とする(Chrome 137、Firefox 134、Safari 26.2、Node.js 24.15 以降)。これらがない環境では読み込めない。
 + ライセンスは MPL-2.0 である。同梱物の通知は、配布物の `THIRD-PARTY-NOTICES.txt` にまとめる。
