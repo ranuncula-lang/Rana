@@ -17,7 +17,7 @@ wait_for() { i=0; until curl -s -o /dev/null "$1"; do i=$((i + 1)); [ $i -gt 300
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=127.0.0.1 -days 1 -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
 node "$root/tests/http/server.mjs" 18788 "$work/key.pem" "$work/cert.pem" & pids="$pids $!"
 wait_for http://127.0.0.1:18788/data.txt || { echo "the test server did not start"; exit 1; }
-"$rana" serve --port $port "$root/tests/serve/app.rncl" > "$work/out" 2> "$work/err" & pids="$pids $!"
+"$rana" serve --port $port "$root/tests/serve/app.rncl" >> "$work/out" 2>> "$work/err" & pids="$pids $!"
 wait_for http://127.0.0.1:$port/ || { echo "rana serve did not start"; cat "$work/err"; exit 1; }
 
 sh "$root/tests/serve/requests.sh" http://127.0.0.1:$port > "$work/answers"
@@ -31,15 +31,17 @@ wait $slow
 ms=$((t1 - t0))
 [ $ms -lt 500 ] && [ "$(cat "$work/slow")" = "slow" ] && echo "ok   a slow request does not hold up others (${ms} ms)" || fail "concurrency (${ms} ms, $(cat "$work/slow"))"
 
-# lines of requests running at once are not mixed
-: > "$work/out"
+# lines of requests running at once are not mixed (the lines written after this point)
+before=$(wc -l < "$work/out" | tr -d " ")
 n=1; jobs=""
 while [ $n -le 20 ]; do curl -s -o /dev/null http://127.0.0.1:$port/lines/$n & jobs="$jobs $!"; n=$((n + 1)); done
 wait $jobs
 sleep 0.2
-whole=$(grep -cE '^/lines/[0-9]+ line [0-9]+ of a request that prints many lines$' "$work/out")
-all=$(wc -l < "$work/out" | tr -d " ")
-[ "$whole" = 800 ] && [ "$all" = 800 ] && echo "ok   800 lines from 20 requests at once, none mixed" || fail "lines ($whole whole of $all)"
+tail -n +$((before + 1)) "$work/out" > "$work/lines"
+whole=$(grep -cE '^/lines/[0-9]+ line [0-9]+ of a request that prints many lines$' "$work/lines")
+all=$(wc -l < "$work/lines" | tr -d " ")
+if [ "$whole" = 800 ] && [ "$all" = 800 ]; then echo "ok   800 lines from 20 requests at once, none mixed"
+else fail "lines ($whole whole of $all)"; grep -vE '^/lines/[0-9]+ line [0-9]+ of a request that prints many lines$' "$work/lines" | od -c | head -20; fi
 
 for want in "rana serve: GET /fail: failed: HttpStatus 404" "rana serve: GET /exit: runtime error [R0012]: Io.exit 3 cannot end a request" \
             "rana serve: GET /bad-status: runtime error [R0011]: the status of the response is 99"; do
