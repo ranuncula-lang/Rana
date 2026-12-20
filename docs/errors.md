@@ -389,6 +389,8 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | E0567 | `%s` cannot be listed in `(has ...)`: its declaration `%s` has two or more kinds of holes (A58) | type |
 | E0568 | `+` adds only numbers (A68-27): join texts with `cat` | instance |
 | E0569 | `%s` has no implementation for the type `Text`: join texts with `Text.join ""` | instance |
+| E0570 | the prelude type `%s` of a server is not known | name |
+| E0571 | the entry `%s` of a server has the type `%s`, which is not `Request -> Eff {Http Io} Response` | name |
 | E0601 | implementation limit: the expression is nested too deeply to check (split deeply nested parentheses, long `\|>` chains or `do` blocks, or `case` with many arms) | project and loading |
 | E0602 | there are two `project { }`s (a program has at most one) | project and loading |
 | E0603 | both proj.rncl and main.rncl contain `#project` | retired (0.2.0; was: project and loading) |

@@ -512,22 +512,47 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
       case None =>
         if needMain then throw new Diag.Error(Diag.Kind.Type, "E0457", "there is no entry to run (write `project { entry: Main.main, },`)", None)
         Result(None, None)
+      case Some((name, epos, g)) if Checker.serverEntry =>
+        // A70 prototype: the entry of a server is used at `Request -> Eff {Http Io} Response` (which also selects the
+        // implementations it needs, such as `pure` of Eff); the host runs it once for each request
+        def decl(n: String): Decl = (if preludeTenv != null then preludeTenv else tenv).get(n) match
+          case Some(TDef.D(d)) => d
+          case _ => tErr(epos, "E0570", s"the prelude type `$n` of a server is not known")
+        val want = new TFun(new TCon(decl("Request"), Nil),
+          new TCon(dEff, List(new TExt(new TCon(decl("Http"), Nil), ioRow()), new TCon(decl("Response"), Nil))))
+        beginDef()
+        curNs = root
+        val (ty, code) = infer(E.Var("#root." + name, epos))
+        try unify(ty, want)
+        catch case _: UnifyFail =>
+          tErr(epos, "E0571", s"the entry `$name` of a server has the type `${show(ty)}`, which is not `Request -> Eff {Http Io} Response`")
+        resolveApps()
+        solve(pending, _ => false, null)
+        endDef()
+        val slot = newSlot("#server-entry")
+        codes(slot) = code
+        Result(Some((slot, epos)), None)
       case Some((name, epos, g)) =>
         if g.gsch.cons.nonEmpty then
           tErr(epos, "E0459", s"type variables remain in the entry `$name`, so implementations cannot be selected (required: ${consText(g.gsch)})")
         val (t, _, _) = instantiate(0, g.gsch)
         val dpos = plains.find(p => p.gdef eq g).map(_.pos).orElse(polys.find(p => p.gdef eq g).map(_.rhs.pos)).getOrElse(epos)
+        // the effects an entry may leave to the host: Io, and Http for the entry of a server (A70 prototype)
+        def hostEffects(row: Ty, http: Boolean): Unit =
+          val (labels, tail) = rowItems(row)
+          prune(tail) match
+            case _: TVar => try unify(tail, TEmpty) catch case _: UnifyFail => ()
+            case _ => ()
+          labels.find(l => prune(l) match
+            case c: TCon => !(c.d eq dIoEff) && !(http && c.d.dname == "Http")
+            case _ => true).foreach { l =>
+            tErr(dpos, "E0540", s"the entry `$name` can raise the effect `${show(l)}`, which is not handled (handle it with `handle`, such as `Fail.catch`)")
+          }
+          if !(prune(tail) eq TEmpty) then
+            tErr(dpos, "E0541", s"the effects of the entry `$name` are not known (write its type, like `$name: Io Unit`)")
         val isIo = prune(t) match
           case TCon(d, List(row, _)) if d eq dEff =>
-            val (labels, tail) = rowItems(row)
-            prune(tail) match
-              case _: TVar => try unify(tail, TEmpty) catch case _: UnifyFail => ()
-              case _ => ()
-            labels.find(l => prune(l) match { case c: TCon => c.d ne dIoEff; case _ => true }).foreach { l =>
-              tErr(dpos, "E0540", s"the entry `$name` can raise the effect `${show(l)}`, which is not handled (handle it with `handle`, such as `Fail.catch`)")
-            }
-            if !(prune(tail) eq TEmpty) then
-              tErr(dpos, "E0541", s"the effects of the entry `$name` are not known (write its type, like `$name: Io Unit`)")
+            hostEffects(row, false)
             true
           case _ => false
         val inspectSlot =
@@ -579,6 +604,9 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
     Program(defs, res.entry, preludeCtors.toMap, res.inspectSlot, externSpecs.toMap)
 
 object Checker:
+  /** A70 prototype: the entry is the handler of a server (`rana.Server.bundle`) */
+  var serverEntry: Boolean = false
+
   /** check the prelude items and the program's namespaces */
   def check(ds: Desugar, prelude: List[XItem], nss: List[XNs], entry: Option[(String, Pos)], needMain: Boolean = true): (Program, Checker, List[Diag.Warn]) =
     val c = new Checker(ds)

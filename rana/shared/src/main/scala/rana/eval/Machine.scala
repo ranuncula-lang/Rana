@@ -424,21 +424,13 @@ final class Machine(val rt: Runtime):
         th = h.comp
         mode = FORCE
       case o: IoOp =>
-        if !invoke(o.key, o.args) then Diag.runtime(s"the operation `${o.key}` is not handled (no `handle` for it)")
+        if !invoke(o.key, o.args) then
+          // A70 prototype: an operation the host does (Http.send in a server) when the program does not handle it
+          val act = hostOps(o.key)
+          if act == null then Diag.runtime(s"the operation `${o.key}` is not handled (no `handle` for it)")
+          runAct(act, o.args)
       case a: IoAct =>
-        if !invoke(a.act.key, a.args) then
-          val b = effBase()
-          if b == null || b.kind == 0 then Diag.internal(s"unhandled operation ${a.act.key}")
-          if b.kind == 2 && !a.act.stdio then
-            Diag.runtimeCode("R0010", s"Test.run-io: the operation `${a.act.key}` is not standard input or output (handle it with `handle`)")
-          val r = a.act.run(this, a.args)
-          r match
-            case p: Pending =>
-              pending = p
-              pendingAct = a.act
-              mode = STOP
-            case x: Value => afterAct(a.act, x)
-            case _ => Diag.internal("an action returned " + r)
+        if !invoke(a.act.key, a.args) then runAct(a.act, a.args)
       case a: IoAll =>
         val items = scala.collection.mutable.ArrayBuffer[Thunk]()
         var cur = force(a.list)
@@ -456,6 +448,23 @@ final class Machine(val rt: Runtime):
         sp += fs.length
         th = r.v
         mode = EFFRET
+
+  private def runAct(act: Action, args: Array[Thunk]): Unit =
+    val b = effBase()
+    if b == null || b.kind == 0 then Diag.internal(s"unhandled operation ${act.key}")
+    if b.kind == 2 && !act.stdio then
+      Diag.runtimeCode("R0010", s"Test.run-io: the operation `${act.key}` is not standard input or output (handle it with `handle`)")
+    val r = act.run(this, args)
+    r match
+      case p: Pending =>
+        pending = p
+        pendingAct = act
+        mode = STOP
+      case x: Value => afterAct(act, x)
+      case _ => Diag.internal("an action returned " + r)
+
+  /** A70 prototype: the operations of effects that the host does when no `handle` takes them (null: none) */
+  var hostOps: String => Action = _ => null
 
   private def nextAll(a: KAll): Unit =
     if a.i == a.items.length then { th = Thunk.done(rt.listOf(a.acc)); mode = EFFRET }

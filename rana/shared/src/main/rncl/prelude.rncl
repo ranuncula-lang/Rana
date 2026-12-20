@@ -816,6 +816,16 @@ Random: {
   },
 },
 
+; ---- Http (A72, the part the A70 prototype needs): a server's entry takes a Request and gives a Response ----
+; url is the path and the query of the request ("/items?page=2"); Http.send is done by the host (Workers' fetch)
+type Request: | Request (method Text) (url Text) (headers (List (Pair Text Text))) (body Bytes)
+  derive = inspect,
+type Response: | Response (status Num) (headers (List (Pair Text Text))) (body Bytes)
+  derive = inspect,
+effect Http {
+  send: Request -> Response,
+},
+
 ; ---- display: Text as is, everything else the same as inspect ----
 display: _a -> Text,
 display @Text: \t. t,

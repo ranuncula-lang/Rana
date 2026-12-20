@@ -204,7 +204,7 @@ object Extern:
 
   // ---- the standard extension: regular expressions (reference "Regular expressions") ----
   private lazy val regexModule: WasmInstance =
-    Platform.wasmLoad(java.util.Base64.getDecoder.decode(StdextRegex.base64)) match
+    Platform.wasmLoadStd("stdext/regex", java.util.Base64.getDecoder.decode(StdextRegex.base64)) match
       case Right(w) => checkAbi("regex", w).fold(e => Diag.internal(e._2), _ => w)
       case Left(e) => Diag.internal("cannot load the standard extension regex: " + e)
 

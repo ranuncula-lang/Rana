@@ -59,11 +59,26 @@ object Platform:
       else Async.ready(Left(s"HTTP ${res.statusCode()} from $url"))
     catch case e: Exception => Async.ready(Left(s"$url: ${e.getClass.getSimpleName}: ${e.getMessage}"))
 
+  /** A70 prototype: an HTTP request; the status, the headers and the body, or a description of the failure */
+  def httpSend(method: String, url: String, headers: List[(String, String)], body: Array[Byte])
+      : Async[Either[String, (Int, List[(String, String)], Array[Byte])]] =
+    try
+      val b = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+        .method(method, java.net.http.HttpRequest.BodyPublishers.ofByteArray(body))
+      headers.foreach((k, v) => b.header(k, v))
+      val res = client.send(b.build(), java.net.http.HttpResponse.BodyHandlers.ofByteArray())
+      import scala.jdk.CollectionConverters.*
+      val hs = res.headers().map().asScala.toList.flatMap((k, vs) => vs.asScala.map(v => (k, v)))
+      Async.ready(Right((res.statusCode(), hs, res.body())))
+    catch case e: Exception => Async.ready(Left(s"$url: ${e.getClass.getSimpleName}: ${e.getMessage}"))
+
   def sleep(ms: Long): Async[Unit] =
     Thread.sleep(math.max(0L, ms))
     Async.ready(())
 
   /** wasm extensions run on Chicory (a wasm interpreter written in Java) */
+  def wasmLoadStd(name: String, bytes: => Array[Byte]): Either[String, WasmInstance] = wasmLoad(bytes)
+
   def wasmLoad(bytes: Array[Byte]): Either[String, WasmInstance] =
     try Right(new ChicoryInstance(bytes))
     catch case e: Exception => Left(Option(e.getMessage).getOrElse(e.getClass.getSimpleName))

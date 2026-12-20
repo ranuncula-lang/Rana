@@ -75,13 +75,37 @@ object Platform:
       }, js.defined((e: Any) => (Left(s"$url: $e"): js.Thenable[Either[String, String]] | Either[String, String])))
     fromPromise(p)
 
+  /** A70 prototype: an HTTP request with fetch; the status, the headers and the body, or a description of the
+    * failure */
+  def httpSend(method: String, url: String, headers: List[(String, String)], body: Array[Byte])
+      : Async[Either[String, (Int, List[(String, String)], Array[Byte])]] =
+    type R = Either[String, (Int, List[(String, String)], Array[Byte])]
+    val init = js.Dynamic.literal(method = method, headers = js.Array(headers.map((k, v) => js.Array(k, v))*))
+    if body.nonEmpty && method != "GET" && method != "HEAD" then init.body = toU8(body)
+    val p = js.Dynamic.global.fetch(url, init).asInstanceOf[js.Promise[js.Dynamic]]
+      .`then`[R]({ (res: js.Dynamic) =>
+        val hs = scala.collection.mutable.ListBuffer[(String, String)]()
+        res.headers.forEach((v: String, k: String) => { hs += ((k, v)); () })
+        res.arrayBuffer().asInstanceOf[js.Promise[js.typedarray.ArrayBuffer]].`then`[R]((ab: js.typedarray.ArrayBuffer) =>
+          val u = new Uint8Array(ab)
+          Right((res.status.asInstanceOf[Int], hs.toList, Array.tabulate(u.length)(i => u(i).toByte)))): js.Thenable[R] | R
+      }, js.defined((e: Any) => (Left(s"$url: $e"): js.Thenable[R] | R)))
+    fromPromise(p)
+
   def sleep(ms: Long): Async[Unit] =
     fromPromise(new js.Promise[Unit]((resolve, _) => scala.scalajs.js.timers.setTimeout(ms.toDouble)(resolve(()))))
 
   /** wasm extensions run on the host's WebAssembly (synchronous compile; fine for small modules and in Node.js).
     * As in the OCaml browser build, modules with imports (WASI and others) are refused at load time. */
-  def wasmLoad(bytes: Array[Byte]): Either[String, WasmInstance] =
-    val r = WasmJs.load(toU8(bytes))
+  /** a standard extension: the module the host compiled if it gave one (Workers cannot compile bytes) */
+  def wasmLoadStd(name: String, bytes: => Array[Byte]): Either[String, WasmInstance] =
+    WasmJs.hostModule(name) match
+      case Some(r) => fromLoad(r)
+      case None => wasmLoad(bytes)
+
+  def wasmLoad(bytes: Array[Byte]): Either[String, WasmInstance] = fromLoad(WasmJs.load(toU8(bytes)))
+
+  private def fromLoad(r: js.Array[Any]): Either[String, WasmInstance] =
     if r(0).asInstanceOf[Int] == 1 then Left(r(1).asInstanceOf[String])
     else
       val imports = r(2).asInstanceOf[js.Array[js.Array[String]]].toSeq.map(p => (p(0), p(1)))
@@ -149,13 +173,13 @@ object Platform:
   /** bytes of the JS heap in use (WasmGC objects are on it): process.memoryUsage().heapUsed on Node.js,
     * performance.memory.usedJSHeapSize on Chrome's main thread, -1 where neither exists (a Worker) */
   def heapUsed(): Long = heapFn().asInstanceOf[Double].toLong
-  private lazy val heapFn = js.eval("""(function () {
+  private lazy val heapFn = WasmJs.host("heap").getOrElse(js.eval("""(function () {
   const p = globalThis.process;
   if (p && p.memoryUsage) return p.memoryUsage().heapUsed;
   const m = globalThis.performance && globalThis.performance.memory;
   if (m && m.usedJSHeapSize) return m.usedJSHeapSize;
   return -1;
-})""").asInstanceOf[js.Function0[Any]]
+})""")).asInstanceOf[js.Function0[Any]]
   /** the heap cannot be collected on request: the limit must be exceeded several checks in a row */
   val canCollect = false
   def collect(): Unit = ()
@@ -172,15 +196,27 @@ object Platform:
 
 /** The JS side of wasm extensions (as the OCaml browser build's wasm.ml): positions and lengths are computed in JS. */
 private object WasmJs:
-  private val loadF = js.eval("""(function (bytes) {
+  /** A70 prototype: a host where code cannot be made from strings (Workers) gives these helpers, and the modules it
+    * compiled, as globalThis.__ranaHost = { load, call, abi, heap, modules: { "stdext/regex": WebAssembly.Module } } */
+  def host(k: String): Option[js.Dynamic] =
+    val h = js.Dynamic.global.globalThis.__ranaHost
+    if js.isUndefined(h) || h == null then None
+    else { val f = h.selectDynamic(k); if js.isUndefined(f) || f == null then None else Some(f) }
+  /** a module the host compiled, as `load` gives it, or None */
+  def hostModule(name: String): Option[js.Array[Any]] =
+    host("modules").flatMap { ms =>
+      val m = ms.selectDynamic(name)
+      if js.isUndefined(m) || m == null then None else Some(host("describe").get.apply(m).asInstanceOf[js.Array[Any]])
+    }
+  private lazy val loadF = host("load").getOrElse(js.eval("""(function (bytes) {
   try {
     const m = new WebAssembly.Module(bytes);
     const imports = WebAssembly.Module.imports(m).map((d) => [d.module, d.name]);
     const exports = WebAssembly.Module.exports(m).filter((d) => d.kind === "function").map((d) => d.name);
     return [0, m, imports, exports];
   } catch (e) { return [1, String((e && e.message) || e)]; }
-})""").asInstanceOf[js.Function1[Any, js.Array[Any]]]
-  private val callF = js.eval("""(function (m, fname, args, io, shared) {
+})""")).asInstanceOf[js.Function1[Any, js.Array[Any]]]
+  private lazy val callF = host("call").getOrElse(js.eval("""(function (m, fname, args, io, shared) {
   try {
     let ex;
     if (io && shared.inst) ex = shared.inst;
@@ -203,8 +239,8 @@ private object WasmJs:
     if (typeof ex.dealloc === "function") { ex.dealloc(p, args.length); ex.dealloc(pos, len); }
     return [0, out];
   } catch (e) { return [1, String((e && e.message) || e)]; }
-})""").asInstanceOf[js.Function5[Any, String, Any, Boolean, Any, js.Array[Any]]]
-  private val abiF = js.eval("""(function (m) {
+})""")).asInstanceOf[js.Function5[Any, String, Any, Boolean, Any, js.Array[Any]]]
+  private lazy val abiF = host("abi").getOrElse(js.eval("""(function (m) {
   try {
     const ex = new WebAssembly.Instance(m, {}).exports;
     const f = ex.ranuncula_abi_version;
@@ -213,7 +249,7 @@ private object WasmJs:
     if (typeof v !== "number") return [1];
     return [0, v];
   } catch (e) { return [2, String((e && e.message) || e)]; }
-})""").asInstanceOf[js.Function1[Any, js.Array[Any]]]
+})""")).asInstanceOf[js.Function1[Any, js.Array[Any]]]
   def load(u8: Uint8Array): js.Array[Any] = loadF(u8)
   def call(m: Any, fname: String, args: Uint8Array, io: Boolean, shared: Any): js.Array[Any] = callF(m, fname, args, io, shared)
   def abi(m: Any): js.Array[Any] = abiF(m)

@@ -212,6 +212,55 @@ object WebMain:
     lit("severity" -> "error", "message" -> s"${Diag.Kind.Syntax.text} [E0601]: ${Driver.nestingLimitMsg}", "from" -> 0, "to" -> 0,
       "code" -> "E0601")
 
+  // ---- A70 prototype: the Worker. workerLoad reads the bytes of a checked program (Server.bundle) once per
+  // isolate; workerHandle runs its entry for one request. Output goes to the given functions by lines (console.log
+  // in a Worker). ----
+
+  private var server: Server.Instance = null
+
+  @JSExportTopLevel("workerLoad")
+  def workerLoad(bytes: Uint8Array, outFn: js.Function1[String, Unit], errFn: js.Function1[String, Unit]): js.Dynamic =
+    val t0 = js.Date.now()
+    val p0 = js.Dynamic.global.performance.now().asInstanceOf[Double]
+    val prog = Server.read(Array.tabulate(bytes.length)(k => bytes(k).toByte))
+    val p1 = js.Dynamic.global.performance.now().asInstanceOf[Double]
+    def lines(f: js.Function1[String, Unit]): String => Unit =
+      val buf = new StringBuilder
+      s => {
+        buf ++= s
+        var i = buf.indexOf("\n")
+        while i >= 0 do { f(buf.substring(0, i)); buf.delete(0, i + 1); i = buf.indexOf("\n") }
+      }
+    val o = lines(outFn)
+    val e = lines(errFn)
+    server = new Server.Instance(prog, new Output:
+      def out(s: String): Unit = o(s)
+      def err(s: String): Unit = e(s))
+    val p2 = js.Dynamic.global.performance.now().asInstanceOf[Double]
+    lit("readMs" -> (p1 - p0), "preludeCodeMs" -> rana.check.Snapshot.lastReadPreludeNs / 1e6,
+      "programMs" -> rana.check.Snapshot.lastReadProgramNs / 1e6, "compileMs" -> (p2 - p1))
+
+  @JSExportTopLevel("workerHandle")
+  def workerHandle(method: String, url: String, headers: js.Array[js.Array[String]], body: Uint8Array): js.Promise[js.Dynamic] =
+    new js.Promise[js.Dynamic]((resolve, reject) =>
+      def done(r: Either[rana.eval.Pending, Server.Res]): Unit = r match
+        case Right(res) =>
+          val u = new Uint8Array(res.body.length)
+          for i <- res.body.indices do u(i) = (res.body(i) & 0xff).toShort
+          resolve(lit("status" -> res.status, "headers" -> js.Array(res.headers.map((k, v) => js.Array(k, v))*), "body" -> u))
+        case Left(p) =>
+          p.onDone(v => step(call.continue(v)), msg => step(call.fail(msg)))
+      def step(r: => Either[rana.eval.Pending, Server.Res]): Unit =
+        try done(r)
+        catch
+          case e: Diag.Runtime => reject(e.render)
+          case e: ExitCode => reject(s"Io.exit ${e.code}")
+          case e @ (NonFatal(_) | _: StackOverflowError) => reject(s"internal error: $e")
+      lazy val call = server.call(Server.Req(method, url, headers.toList.map(p => (p(0), p(1))),
+        Array.tabulate(body.length)(k => body(k).toByte)))
+      step(call.start())
+    )
+
   /** module files for `extern` (the browser build reads no files) */
   @JSExportTopLevel("provide")
   def provide(path: String, bytes: Uint8Array): Unit =

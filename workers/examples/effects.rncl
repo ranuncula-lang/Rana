@@ -1,0 +1,45 @@
+; A70 prototype: the effects a Worker gives (A70-1). ORIGIN is the server Http.send asks.
+origin: "http://127.0.0.1:8788",
+
+text: Num -> Text -> Response,
+text: \status s. Response status [(Pair "content-type" "text/plain; charset=utf-8")] (Bytes.of-text s),
+
+fib: Num -> Num,
+fib: \n. case < n 2
+  | True -> n
+  | False -> + (fib (- n 1)) (fib (- n 2)),
+
+handler: \req. case Request.url req
+  | "/" -> pure (text 200 "hello from rana")
+  | "/proxy" -> do {
+    res <- Http.send (Request "GET" (cat origin "/data.txt") [] (Bytes.of-text "")),
+    Io.println "fetched \(Response.status res), \(length (Response.body res)) bytes",
+    pure (Response 200 [(Pair "content-type" "text/plain")] (Response.body res)),
+  }
+  | "/log" -> do {
+    Io.println "a line from Io.println",
+    Io.eprintln "a line from Io.eprintln",
+    pure (text 200 "logged"),
+  }
+  | "/now" -> do {
+    t <- Io.now,
+    pure (text 200 (display t)),
+  }
+  | "/random" -> Random.with-io (do {
+    n <- Random.int 1 1000000,
+    pure (text 200 (display n)),
+  })
+  | "/file" -> do {
+    r <- Fail.catch (\e. "failed: \(inspect e)") (Io.read-file "data.txt"),
+    pure (text 200 r),
+  }
+  | "/fib" -> pure (text 200 (display (fib 20)))
+  | "/re" -> pure (text 200 (display (Regex.matches? #re("^[0-9]+$") "12345")))
+  | "/slow" -> do {
+    res <- Http.send (Request "GET" (cat origin "/slow") [] (Bytes.of-text "")),
+    pure (Response 200 [] (Response.body res)),
+  }
+  | "/text" -> pure (text 200 (Text.join "," (map display (List.range 1 2000))))
+  | u -> pure (text 404 "not found: \(u)"),
+
+project { entry: Main.handler, spec: 0.12, },

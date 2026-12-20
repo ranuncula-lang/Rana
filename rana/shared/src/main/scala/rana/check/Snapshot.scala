@@ -564,3 +564,48 @@ object Snapshot:
       val optimized = f[List[(String, Core)]]()
       if !in.atEnd then Diag.internal("Snapshot: bytes left over")
       Some((ds, c, optimized))
+
+  // ---------------- a whole program (A70 prototype) ----------------
+
+  /** the time of the last readProgram: the prelude's code, then the program's (nanoseconds) */
+  var lastReadPreludeNs = 0L
+  var lastReadProgramNs = 0L
+
+  /** A checked and simplified program as bytes: the prelude's code it uses (`preludeKeys`) first, then the
+    * program's own definitions, the entry and the prelude's constructors. Read by readProgram without the checker. */
+  def writeProgram(preludeText: String, prelude: Source, prog: Program, preludeKeys: Set[String]): Array[Byte] =
+    val w = new Writer(Array.empty, prelude)
+    w.out.varint(stamp(preludeText))
+    def row(k: String, d: GlobalDef): Any = d match
+      case GlobalDef.Value(b, p) => (k, 0, b, p)
+      case GlobalDef.Ctor(i) => (k, 1, i, null)
+      case GlobalDef.EffOp(op, n) => (k, 2, op, n)
+    val (pre, own) = prog.defs.partition((k, d) => preludeKeys(k) && d.isInstanceOf[GlobalDef.Value])
+    w.any(pre.toList.map(row))
+    val mark = w.out.size
+    w.any(own.toList.map(row))
+    w.any(prog.entry); w.any(prog.preludeCtors.toList); w.any(prog.inspect)
+    if sizes then Platform.stderr(s"program: prelude code ${mark} bytes, program ${w.out.size - mark} bytes\n")
+    w.out.bytes()
+
+  def readProgram(bytes: Array[Byte], preludeText: String, prelude: () => Source): Option[Program] =
+    val in = new In(bytes)
+    if in.varint() != stamp(preludeText) then None
+    else
+      val r = new Reader(in, Array.empty, prelude, () => 0)
+      def defs(): Vector[(String, GlobalDef)] = r.any().asInstanceOf[List[(String, Int, Any, Any)]].toVector.map {
+        case (k, 0, b, p) => k -> GlobalDef.Value(b.asInstanceOf[Core], p.asInstanceOf[Pos])
+        case (k, 1, i, _) => k -> GlobalDef.Ctor(i.asInstanceOf[CtorInfo])
+        case (k, _, op, n) => k -> GlobalDef.EffOp(op.asInstanceOf[String], n.asInstanceOf[Int])
+      }
+      val t0 = System.nanoTime()
+      val pre = defs()
+      val t1 = System.nanoTime()
+      val own = defs()
+      val entry = r.any().asInstanceOf[Option[(String, Pos)]]
+      val ctors = r.any().asInstanceOf[List[(String, CtorInfo)]].toMap
+      val inspect = r.any().asInstanceOf[Option[String]]
+      lastReadPreludeNs = t1 - t0
+      lastReadProgramNs = System.nanoTime() - t1
+      if !in.atEnd then Diag.internal("Snapshot: bytes left over")
+      Some(Program(pre ++ own, entry, ctors, inspect))
