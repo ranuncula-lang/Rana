@@ -4,8 +4,8 @@ import rana.Diag
 import rana.platform.Platform
 
 /** Http.send done by the host (A72): when no `handle` takes the operation, the request goes out through the platform
-  * (java.net.http on the JVM, fetch in the browser and in Workers). A failure to get a response is the error
-  * NetworkError, raised as `Fail` when a handler of Fail is there and a runtime failure otherwise. */
+  * (java.net.http on the JVM, fetch in the browser and in Workers). The operation gives `Result Error Response`: a
+  * request that gets no response is `Err (NetworkError ...)`. */
 object HttpHost:
   /** the key of the operation Http.send of the prelude */
   val sendKey = "Http.send"
@@ -43,7 +43,7 @@ object HttpHost:
         Right(Res(n.v.toInt, headersOf(m, r.fields(1)), m.force(r.fields(2)).asInstanceOf[BytesV].b))
       case n => Left(s"the status of the response is ${Show.display(m, n)}, not a whole number from 200 to 599")
 
-  def sendAction(rt: Runtime): Action = new Action(sendKey, true, (m, a) => {
+  def sendAction(rt: Runtime): Action = new Action(sendKey, false, (m, a) => {
     val req = request(m, m.force(a(0)))
     rt.fromAsync(Platform.httpSend(req.method, req.url, req.headers, req.body)) {
       case Right((st, hs, b)) => rt.ok(responseValue(rt, Res(st, hs, b)))

@@ -16,11 +16,11 @@ body: Bytes.of-text,
 fake: Eff {Http ..r} a -> Eff {..r} a,
 fake: \c. handle c
   | Http.send (Request m url _ b) -> case url
-    | "http://example.test/ok" -> resume (Response 200 [(Pair "Content-Type" "text/plain")] (body "hello"))
-    | "http://example.test/text" -> resume (Response 204 [] (body "ok text"))
-    | "http://example.test/bad" -> resume (Response 200 [] (Bytes.of [255 254]))
-    | "http://example.test/post" -> resume (Response 201 [] (cat (body "\(m) \(url): ") b))
-    | _ -> resume (Response 404 [] (body "")),
+    | "http://example.test/ok" -> resume (Ok (Response 200 [(Pair "Content-Type" "text/plain")] (body "hello")))
+    | "http://example.test/text" -> resume (Ok (Response 204 [] (body "ok text")))
+    | "http://example.test/bad" -> resume (Ok (Response 200 [] (Bytes.of [255 254])))
+    | "http://example.test/post" -> resume (Ok (Response 201 [] (cat (body "\(m) \(url): ") b)))
+    | _ -> resume (Ok (Response 404 [] (body ""))),
 
 text: Bytes -> Text,
 text: \b. case Bytes.to-text b

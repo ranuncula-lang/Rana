@@ -820,19 +820,23 @@ Random: {
 
 ; ---- Http (A72): requests over the network, and the entry of a server (A70) ----
 ; url: in a Request given to Http.send, the whole URL; in the Request a server receives, the path and the query
-; ("/items?page=2"). Http.send is done by the host when nothing handles it; it fails with NetworkError.
+; ("/items?page=2"). Http.send is done by the host when nothing handles it; a request that gets no response is
+; Err (NetworkError ...).
 type Request: | Request (method Text) (url Text) (headers (List (Pair Text Text))) (body Bytes)
   derive = inspect,
 type Response: | Response (status Num) (headers (List (Pair Text Text))) (body Bytes)
   derive = inspect,
 effect Http {
-  send: Request -> Response,
+  send: Request -> Result Error Response,
 },
 
 Http: {
   ;;; A GET request for the URL. Statuses 4xx and 5xx are responses too.
   get: Text -> Eff {Http (Fail Error)} Response,
-  get: \url. Http.send (Request "GET" url [] (Bytes.of [])),
+  get: \url. do {
+    r <- Http.send (Request "GET" url [] (Bytes.of [])),
+    Fail.from-result r,
+  },
   ;;; A GET request for the URL, its body read as UTF-8; a status other than 2xx fails with HttpStatus.
   get-text: Text -> Eff {Http (Fail Error)} Text,
   get-text: \url. do {
@@ -844,7 +848,10 @@ Http: {
   },
   ;;; A POST request for the URL with the body.
   post: Text -> Bytes -> Eff {Http (Fail Error)} Response,
-  post: \url body. Http.send (Request "POST" url [] body),
+  post: \url body. do {
+    r <- Http.send (Request "POST" url [] body),
+    Fail.from-result r,
+  },
   ;;; The value of the first header with the name, which is compared without regard to case.
   header: Text -> List (Pair Text Text) -> Maybe Text,
   header: \name hs. map Pair.second (List.find (\h. = (Text.lower (Pair.first h)) (Text.lower name)) hs),

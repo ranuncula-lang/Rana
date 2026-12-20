@@ -125,14 +125,14 @@ The prelude has `Request`, `Response` and the effect `Http`, and `Error` has `Ne
 ```
 type Request: | Request (method Text) (url Text) (headers (List (Pair Text Text))) (body Bytes)
 type Response: | Response (status Num) (headers (List (Pair Text Text))) (body Bytes)
-effect Http { send: Request -> Response, }
+effect Http { send: Request -> Result Error Response, }
 Http.get: Text -> Eff {Http (Fail Error)} Response
 Http.get-text: Text -> Eff {Http (Fail Error)} Text      ; a status other than 2xx fails with HttpStatus; UTF-8
 Http.post: Text -> Bytes -> Eff {Http (Fail Error)} Response
 Http.header: Text -> List (Pair Text Text) -> Maybe Text ; names compared without regard to case
 ```
 
-`Http.send` is done by the host when no `handle` takes it, so `Http` may stay to the entry as `Io` does (`main: Eff {Io Http} Unit`), and a handler of `Http` can stand in for the network (in tests, for example). A request that gets no response fails with `NetworkError`, raised as `Fail` (to the nearest handler of `Fail`; without one, a runtime failure R0013). Statuses 4xx and 5xx are responses.
+`Http.send` is done by the host when no `handle` takes it, so `Http` may stay to the entry as `Io` does (`main: Eff {Io Http} Unit`), and a handler of `Http` can stand in for the network (in tests, for example). A request that gets no response is `Err (NetworkError ...)` (N147); `Http.get`, `Http.get-text` and `Http.post` raise it as `Fail Error`. Statuses 4xx and 5xx are responses. A handler of `Http` answers `Http.send` with `resume (Ok response)`, or `resume (Err error)` to stand in for a failure.
 
 - The command (java.net.http): redirects (301, 302, 303, 307, 308) are followed up to 20 times (the 21st is `NetworkError "URL: more than 20 redirects"`); 303, and 301 and 302 after a POST, continue as GET without a body, as browsers do. Certificates are verified. The whole exchange, from connecting to the end of the body and over all redirects, has 30 seconds; then `NetworkError "timeout"`. A refused connection is `"URL: cannot connect"`, a host name that cannot be resolved `"URL: the host name cannot be resolved"`, a TLS failure `"URL: TLS: reason"`, a URL that is not http or https `"URL: not an http or https URL"`. The headers `Connection`, `Content-Length`, `Expect`, `Host` and `Upgrade` of a request are set by the client and left out when given. Response header names are in lower case.
 - The browser version (fetch): redirects are the browser's. A failed fetch is `NetworkError "URL: the request failed (reason); the server may be unreachable, or may not allow requests from this page (CORS)"`. The contract's `run` cannot wait, so a program that sends a request runs with `runAsync` (below).
@@ -444,7 +444,7 @@ It is built from the same sources as the JVM version; only the environment-depen
 - `tools/test-programs.sh` — `tests/programs/*.rncl` on the JVM and on Node.js; the expected
   output was made with the OCaml rana 0.11.0.
 - `tools/test-cases.sh [PREFIX]` — the cases of the OCaml rana 0.11.1 (`tests/cases`) and this
-  implementation's own (`tests/scala-cases`, 27). The exit code is 0 when every failing case is listed in
+  implementation's own (`tests/scala-cases`, 29). The exit code is 0 when every failing case is listed in
   `tests/known-failures.txt` (suite, name, reason; checked by `tools/known-failures.sh`, also for cli, lsp,
   adversarial and browser); none is listed now. No expected result holds a version: the tests write
   `{VERSION}` (rana's version, 0.13.0) and `{LANGUAGE_VERSION}` (Major.Minor, 0.13), which `rana.CaseRunner`,

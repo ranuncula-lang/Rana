@@ -454,7 +454,7 @@ R0009	`resume` was used twice for the same operation (an operation can be resume
 R0010	Test.run-io: the operation `%s` is not standard input or output (handle it with `handle`)	runtime failure
 R0011	the status of the response is %s, not a whole number from 200 to 599	runtime failure
 R0012	Io.exit %d cannot end a request	runtime failure
-R0013	`%s` failed: %s	runtime failure
+R0013	`%s` failed: %s	retired (0.13.0, before its release; Http.send gives a Result, N147)
 R0999	internal error: %s	internal error
 W0014	this `{ }` has no bindings, so it is the same as `( )` (write `( )`)	warning
 W0015	`resume` is used twice in this arm (a resumption can be used once; the second use is a runtime error)	warning

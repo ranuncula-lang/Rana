@@ -1,0 +1,23 @@
+;; out: err: NetworkError
+;; out: caught text: no
+;; N147: Http.send gives Result Error Response; a failed request is Err, so no Error reaches a handler of Fail Text
+;; (the request goes to a closed port)
+project { entry: Main.main, },
+
+try: Bool -> Eff {Http (Fail Text)} Text,
+try: \give-up. do {
+  res <- Http.send (Request "GET" "http://127.0.0.1:1/" [] (Bytes.of [])),
+  case give-up
+    | True -> Fail.fail "no"
+    | False -> pure (case res
+      | Ok _ -> "ok"
+      | Err (NetworkError _) -> "err: NetworkError"
+      | Err e -> "err: \(inspect e)"),
+},
+
+main: do {
+  a <- Fail.catch (\t. "caught text: \(t)") (try False),
+  Io.println a,
+  b <- Fail.catch (\t. "caught text: \(t)") (try True),
+  Io.println b,
+},

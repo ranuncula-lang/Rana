@@ -41,7 +41,7 @@ Effects defined in the prelude (operations and their types):
 
 - `effect Fail e`: `fail: e -> a`
 - `effect Random`: `int: Num -> Num -> Num`, `float: Unit -> Float`
-- `effect Http`: `send: Request -> Response` (done by the host when no `handle` takes it)
+- `effect Http`: `send: Request -> Result Error Response` (done by the host when no `handle` takes it; a request that gets no response is `Err (NetworkError ...)`)
 
 ## 2. Without a namespace
 

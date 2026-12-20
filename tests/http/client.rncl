@@ -25,7 +25,8 @@ status: \url. do {
 
 send: Request -> Eff {Http (Fail Error)} Text,
 send: \req. do {
-  r <- Http.send req,
+  rr <- Http.send req,
+  r <- Fail.from-result rr,
   x <- pure (inspect (Http.header "x-test" (Response.headers r))),
   pure "\(Response.status r) \(x) \(text (Response.body r))",
 },

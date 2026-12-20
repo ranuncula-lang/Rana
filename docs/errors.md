@@ -478,6 +478,6 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | R0010 | Test.run-io: the operation `%s` is not standard input or output (handle it with `handle`) | runtime failure |
 | R0011 | the status of the response is %s, not a whole number from 200 to 599 | runtime failure |
 | R0012 | Io.exit %d cannot end a request | runtime failure |
-| R0013 | `%s` failed: %s | runtime failure |
+| R0013 | `%s` failed: %s | retired (0.13.0, before its release; Http.send gives a Result, N147) |
 | R0999 | internal error: %s | internal error |
 

@@ -1,0 +1,20 @@
+;; out: failed: NetworkError "timeout"
+;; out: 503
+;; N147: a handler of Http gives the failure of Http.send as a value (resume (Err ...)); Http.get-text raises it as
+;; Fail Error, and a status from the handler is a response as any other
+project { entry: Main.main, },
+
+timeout: Eff {Http ..r} a -> Eff {..r} a,
+timeout: \c. handle c
+  | Http.send _ -> resume (Err (NetworkError "timeout")),
+
+busy: Eff {Http ..r} a -> Eff {..r} a,
+busy: \c. handle c
+  | Http.send _ -> resume (Ok (Response 503 [] (Bytes.of []))),
+
+main: do {
+  t <- timeout (Fail.catch (\e. "failed: \(inspect e)") (Http.get-text "http://example.test/")),
+  Io.println t,
+  r <- busy (Fail.catch (\e. Response 0 [] (Bytes.of [])) (Http.get "http://example.test/")),
+  Io.println (display (Response.status r)),
+},

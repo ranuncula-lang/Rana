@@ -18,7 +18,10 @@ main: do {
   a <- try (Http.get-text "http://127.0.0.1:18788/data.txt"), Io.print a,
   b <- try (Http.get-text "http://127.0.0.1:18788/redirect/3"), Io.print b,
   c <- try (Http.get-text "http://127.0.0.1:18788/status/404"), Io.println c,
-  r <- Fail.catch (\\e. Response 0 [] (Bytes.of [])) (Http.send (Request "PUT" "http://127.0.0.1:18788/echo" [(Pair "X-A" "1")] (Bytes.of-text "put body"))),
+  rr <- Http.send (Request "PUT" "http://127.0.0.1:18788/echo" [(Pair "X-A" "1")] (Bytes.of-text "put body")),
+  r <- pure (case rr
+    | Ok x -> x
+    | Err _ -> Response 0 [] (Bytes.of [])),
   x <- pure (inspect (Http.header "x-test" (Response.headers r))),
   Io.print "\\(Response.status r) \\(x) \\(utf8 (Response.body r))",
   d <- try (Http.get-text "http://127.0.0.1:1/"), Io.println d,

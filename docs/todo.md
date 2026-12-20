@@ -95,9 +95,6 @@ instance before each call instead of instantiating again.
 - The playground's contract `run` cannot wait, so a program with `Http` runs only through `runAsync` (added to
   rana.js). The playground decides whether to use it.
 - flake.nix makes the Worker runtime for `nix build` (sbt ranaJS/fullLinkJS, wasm-opt, node); untested, as before.
-- `Http.send` has no `Fail` in its type, but a failed request raises `Fail (NetworkError ...)` to the nearest
-  handler of `Fail` (as actions with failures do); a handler of `Fail` of another type there would receive an
-  `Error`. See the report of 0.13 (N147).
 - The Worker body still holds the regex extension as base64 (N145: kept); a Worker also has regex.wasm.
 
 ## Size of the browser body (code-*.wasm)
