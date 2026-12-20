@@ -1,0 +1,11 @@
+; A server whose extension imports WASI: rana bundle --target workers refuses it (E0814)
+project { entry: Main.handler, spec: 0.13, },
+
+count: Unit -> Io Num,
+count: extern "ext_wasi.wasm" "count",
+
+handler: Request -> Eff {Io} Response,
+handler: \req. do {
+  n <- count Unit,
+  pure (Response 200 [] (Bytes.of-text (display n))),
+},

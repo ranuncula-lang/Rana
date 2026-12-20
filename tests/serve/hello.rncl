@@ -1,6 +1,7 @@
+; The smallest server (README): "/" gives 200, everything else 404.
 Main: {
   handler: \req. case Request.url req
     | "/" -> pure (Response 200 [] (Bytes.of-text "hello from rana"))
     | _ -> pure (Response 404 [] (Bytes.of-text "not found")),
 },
-project { entry: Main.handler, spec: 0.12, },
+project { entry: Main.handler, spec: 0.13, },

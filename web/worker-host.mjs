@@ -1,13 +1,17 @@
-// A70 prototype: what Rana's browser build makes with eval elsewhere, written here as code (a Worker cannot make
-// code from strings), and the standard extension, compiled by the host as a module of the Worker.
+// SPDX-License-Identifier: MPL-2.0. Rana for Cloudflare Workers (rana bundle --target workers): what the browser
+// build makes with eval elsewhere, written here as code (a Worker cannot make code from strings), and the modules
+// the host compiled (a Worker cannot compile wasm from bytes): the standard extension, and those of `extern`, which
+// worker.mjs adds to `modules` by the names that program.bin uses.
 import regex from "./regex.wasm";
+
+export const modules = { "stdext/regex": regex };
 
 const describe = (m) => [0, m,
   WebAssembly.Module.imports(m).map((d) => [d.module, d.name]),
   WebAssembly.Module.exports(m).filter((d) => d.kind === "function").map((d) => d.name)];
 
 globalThis.__ranaHost = {
-  modules: { "stdext/regex": regex },
+  modules,
   describe,
   load: (bytes) => [1, "a Worker cannot compile wasm from bytes at run time (give the module with the Worker)"],
   call: (m, fname, args, io, shared) => {

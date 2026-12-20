@@ -15,4 +15,4 @@ final class XSumT(val name: String):
 
 /** a function declared with `extern`, checked and its module loaded: the program's built-in `#extern:k` */
 final case class ExternSpec(module: WasmInstance, shown: String, what: String, fname: String, args: List[XTy], ret: XTy,
-                            io: Boolean)
+                            io: Boolean, path: String = "")

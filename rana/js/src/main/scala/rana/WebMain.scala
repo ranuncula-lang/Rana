@@ -212,52 +212,106 @@ object WebMain:
     lit("severity" -> "error", "message" -> s"${Diag.Kind.Syntax.text} [E0601]: ${Driver.nestingLimitMsg}", "from" -> 0, "to" -> 0,
       "code" -> "E0601")
 
-  // ---- A70 prototype: the Worker. workerLoad reads the bytes of a checked program (Server.bundle) once per
-  // isolate; workerHandle runs its entry for one request. Output goes to the given functions by lines (console.log
-  // in a Worker). ----
+  /** `run` of the contract, as a Promise: the program may wait for the host (Http.send with fetch, A72-4). The
+    * result has the same fields as apiRun's. */
+  @JSExportTopLevel("apiRunAsync")
+  def apiRunAsync(source: String, opts: js.UndefOr[js.Dynamic]): js.Promise[js.Dynamic] =
+    new js.Promise[js.Dynamic]((resolve, _) =>
+      loneSurrogate(source) match
+        case Some(d) => resolve(lit("events" -> js.Array(), "exitCode" -> 2, "value" -> null, "diagnostics" -> js.Array(d)))
+        case None =>
+          prepare()
+          val text = source
+          val events = new Events
+          var warns: List[Diag.Warn] = Nil
+          val stdin = field(opts, "stdin").map(_.asInstanceOf[String]).getOrElse("")
+          val args = field(opts, "args").map(_.asInstanceOf[js.Array[String]].toList).getOrElse(Nil)
+          val maxBytes = field(opts, "maxMemoryBytes").map(_.asInstanceOf[Double]).getOrElse(268435456.0)
+          def finish(code: Int, value: Option[String], diags: List[js.Dynamic]) =
+            resolve(lit("events" -> events.list, "exitCode" -> code, "value" -> value.orNull, "diagnostics" -> js.Array(diags*)))
+          def failed(e: Throwable): Unit = e match
+            case e: ExitCode => finish(e.code, None, warningDiags(text, warns))
+            case e: Diag.Error => finish(2, None, warningDiags(text, e.warnings) :+ errorDiag(text, e.kind, e.code, e.msg, e.pos, e.related))
+            case e: Diag.Runtime => finish(3, None, warningDiags(text, warns) :+ errorDiag(text, Diag.Kind.Run, e.code, e.msg, None))
+            case e => finish(3, None, warningDiags(text, warns) :+ otherError(text, e))
+          try
+            val l = Driver.load(List((sourceName, text)), ".", Driver.Mode.Run)
+            warns = l.warnings
+            val s = new Driver.Session(l.program, events)
+            s.runtime.args = args
+            stdinOf(s.runtime, stdin)
+            val max = if maxBytes <= 0 then 0L else maxBytes.toLong
+            s.runtime.maxMemory = if max > 0 then max + math.max(0L, Platform.heapUsed()) else 0
+            (l.program.entry, l.program.inspect) match
+              case (None, _) => finish(0, None, warningDiags(text, warns))
+              case (_, Some(ik)) =>
+                val v = s.machine.force(s.globalThunk(ik))
+                finish(0, Some(v match { case t: rana.eval.Text => t.s; case _ => rana.eval.Show.inspect(s.machine, v) }), warningDiags(text, warns))
+              case (Some((key, _)), None) =>
+                def step(r: => rana.eval.Value): Unit =
+                  try
+                    if r eq rana.eval.Machine.Suspended then
+                      s.machine.pending.onDone(v => step(s.machine.resume(v)), msg => step(s.machine.resumeFailure(msg)))
+                    else finish(0, None, warningDiags(text, warns))
+                  catch case e @ (NonFatal(_) | _: StackOverflowError | _: OutOfMemoryError) => failed(e)
+                step(s.machine.runMain(s.globalThunk(key)))
+          catch case e @ (NonFatal(_) | _: StackOverflowError | _: OutOfMemoryError) => failed(e)
+    )
+
+  // ---- Workers (A70): workerLoad reads the checked program (Server.bundle) once, when the Worker starts;
+  // workerHandle runs its entry for one request on a machine of its own. Output goes to the given functions by
+  // lines (console.log and console.error, the Worker's logs). ----
 
   private var server: Server.Instance = null
+  private var flushOut: () => Unit = () => ()
 
   @JSExportTopLevel("workerLoad")
-  def workerLoad(bytes: Uint8Array, outFn: js.Function1[String, Unit], errFn: js.Function1[String, Unit]): js.Dynamic =
-    val t0 = js.Date.now()
-    val p0 = js.Dynamic.global.performance.now().asInstanceOf[Double]
+  def workerLoad(bytes: Uint8Array, outFn: js.Function1[String, Unit], errFn: js.Function1[String, Unit]): Unit =
+    Platform.hostName = "Workers"
     val prog = Server.read(Array.tabulate(bytes.length)(k => bytes(k).toByte))
-    val p1 = js.Dynamic.global.performance.now().asInstanceOf[Double]
-    def lines(f: js.Function1[String, Unit]): String => Unit =
-      val buf = new StringBuilder
-      s => {
+    final class Lines(f: js.Function1[String, Unit]):
+      private val buf = new StringBuilder
+      def add(s: String): Unit =
         buf ++= s
         var i = buf.indexOf("\n")
         while i >= 0 do { f(buf.substring(0, i)); buf.delete(0, i + 1); i = buf.indexOf("\n") }
-      }
-    val o = lines(outFn)
-    val e = lines(errFn)
+      def flush(): Unit = if buf.nonEmpty then { f(buf.toString); buf.clear() }
+    val o = new Lines(outFn)
+    val e = new Lines(errFn)
+    flushOut = () => { o.flush(); e.flush() }
     server = new Server.Instance(prog, new Output:
-      def out(s: String): Unit = o(s)
-      def err(s: String): Unit = e(s))
-    val p2 = js.Dynamic.global.performance.now().asInstanceOf[Double]
-    lit("readMs" -> (p1 - p0), "preludeCodeMs" -> rana.check.Snapshot.lastReadPreludeNs / 1e6,
-      "programMs" -> rana.check.Snapshot.lastReadProgramNs / 1e6, "compileMs" -> (p2 - p1))
+      def out(s: String): Unit = o.add(s)
+      def err(s: String): Unit = e.add(s))
+    // A70-3 (N143): no standard input (empty) and no arguments
+    server.runtime.readLine = () => None
+    server.runtime.readAll = () => Array[Byte]()
+    server.runtime.args = Nil
 
+  /** the response as { status, headers, body }; a handler that ends with Fail, a runtime failure or Io.exit rejects
+    * with the text for the log (the Worker answers 500) */
   @JSExportTopLevel("workerHandle")
   def workerHandle(method: String, url: String, headers: js.Array[js.Array[String]], body: Uint8Array): js.Promise[js.Dynamic] =
     new js.Promise[js.Dynamic]((resolve, reject) =>
-      def done(r: Either[rana.eval.Pending, Server.Res]): Unit = r match
+      val req = rana.eval.HttpHost.Req(method, url, headers.toList.map(p => (p(0), p(1))), Array.tabulate(body.length)(k => body(k).toByte))
+      def done(r: Either[rana.eval.Pending, rana.eval.HttpHost.Res]): Unit = r match
         case Right(res) =>
+          flushOut()
           val u = new Uint8Array(res.body.length)
           for i <- res.body.indices do u(i) = (res.body(i) & 0xff).toShort
           resolve(lit("status" -> res.status, "headers" -> js.Array(res.headers.map((k, v) => js.Array(k, v))*), "body" -> u))
         case Left(p) =>
           p.onDone(v => step(call.continue(v)), msg => step(call.fail(msg)))
-      def step(r: => Either[rana.eval.Pending, Server.Res]): Unit =
+      def step(r: => Either[rana.eval.Pending, rana.eval.HttpHost.Res]): Unit =
         try done(r)
-        catch
-          case e: Diag.Runtime => reject(e.render)
-          case e: ExitCode => reject(s"Io.exit ${e.code}")
-          case e @ (NonFatal(_) | _: StackOverflowError) => reject(s"internal error: $e")
-      lazy val call = server.call(Server.Req(method, url, headers.toList.map(p => (p(0), p(1))),
-        Array.tabulate(body.length)(k => body(k).toByte)))
+        catch case e @ (NonFatal(_) | _: StackOverflowError | _: OutOfMemoryError) =>
+          flushOut()
+          reject(s"$method $url: " + (e match
+            case f: Server.Failed => s"failed: ${f.msg}"
+            case d: Diag.Runtime => d.render
+            case x: ExitCode => Diag.render(Diag.Kind.Run, "R0012", s"Io.exit ${x.code} cannot end a request", None, Nil)
+            case _: StackOverflowError | _: OutOfMemoryError => "runtime error [R0001]: out of memory"
+            case x => s"internal error: $x"))
+      lazy val call = server.call(req)
       step(call.start())
     )
 

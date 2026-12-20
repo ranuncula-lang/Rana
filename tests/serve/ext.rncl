@@ -1,0 +1,8 @@
+; A server with an extern function (A70-1): rana bundle --target workers takes ext_pure.wasm into the Worker.
+project { entry: Main.handler, spec: 0.13, },
+
+echo: Text -> Text,
+echo: extern "ext_pure.wasm" "echo",
+
+handler: Request -> Eff {Io} Response,
+handler: \req. pure (Response 200 [] (Bytes.of-text (echo "echo from the extension \(Request.url req)"))),

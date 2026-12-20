@@ -59,18 +59,74 @@ object Platform:
       else Async.ready(Left(s"HTTP ${res.statusCode()} from $url"))
     catch case e: Exception => Async.ready(Left(s"$url: ${e.getClass.getSimpleName}: ${e.getMessage}"))
 
-  /** A70 prototype: an HTTP request; the status, the headers and the body, or a description of the failure */
+  /** the client of Http.send: redirects are followed here (to count them), certificates verified by the JDK */
+  private lazy val sendClient = java.net.http.HttpClient.newBuilder()
+    .followRedirects(java.net.http.HttpClient.Redirect.NEVER)
+    .connectTimeout(java.time.Duration.ofSeconds(30))
+    .proxy(java.net.ProxySelector.getDefault())
+    .build()
+
+  /** the time Http.send may take, from connecting to the end of the body, over all redirects (A72-3; the tests
+    * shorten it with RANA_HTTP_TIMEOUT_MS) */
+  private def sendTimeoutMs: Long =
+    Option(System.getenv("RANA_HTTP_TIMEOUT_MS")).flatMap(_.toLongOption).filter(_ > 0).getOrElse(30000L)
+
+  /** headers the client sets itself; given ones are left out */
+  private val restrictedHeaders = Set("connection", "content-length", "expect", "host", "upgrade")
+
+  /** Http.send (A72-3): the status, the headers and the body, or the text of NetworkError. Statuses 4xx and 5xx are
+    * responses. Redirects (301, 302, 303, 307, 308 with Location) are followed up to 20 times; 303, and 301 and 302
+    * of a POST, continue as GET without a body, as browsers do. */
   def httpSend(method: String, url: String, headers: List[(String, String)], body: Array[Byte])
       : Async[Either[String, (Int, List[(String, String)], Array[Byte])]] =
+    import scala.jdk.CollectionConverters.*
+    val deadline = System.nanoTime() + sendTimeoutMs * 1000000L
+    def once(m: String, u: java.net.URI, b: Array[Byte]): java.net.http.HttpResponse[Array[Byte]] =
+      val pub =
+        if b.isEmpty then java.net.http.HttpRequest.BodyPublishers.noBody()
+        else java.net.http.HttpRequest.BodyPublishers.ofByteArray(b)
+      val rb = java.net.http.HttpRequest.newBuilder(u).method(m, pub)
+      headers.foreach((k, v) => if !restrictedHeaders(k.toLowerCase(java.util.Locale.ROOT)) then rb.header(k, v))
+      val left = (deadline - System.nanoTime()) / 1000000L
+      if left <= 0 then throw new java.util.concurrent.TimeoutException
+      val f = sendClient.sendAsync(rb.build(), java.net.http.HttpResponse.BodyHandlers.ofByteArray())
+      try f.get(left, java.util.concurrent.TimeUnit.MILLISECONDS)
+      catch case e: java.util.concurrent.TimeoutException => { f.cancel(true); throw e }
+    def describe(e: Throwable): String =
+      val c = e match
+        case x: java.util.concurrent.ExecutionException if x.getCause != null => x.getCause
+        case x => x
+      c match
+        case _: java.util.concurrent.TimeoutException | _: java.net.http.HttpTimeoutException => "timeout"
+        case x: java.net.ConnectException => s"$url: cannot connect" + Option(x.getMessage).filter(_.nonEmpty).fold("")(": " + _)
+        case x: java.nio.channels.UnresolvedAddressException => s"$url: the host name cannot be resolved"
+        case x: java.net.UnknownHostException => s"$url: the host name cannot be resolved"
+        case x: javax.net.ssl.SSLException => s"$url: TLS: ${x.getMessage}"
+        case x: IllegalArgumentException => s"$url: ${x.getMessage}"
+        case x => s"$url: ${x.getClass.getSimpleName}" + Option(x.getMessage).filter(_.nonEmpty).fold("")(": " + _)
     try
-      val b = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
-        .method(method, java.net.http.HttpRequest.BodyPublishers.ofByteArray(body))
-      headers.foreach((k, v) => b.header(k, v))
-      val res = client.send(b.build(), java.net.http.HttpResponse.BodyHandlers.ofByteArray())
-      import scala.jdk.CollectionConverters.*
-      val hs = res.headers().map().asScala.toList.flatMap((k, vs) => vs.asScala.map(v => (k, v)))
-      Async.ready(Right((res.statusCode(), hs, res.body())))
-    catch case e: Exception => Async.ready(Left(s"$url: ${e.getClass.getSimpleName}: ${e.getMessage}"))
+      var u = java.net.URI.create(url)
+      if u.getScheme == null || !Set("http", "https")(u.getScheme.toLowerCase(java.util.Locale.ROOT)) then
+        Async.ready(Left(s"$url: not an http or https URL"))
+      else
+        var m = method
+        var b = body
+        var res = once(m, u, b)
+        var redirects = 0
+        def location = res.headers().firstValue("location").orElse(null)
+        while Set(301, 302, 303, 307, 308)(res.statusCode()) && location != null do
+          if redirects == 20 then throw new java.io.IOException("more than 20 redirects")
+          redirects += 1
+          u = u.resolve(location)
+          if res.statusCode() == 303 && m != "HEAD" || (res.statusCode() == 301 || res.statusCode() == 302) && m == "POST" then
+            m = "GET"; b = Array()
+          res = once(m, u, b)
+        val hs = res.headers().map().asScala.toList.filter(!_._1.startsWith(":"))
+          .flatMap((k, vs) => vs.asScala.map(v => (k.toLowerCase(java.util.Locale.ROOT), v)))
+        Async.ready(Right((res.statusCode(), hs, res.body())))
+    catch
+      case e: java.io.IOException if e.getMessage == "more than 20 redirects" => Async.ready(Left(s"$url: more than 20 redirects"))
+      case e: Exception => Async.ready(Left(describe(e)))
 
   def sleep(ms: Long): Async[Unit] =
     Thread.sleep(math.max(0L, ms))
@@ -78,6 +134,9 @@ object Platform:
 
   /** wasm extensions run on Chicory (a wasm interpreter written in Java) */
   def wasmLoadStd(name: String, bytes: => Array[Byte]): Either[String, WasmInstance] = wasmLoad(bytes)
+
+  /** the name of this host in messages about what it cannot do */
+  var hostName: String = "this version"
 
   def wasmLoad(bytes: Array[Byte]): Either[String, WasmInstance] =
     try Right(new ChicoryInstance(bytes))

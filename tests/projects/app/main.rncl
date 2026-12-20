@@ -1,7 +1,7 @@
 ; a project folder: two files, and a library folder named in `libs`
 project {
   entry: App.main,
-  spec: 0.12,
+  spec: 0.13,
   libs: ["../geo-lib"],
 },
 

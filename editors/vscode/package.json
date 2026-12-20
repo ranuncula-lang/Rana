@@ -2,7 +2,7 @@
   "name": "rana-ranuncula",
   "displayName": "Ranuncula (rana lsp)",
   "description": "Ranuncula language support via rana lsp: diagnostics, hover, go to definition, completion, formatting and a quickfix for a missing `,`",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "publisher": "rana",
   "license": "MPL-2.0",
   "repository": { "type": "git", "url": "https://github.com/ranuncula-lang/Rana" },

@@ -55,4 +55,6 @@ enum GlobalDef:
 /** A whole program: definitions (prelude first), the entry, and the prelude constructors by short name. */
 final case class Program(defs: Vector[(String, GlobalDef)], entry: Option[(String, Pos)], preludeCtors: Map[String, CtorInfo],
                          inspect: Option[String] = None, externs: Map[String, ExternSpec] = Map(),
-                         preOptimized: Map[String, Core] = Map())
+                         preOptimized: Map[String, Core] = Map(),
+                         /** the entry is the handler of a server, `Request -> Eff {..} Response` (A72-6) */
+                         server: Boolean = false)

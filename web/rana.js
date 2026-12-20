@@ -7,7 +7,7 @@
 //   import rana from "./rana.js";
 //   const r = rana.run(source, { stdin: "", args: [], maxMemoryBytes: 256 * 1024 * 1024 });
 //
-// The default export has run, check, test, tokenize, version and languageVersion.
+// The default export has run, runAsync, check, test, tokenize, version and languageVersion.
 // Diagnostics are { severity, message, from, to, code } (code is a code such as E0402), with `related` for notes.
 // Put main.js, main.wasm and __loader.js (the Scala.js output) in the same place. The standard regex extension is
 // built in. Needs WasmGC, tail calls, exnref and js-string builtins: Chrome 137, Firefox 134, Safari 26.2,
@@ -49,6 +49,18 @@ export default {
       // an error of the check stage, so the exit code is 2 (D49)
       () => ({ events: [], exitCode: 2, value: null, diagnostics: limit() }),
     ),
+  // the same as run, as a Promise: the program may wait for the host (Http.send with fetch)
+  runAsync: (source, options = {}) =>
+    api
+      .apiRunAsync(String(source ?? ""), {
+        stdin: wf(options.stdin),
+        args: (options.args ?? []).map(wf),
+        maxMemoryBytes: options.maxMemoryBytes,
+      })
+      .catch((e) => {
+        if (e instanceof RangeError) return { events: [], exitCode: 2, value: null, diagnostics: limit() };
+        throw e;
+      }),
   check: (source) => guard(() => api.apiCheck(String(source ?? "")), () => ({ diagnostics: limit() })),
   test: (source) =>
     guard(() => api.apiTest(String(source ?? "")), () => ({ results: [], exitCode: 2, diagnostics: limit() })),

@@ -12,7 +12,7 @@ import scala.collection.mutable
 /** The stages: lexing and parsing (syntax), desugaring (front), name resolution (core; the type checker will take its
   * place), intermediate code (ir), evaluation (eval). Shared by the JVM command line and the browser build. */
 object Driver:
-  val version = "0.12.0"
+  val version = "0.13.0"
   /** Major.Patch.Fix of the version, without a pre-release part such as `-rc.1` */
   val versionCore: String = version.takeWhile(_ != '-')
   /** Major.Patch of the running Rana; the `spec` item of `project { }` is compared with it */
@@ -87,7 +87,7 @@ object Driver:
       if e.key == "spec" then
         val parts = e.value.split("\\.", -1).toList
         val ok = e.list.isEmpty && (parts.length == 2 || parts.length == 3) && parts.forall(x => x.nonEmpty && x.forall(_.isDigit))
-        if !ok then err(e.vpos, "E0610", "`spec` is a version such as `0.12` or `0.12.1`")
+        if !ok then err(e.vpos, "E0610", "`spec` is a version such as `0.13` or `0.13.1`")
     }
     p.entries.filter(_.key == "spec").flatMap { e =>
       val v = e.value.split('.').map(_.toInt)
@@ -148,7 +148,8 @@ object Driver:
 
   /** what a run does: run the entry, report the types (`rana check`), or run the tests (`rana test`) */
   enum Mode:
-    case Run, Check, Test
+    /** Serve: the entry must be the handler of a server (rana serve, rana bundle --target workers) */
+    case Run, Check, Test, Serve
 
   /** report: names and types for `rana check`; tests: names and slots of the definitions of type Test */
   final case class Loaded(program: Program, warnings: List[Diag.Warn], report: List[(String, String)] = Nil,
@@ -353,12 +354,22 @@ object Driver:
     phase("desugar program")
     val (prog0, checker, cws) =
       try snap match
-        case Some((_, c, _)) => Checker.checkAfterPrelude(c, xns, entry, needMain = mode == Mode.Run)
-        case None => Checker.check(ds, prel, xns, entry, needMain = mode == Mode.Run)
+        case Some((_, c, _)) => Checker.checkAfterPrelude(c, xns, entry, needMain = mode == Mode.Run || mode == Mode.Serve)
+        case None => Checker.check(ds, prel, xns, entry, needMain = mode == Mode.Run || mode == Mode.Serve)
       catch case e: Diag.Error =>
         e.warnings = (warns ++ ds.warnings).toList ++ e.warnings
         throw e
     val prog = snap.fold(prog0)(sn => prog0.copy(preOptimized = sn._3.toMap))
+    entry.foreach { (name, epos) =>
+      def fail(code: String, msg: String) =
+        val e = new Diag.Error(Diag.Kind.Type, code, msg, Some(epos))
+        e.warnings = (warns ++ ds.warnings ++ cws).toList
+        throw e
+      if mode == Mode.Run && prog.server then
+        fail("E0573", s"the entry `$name` is the handler of a server (`Request -> Eff {..} Response`); start it with `rana serve`, or make a Worker with `rana bundle --target workers`")
+      if mode == Mode.Serve && !prog.server then
+        fail("E0574", s"the entry `$name` is not the handler of a server; a server's entry has the type `Request -> Eff {..} Response`")
+    }
     Loaded(prog, (warns ++ ds.warnings ++ cws).toList, checker.report.toList, checker.tests.toList, checker.preludeType,
       libSources.flatMap(_._3))
 
@@ -368,13 +379,22 @@ object Driver:
 
   /** One run of a program. The machine may stop at an operation that finishes later (browser); then `status` is
     * Waiting, and the host calls `resume` or `fail` when it finishes. */
-  final class Session(prog: Program, output: Output):
+  /** `optimized`: the code of `prog` is already simplified (a server's instances, a bundle) */
+  final class Session(prog: Program, output: Output, optimized: Boolean = false):
     val runtime = new Runtime(prog.preludeCtors, output)
-    val machine = new Machine(runtime)
+    private val sendAct = HttpHost.sendAction(runtime)
+    /** the operations the host does when no `handle` takes them: Http.send (A72) */
+    val hostOps: String => Action = k => if k == HttpHost.sendKey then sendAct else null
+    /** a machine for one run on this session's code (a server runs each request on its own) */
+    def newMachine(): Machine =
+      val m = new Machine(runtime)
+      m.hostOps = hostOps
+      m
+    val machine = newMachine()
     private val globals =
       val externs = prog.externs.map((k, x) => k -> new PrimDef(k, 0, 0, (_, _) => Extern.externValue(runtime, x)))
       phase("session")
-      val p2 = if optimize then rana.ir.Opt.run(prog) else rana.ir.Opt.unoptimized(prog)
+      val p2 = if optimize && !optimized then rana.ir.Opt.run(prog) else rana.ir.Opt.unoptimized(prog)
       phase("optimize")
       val pt = new Prims.Table(runtime)
       phase("built-ins")
@@ -498,6 +518,7 @@ object Driver:
                     Diag.runtime("a host operation that finishes later was started where the run cannot wait")
                   RunOut("", true, l.warnings)
             catch case _: StackOverflowError | _: OutOfMemoryError => Diag.runtimeCode("R0001", "out of memory")
+      case Mode.Serve => Diag.internal("runSources does not serve")
 
   /** load and start; errors before evaluation give exit code 2 */
   def start(files: List[(String, String)], output: Output, baseDir: String = ".", args: List[String] = Nil): (Option[Session], Status) =

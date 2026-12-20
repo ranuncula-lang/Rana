@@ -358,7 +358,7 @@ trait Infer:
             tErr(p, "E0446", s"there is no accessor `$name` (it is not created because the field is not shared by all constructors; use `case`)")
           val shown = if hasPrefix(preludePrefix, key) then dropPrefix(preludePrefix, key) else key
           (if user then removedName(shown) else None) match
-            case Some(r) => tErr(p, "E0562", s"`$shown` is not part of Ranuncula 0.12 ($r)")
+            case Some(r) => tErr(p, "E0562", s"`$shown` is not part of Ranuncula 0.13 ($r)")
             case None =>
               (if user then foreignHint(shown) else None) match
                 case Some(h) => tErr(p, "E0546", s"the name `$shown` is not defined ($h)")
@@ -730,7 +730,7 @@ trait Infer:
         if !w.exports.contains(f) then tErr(epos, "E0437", s"`extern`: the module `$file` does not export the function `$f`")
       }
       val key = s"#extern:$k"
-      externSpecs(key) = ExternSpec(w, file, full, fname, xs, xr, io)
+      externSpecs(key) = ExternSpec(w, file, full, fname, xs, xr, io, path)
       (t, Core.Prim(key, p))
     })
 

@@ -78,6 +78,7 @@ object Snapshot:
   private final val KText = 24
   private final val KFloat = 25
   private final val KBytes = 26
+  private final val KXSum = 27
 
   /** the classes of the immutable products, rebuilt from their elements by `mk` (one match rather than a function
     * per class: functions cost time to set up when the JVM starts) */
@@ -149,6 +150,8 @@ object Snapshot:
     classOf[Tuple5[?, ?, ?, ?, ?]],
     classOf[Tuple6[?, ?, ?, ?, ?, ?]],
     classOf[Tuple7[?, ?, ?, ?, ?, ?, ?]],
+    classOf[XTy.XSum],
+    classOf[Tuple8[?, ?, ?, ?, ?, ?, ?, ?]],
   )
   private def a[T](x: Any): T = x.asInstanceOf[T]
   private def mk(tag: Int, x: Array[Any]): Any = tag match
@@ -219,12 +222,15 @@ object Snapshot:
     case 64 => (x(0), x(1), x(2), x(3), x(4))
     case 65 => (x(0), x(1), x(2), x(3), x(4), x(5))
     case 66 => (x(0), x(1), x(2), x(3), x(4), x(5), x(6))
+    case 67 => XTy.XSum(a(x(0)))
+    case 68 => (x(0), x(1), x(2), x(3), x(4), x(5), x(6), x(7))
     case _ => Diag.internal(s"Snapshot: unknown product $tag")
   private lazy val productTag: Map[Class[?], Int] = productClasses.zipWithIndex.toMap
 
   /** objects without state that are written by name */
   private val singletons: Array[AnyRef] =
-    Array(TEmpty, Entry.EPending, IState.Pending, IState.Solving, IState.Done, CPat.Wild)
+    Array(TEmpty, Entry.EPending, IState.Pending, IState.Solving, IState.Done, CPat.Wild, XTy.XNum, XTy.XFloat,
+      XTy.XText, XTy.XBytes)
 
   // ---------------- bytes ----------------
 
@@ -358,6 +364,7 @@ object Snapshot:
       case t: Text => kind(KText); str(t.s); register(t)
       case f: FloatV => kind(KFloat); out.varint(java.lang.Double.doubleToRawLongBits(f.v)); register(f)
       case b: BytesV => kind(KBytes); out.varint(b.b.length); b.b.foreach(x => out.byte(x)); register(b)
+      case x: XSumT => kind(KXSum); str(x.name); register(x); any(x.ctors.toList); any(x.infos.toList)
       case _ => Diag.internal(s"Snapshot: cannot write ${o.getClass.getName}")
 
     private def str0(s: String): Unit = if s == null then out.byte(TNull) else str(s)
@@ -494,6 +501,9 @@ object Snapshot:
         var j = 0
         while j < n do { b(j) = in.byte().toByte; j += 1 }
         reg(new BytesV(b))
+      case KXSum =>
+        val x = reg(new XSumT(str()))
+        x.ctors = as[List[List[XTy]]]().toArray; x.infos = as[List[CtorInfo]]().toArray; x
       case _ => Diag.internal(s"Snapshot: unknown kind $k")
 
   // ---------------- the state ----------------
@@ -565,15 +575,17 @@ object Snapshot:
       if !in.atEnd then Diag.internal("Snapshot: bytes left over")
       Some((ds, c, optimized))
 
-  // ---------------- a whole program (A70 prototype) ----------------
+  // ---------------- a whole program (a server's bundle) ----------------
 
   /** the time of the last readProgram: the prelude's code, then the program's (nanoseconds) */
   var lastReadPreludeNs = 0L
   var lastReadProgramNs = 0L
 
   /** A checked and simplified program as bytes: the prelude's code it uses (`preludeKeys`) first, then the
-    * program's own definitions, the entry and the prelude's constructors. Read by readProgram without the checker. */
-  def writeProgram(preludeText: String, prelude: Source, prog: Program, preludeKeys: Set[String]): Array[Byte] =
+    * program's own definitions, the entry, the prelude's constructors and the extern functions (with the name of
+    * the module each uses, `moduleName`). Read by readProgram without the checker. */
+  def writeProgram(preludeText: String, prelude: Source, prog: Program, preludeKeys: Set[String],
+                   moduleName: ExternSpec => String): Array[Byte] =
     val w = new Writer(Array.empty, prelude)
     w.out.varint(stamp(preludeText))
     def row(k: String, d: GlobalDef): Any = d match
@@ -584,11 +596,13 @@ object Snapshot:
     w.any(pre.toList.map(row))
     val mark = w.out.size
     w.any(own.toList.map(row))
-    w.any(prog.entry); w.any(prog.preludeCtors.toList); w.any(prog.inspect)
+    w.any(prog.entry); w.any(prog.preludeCtors.toList); w.any(prog.inspect); w.any(prog.server)
+    w.any(prog.externs.toList.map((k, x) => (k, x.shown, x.what, x.fname, x.args, x.ret, x.io, moduleName(x))))
     if sizes then Platform.stderr(s"program: prelude code ${mark} bytes, program ${w.out.size - mark} bytes\n")
     w.out.bytes()
 
-  def readProgram(bytes: Array[Byte], preludeText: String, prelude: () => Source): Option[Program] =
+  /** the program, and the extern functions with the name of their module (their `module` is null until loaded) */
+  def readProgram(bytes: Array[Byte], preludeText: String, prelude: () => Source): Option[(Program, List[(String, String)])] =
     val in = new In(bytes)
     if in.varint() != stamp(preludeText) then None
     else
@@ -605,7 +619,10 @@ object Snapshot:
       val entry = r.any().asInstanceOf[Option[(String, Pos)]]
       val ctors = r.any().asInstanceOf[List[(String, CtorInfo)]].toMap
       val inspect = r.any().asInstanceOf[Option[String]]
+      val server = r.any().asInstanceOf[Boolean]
+      val ext = r.any().asInstanceOf[List[(String, String, String, String, List[XTy], XTy, Boolean, String)]]
       lastReadPreludeNs = t1 - t0
       lastReadProgramNs = System.nanoTime() - t1
       if !in.atEnd then Diag.internal("Snapshot: bytes left over")
-      Some(Program(pre ++ own, entry, ctors, inspect))
+      val externs = ext.map((k, shown, what, fname, as, ret, io, _) => k -> ExternSpec(null, shown, what, fname, as, ret, io)).toMap
+      Some((Program(pre ++ own, entry, ctors, inspect, externs, server = server), ext.map(e => (e._1, e._8))))

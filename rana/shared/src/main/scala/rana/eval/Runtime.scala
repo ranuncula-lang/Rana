@@ -52,7 +52,7 @@ final class Runtime(val ctors: Map[String, CtorInfo], var output: Output):
   var readAll: () => Array[Byte] = () => Platform.readAllBytes()
   var args: List[String] = Nil
 
-  private def ctor(n: String): CtorInfo = ctors.getOrElse(n, Diag.internal(s"the prelude does not define $n"))
+  def ctor(n: String): CtorInfo = ctors.getOrElse(n, Diag.internal(s"the prelude does not define $n"))
   private def const(n: String): Con = new Con(ctor(n), Machine.NoArgs)
   private def con(n: String, fs: Value*): Con = new Con(ctor(n), fs.map(Thunk.done).toArray)
   val unit: Con = const("Unit")

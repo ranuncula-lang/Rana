@@ -1,14 +1,24 @@
 package rana
 
-import rana.check.{Checker, Snapshot}
+import rana.check.Snapshot
 import rana.core.*
 import rana.eval.*
+import rana.eval.HttpHost.{Req, Res}
 import rana.platform.Platform
 import scala.collection.mutable
 
-/** A70 prototype: a program whose entry is `Request -> Eff {..} Response`, checked once (`bundle`, when the Worker
-  * is made) and run for each request from the checked bytes (`Server.Instance`), without the checker. */
+/** A program whose entry is the handler of a server, `Request -> Eff {..} Response` (A72-6): `rana serve` loads it
+  * and runs the entry for each request; `rana bundle --target workers` checks it once and writes its simplified code
+  * (`bundle`), which a Worker reads (`read`) without the checker (A70-2). */
 object Server:
+  /** the handler ended with `Fail` (a Fail Error that reached the entry): the request gets 500 */
+  final class Failed(val msg: String) extends RuntimeException(msg, null, false, false)
+
+  /** check sources whose entry is a server's handler and simplify the code once (instances share it) */
+  def load(sources: List[(String, String)], baseDir: String): (Program, List[Diag.Warn]) =
+    val l = Driver.load(sources, baseDir, Driver.Mode.Serve)
+    (rana.ir.Opt.run(l.program).copy(preOptimized = Map()), l.warnings)
+
   /** the keys of the globals that the code from `roots` uses (constructors and operations are always kept) */
   private def reachable(prog: Program, roots: List[String]): Set[String] =
     val bodies = prog.defs.collect { case (k, GlobalDef.Value(b, _)) => k -> b }.toMap
@@ -36,84 +46,53 @@ object Server:
         case _ =>
     seen.toSet
 
-  /** check the sources with a server entry and give the bytes of the simplified program (only the code it uses
-    * when `prune`), and the warnings */
-  def bundle(sources: List[(String, String)], baseDir: String = ".", prune: Boolean = true): (Array[Byte], List[Diag.Warn]) =
-    Checker.serverEntry = true
-    try
-      val l = Driver.load(sources, baseDir)
-      if l.program.externs.nonEmpty then Diag.internal("a server cannot use `extern` yet (A70 prototype)")
-      val p2 = rana.ir.Opt.run(l.program)
-      val roots = (l.program.entry.map(_._1) ++ l.program.inspect).toList
-      val keep = if prune then reachable(p2, roots) else p2.defs.map(_._1).toSet
-      val kept = p2.copy(defs = p2.defs.filter((k, d) => keep(k) || !d.isInstanceOf[GlobalDef.Value]), preOptimized = Map())
-      val bytes = Snapshot.writeProgram(PreludeSource.text, Driver.preludeSource, kept, l.program.preOptimized.keySet)
-      (bytes, l.warnings)
-    finally Checker.serverEntry = false
+  /** the bytes of a checked server program with the code it uses, for a Worker; `moduleName` names the module of
+    * each extern function in the Worker */
+  def bundle(sources: List[(String, String)], baseDir: String, moduleName: ExternSpec => String): (Array[Byte], List[Diag.Warn], Program) =
+    val l = Driver.load(sources, baseDir, Driver.Mode.Serve)
+    val p2 = rana.ir.Opt.run(l.program)
+    val roots = (l.program.entry.map(_._1) ++ l.program.inspect).toList
+    val keep = reachable(p2, roots)
+    val kept = p2.copy(defs = p2.defs.filter((k, d) => keep(k) || !d.isInstanceOf[GlobalDef.Value]), preOptimized = Map())
+    val bytes = Snapshot.writeProgram(PreludeSource.text, Driver.preludeSource, kept, l.program.preOptimized.keySet, moduleName)
+    (bytes, l.warnings, l.program)
 
+  /** a bundle read back; the extern functions get the modules the host gives by name (Platform.wasmLoadStd) */
   def read(bytes: Array[Byte]): Program =
-    Snapshot.readProgram(bytes, PreludeSource.text, () => Driver.preludeSource)
+    val (prog, mods) = Snapshot.readProgram(bytes, PreludeSource.text, () => Driver.preludeSource)
       .getOrElse(Diag.internal("the bundle was made by another Rana (its prelude differs)"))
+    val loaded = mutable.HashMap[String, platform.WasmInstance]()
+    val externs = prog.externs.map { (k, x) =>
+      val name = mods.find(_._1 == k).get._2
+      val w = loaded.getOrElseUpdate(name, Platform.wasmLoadStd(name, Diag.internal(s"no module $name")) match
+        case Right(w) => w
+        case Left(e) => Diag.internal(s"cannot load the module $name: $e"))
+      k -> x.copy(module = w)
+    }
+    prog.copy(externs = externs)
 
-  final case class Req(method: String, url: String, headers: List[(String, String)], body: Array[Byte])
-  final case class Res(status: Int, headers: List[(String, String)], body: Array[Byte])
-
-  /** a loaded server: its code compiled once; `handle` runs the entry for one request, on a machine of its own
-    * (a Worker starts other requests while one waits for Http.send, and a machine holds the stack of one run) */
+  /** a loaded server: its code compiled once (`prog` is already simplified). `call` runs the entry for one request
+    * on a machine of its own: a Worker starts other requests while one waits for Http.send, and a machine holds the
+    * stack of one run. On the JVM, `rana serve` keeps a pool of instances, one per request at a time. */
   final class Instance(prog: Program, output: Output):
-    private val session =
-      val saved = Driver.optimize
-      Driver.optimize = false // the code in the bundle is already simplified
-      try new Driver.Session(prog, output) finally Driver.optimize = saved
-    private val rt = session.runtime
-    private val ctor = prog.preludeCtors
-    private val sendAct = new Action("Http.send", false, (mach, a) => {
-      val r = mach.force(a(0)).asInstanceOf[Con]
-      def f(i: Int) = mach.force(r.fields(i))
-      val req = Req(f(0).asInstanceOf[Text].s, f(1).asInstanceOf[Text].s, headersOf(mach, r.fields(2)),
-        f(3).asInstanceOf[BytesV].b)
-      rt.fromAsync(Platform.httpSend(req.method, req.url, req.headers, req.body)) {
-        case Right((st, hs, b)) => response(Res(st, hs, b))
-        case Left(msg) => Diag.runtime(s"Http.send failed: $msg")
-      }
-    })
-    private val hostOps: String => Action = k => if k.endsWith("Http.send") then sendAct else null
-    // A70-1: no standard input in a Worker
-    rt.readLine = () => Diag.runtime("standard input is not available in this host")
-    rt.readAll = () => Diag.runtime("standard input is not available in this host")
-
-    private def text(s: String): Thunk = Thunk.done(new Text(s))
-    private def headers(hs: List[(String, String)]): Thunk =
-      Thunk.done(rt.list(hs.map((k, v) => rt.pair(text(k), text(v)))))
-    private def headersOf(mach: Machine, t: Thunk): List[(String, String)] =
-      Coll.items(mach, t).map { p =>
-        val c = mach.force(p).asInstanceOf[Con]
-        (mach.force(c.fields(0)).asInstanceOf[Text].s, mach.force(c.fields(1)).asInstanceOf[Text].s)
-      }.toList
-    private def response(r: Res): Value =
-      new Con(ctor("Response"), Array(Thunk.done(Num.small(r.status)), headers(r.headers), Thunk.done(new BytesV(r.body))))
+    val session = new Driver.Session(prog, output, optimized = true)
+    val runtime: Runtime = session.runtime
+    private val entryKey = prog.entry.getOrElse(Diag.internal("no entry"))._1
+    private val failAct = new Action("Fail.fail", false, (m, a) => throw new Failed(Show.display(m, m.force(a(0)))))
+    private val hostOps: String => Action = k => if k == "Fail.fail" then failAct else session.hostOps(k)
 
     /** one request: `start` gives the response when it is there (Left: the machine waits for the host, and
-      * `continue` takes the result of the pending operation) */
+      * `continue` takes the result of the pending operation). Throws Failed, Diag.Runtime or ExitCode. */
     final class Call(req: Req):
-      private val m = new Machine(rt)
+      private val m = session.newMachine()
       m.hostOps = hostOps
       def start(): Either[Pending, Res] =
-        val reqV = new Con(ctor("Request"), Array(text(req.method), text(req.url), headers(req.headers),
-          Thunk.done(new BytesV(req.body))))
-        val key = prog.entry.getOrElse(Diag.internal("no entry"))._1
-        val comp = m.apply(m.force(session.globalThunk(key)), Array(Thunk.done(reqV)))
+        val comp = m.apply(m.force(session.globalThunk(entryKey)), Array(Thunk.done(HttpHost.requestValue(runtime, req))))
         finish(m.runMain(Thunk.done(comp)))
       def continue(v: Value): Either[Pending, Res] = finish(m.resume(v))
       def fail(msg: String): Nothing = m.resumeFailure(msg)
       private def finish(v: Value): Either[Pending, Res] =
         if v eq Machine.Suspended then Left(m.pending)
-        else
-          val r = v.asInstanceOf[Con]
-          val st = m.force(r.fields(0)) match
-            case n: Small => n.v.toInt
-            case _ => Diag.runtime("the status of the response is not a small whole number")
-          Right(Res(st, headersOf(m, r.fields(1)), m.force(r.fields(2)).asInstanceOf[BytesV].b))
+        else HttpHost.response(m, v).fold(msg => Diag.runtimeCode("R0011", msg), Right(_))
 
     def call(req: Req): Call = new Call(req)
-    def handle(req: Req): Either[Pending, Res] = new Call(req).start()

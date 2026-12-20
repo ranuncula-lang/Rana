@@ -1,0 +1,14 @@
+;; out: start
+;; A72-5: Http may stay to the entry, as Io does (Eff {Io Http} a); the host does Http.send
+project { entry: Main.main, },
+
+main: Eff {Io Http} Unit,
+main: do {
+  Io.println "start",
+  case = 1 2
+    | True -> do {
+      r <- Fail.catch (\e. Response 0 [] (Bytes.of [])) (Http.get "http://example.invalid/"),
+      Io.println (display (Response.status r)),
+    }
+    | False -> pure Unit,
+},

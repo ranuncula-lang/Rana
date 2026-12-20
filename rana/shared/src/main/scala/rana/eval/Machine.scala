@@ -499,7 +499,7 @@ final class Machine(val rt: Runtime):
       case k: Con if k.info.name == "Ok" => th = k.fields(0); mode = EFFRET
       case k: Con if k.info.name == "Err" =>
         if !invoke("Fail.fail", Array(k.fields(0))) then
-          Diag.runtime(s"`${a.key}` failed: ${Show.display(this, force(k.fields(0)))}")
+          Diag.runtimeCode("R0013", s"`${a.key}` failed: ${Show.display(this, force(k.fields(0)))}")
       case _ => Diag.internal(s"the action ${a.key} did not return a Result")
 
   /** the innermost KEffBase: which Io operations go to the host */

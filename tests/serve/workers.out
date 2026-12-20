@@ -1,0 +1,13 @@
+GET / -> 200 hello from rana
+POST /echo?q=1 -> 200 POST /echo?q=1 x-a=Some "1" body=posted
+GET /proxy -> 200 data from the server
+GET /fail -> 500 Internal Server Error
+GET /exit -> 500 Internal Server Error
+GET /bad-status -> 500 Internal Server Error
+GET /stdin -> 200 None "" []
+GET /file -> 200 IoError "missing-file.txt: not available in Workers"
+GET /re -> 200 True
+GET /no-content -> 204 
+GET /created -> 201 [rana,a test] made
+GET /missing -> 404 not found: /missing
+HEAD / -> 200 

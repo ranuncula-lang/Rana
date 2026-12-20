@@ -114,7 +114,7 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
     s.cons.map((g, ct) => g.gname + ": " + show(ct, names)).mkString(", ")
 
   /** the result: the entry's slot and type, and the code that prints a non-Io entry with inspect */
-  final case class Result(entry: Option[(String, Pos)], inspectSlot: Option[String])
+  final case class Result(entry: Option[(String, Pos)], inspectSlot: Option[String], server: Boolean = false)
 
   /** for the check command: names and their types, in written order */
   val report = mutable.ListBuffer[(String, String)]()
@@ -512,84 +512,108 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
       case None =>
         if needMain then throw new Diag.Error(Diag.Kind.Type, "E0457", "there is no entry to run (write `project { entry: Main.main, },`)", None)
         Result(None, None)
-      case Some((name, epos, g)) if Checker.serverEntry =>
-        // A70 prototype: the entry of a server is used at `Request -> Eff {Http Io} Response` (which also selects the
-        // implementations it needs, such as `pure` of Eff); the host runs it once for each request
-        def decl(n: String): Decl = (if preludeTenv != null then preludeTenv else tenv).get(n) match
-          case Some(TDef.D(d)) => d
-          case _ => tErr(epos, "E0570", s"the prelude type `$n` of a server is not known")
-        val want = new TFun(new TCon(decl("Request"), Nil),
-          new TCon(dEff, List(new TExt(new TCon(decl("Http"), Nil), ioRow()), new TCon(decl("Response"), Nil))))
-        beginDef()
-        curNs = root
-        val (ty, code) = infer(E.Var("#root." + name, epos))
-        try unify(ty, want)
-        catch case _: UnifyFail =>
-          tErr(epos, "E0571", s"the entry `$name` of a server has the type `${show(ty)}`, which is not `Request -> Eff {Http Io} Response`")
-        resolveApps()
-        solve(pending, _ => false, null)
-        endDef()
-        val slot = newSlot("#server-entry")
-        codes(slot) = code
-        Result(Some((slot, epos)), None)
       case Some((name, epos, g)) =>
-        if g.gsch.cons.nonEmpty then
-          tErr(epos, "E0459", s"type variables remain in the entry `$name`, so implementations cannot be selected (required: ${consText(g.gsch)})")
-        val (t, _, _) = instantiate(0, g.gsch)
         val dpos = plains.find(p => p.gdef eq g).map(_.pos).orElse(polys.find(p => p.gdef eq g).map(_.rhs.pos)).getOrElse(epos)
-        // the effects an entry may leave to the host: Io, and Http for the entry of a server (A70 prototype)
-        def hostEffects(row: Ty, http: Boolean): Unit =
+        def preludeDecl(n: String): Decl = (if preludeTenv != null then preludeTenv else tenv).get(n) match
+          case Some(TDef.D(d)) => d
+          case _ => Diag.internal(s"the prelude type $n is not known")
+        lazy val dHttp = preludeDecl("Http")
+        lazy val dFail = preludeDecl("Fail")
+        lazy val dError = preludeDecl("Error")
+        /** the effects an entry may leave to the host: Io and Http (A72-5); a server's entry also Fail Error (A72-6) */
+        def hostEffects(row: Ty, server: Boolean): Unit =
           val (labels, tail) = rowItems(row)
           prune(tail) match
             case _: TVar => try unify(tail, TEmpty) catch case _: UnifyFail => ()
             case _ => ()
-          labels.find(l => prune(l) match
-            case c: TCon => !(c.d eq dIoEff) && !(http && c.d.dname == "Http")
-            case _ => true).foreach { l =>
-            tErr(dpos, "E0540", s"the entry `$name` can raise the effect `${show(l)}`, which is not handled (handle it with `handle`, such as `Fail.catch`)")
+          labels.foreach { l =>
+            val ok = prune(l) match
+              case c: TCon if (c.d eq dIoEff) || (c.d eq dHttp) => true
+              case TCon(d, List(e)) if server && (d eq dFail) =>
+                try { unify(e, new TCon(dError, Nil)); true } catch case _: UnifyFail => false
+              case _ => false
+            if !ok then
+              if server then
+                tErr(dpos, "E0572", s"the entry `$name` of a server can raise the effect `${show(l)}`; a server's entry may leave only `Http`, `Io` and `Fail Error` (handle the others with `handle`)")
+              else
+                tErr(dpos, "E0540", s"the entry `$name` can raise the effect `${show(l)}`, which is not handled (handle it with `handle`, such as `Fail.catch`)")
           }
           if !(prune(tail) eq TEmpty) then
             tErr(dpos, "E0541", s"the effects of the entry `$name` are not known (write its type, like `$name: Io Unit`)")
-        val isIo = prune(t) match
-          case TCon(d, List(row, _)) if d eq dEff =>
-            hostEffects(row, false)
-            true
+        val (t0, _, _) = instantiate(0, g.gsch)
+        // a function entry is taken as a server's when it looks like one: it takes a Request, or it gives a
+        // computation of Response; other functions keep the errors of other entries (E0459, E0545)
+        def isNamed(t: Ty, n: String): Boolean = prune(t) match
+          case TCon(d, Nil) => d eq preludeDecl(n)
           case _ => false
-        val inspectSlot =
-          if isIo then None
-          else
-            val saved = warnings.toList
-            try
-              beginDef()
-              curNs = root
-              val p = Pos(new Source("<main>", ""), 0)
-              val (_, code) = infer(E.App(E.Var("#prelude.inspect", p), List(E.Var("#root." + name, p)), p))
-              resolveApps()
-              solve(pending, _ => false, null)
-              endDef()
-              val slot = newSlot("#main-inspect")
-              codes(slot) = code
-              Some(slot)
-            catch
-              case _: Diag.Error =>
-                endDef()
-                warnings.clear()
-                warnings ++= saved
-                None
-        def undecided(t1: Ty): Boolean = prune(t1) match
-          case _: TVar => true
-          case TCon(_, args) => args.exists(undecided)
-          case TApp(a, b) => undecided(a) || undecided(b)
-          case TFun(a, b) => undecided(a) || undecided(b)
-          case TExt(a, b) => undecided(a) || undecided(b)
+        def givesResponse(t: Ty): Boolean = prune(t) match
+          case TCon(_, args) if args.nonEmpty => isNamed(args.last, "Response")
+          case TApp(_, x) => isNamed(x, "Response")
           case _ => false
-        if !isIo && inspectSlot.isEmpty then
-          prune(t) match
-            case _: TFun => tErr(epos, "E0545", s"the entry `$name` has the type `${show(t)}`, which is neither `Eff {Io} a` nor a type with `inspect`")
-            case _ if undecided(t) =>
-              tErr(epos, "E0460", s"the type `${show(t)}` of the entry `$name` is not decided, so it cannot be printed (write a type annotation or `@`)")
-            case _ => tErr(epos, "E0545", s"the entry `$name` has the type `${show(t)}`, which is neither `Eff {Io} a` nor a type with `inspect`")
-        Result(Some((g.slot, epos)), inspectSlot)
+        prune(t0) match
+          case TFun(a, b) if isNamed(a, "Request") || givesResponse(b) =>
+            // A72-6: a function entry is the handler of a server, used at `Request -> Eff {..} Response` (which also
+            // selects the implementations it needs, such as `pure` of Eff); the host runs it for each request
+            val row = Types.freshVar(1)
+            val want = new TFun(new TCon(preludeDecl("Request"), Nil),
+              new TCon(dEff, List(row, new TCon(preludeDecl("Response"), Nil))))
+            beginDef()
+            curNs = root
+            val (ty, code) = infer(E.Var("#root." + name, epos))
+            try unify(ty, want)
+            catch case _: UnifyFail =>
+              tErr(epos, "E0571", s"the entry `$name` has the type `${show(ty)}`; the handler of a server has the type `Request -> Eff {..} Response`")
+            resolveApps()
+            solve(pending, _ => false, null)
+            hostEffects(row, true)
+            endDef()
+            val slot = newSlot("#server-entry")
+            codes(slot) = code
+            Result(Some((slot, epos)), None, server = true)
+          case _ =>
+            if g.gsch.cons.nonEmpty then
+              tErr(epos, "E0459", s"type variables remain in the entry `$name`, so implementations cannot be selected (required: ${consText(g.gsch)})")
+            val t = t0
+            val isIo = prune(t) match
+              case TCon(d, List(row, _)) if d eq dEff =>
+                hostEffects(row, false)
+                true
+              case _ => false
+            val inspectSlot =
+              if isIo then None
+              else
+                val saved = warnings.toList
+                try
+                  beginDef()
+                  curNs = root
+                  val p = Pos(new Source("<main>", ""), 0)
+                  val (_, code) = infer(E.App(E.Var("#prelude.inspect", p), List(E.Var("#root." + name, p)), p))
+                  resolveApps()
+                  solve(pending, _ => false, null)
+                  endDef()
+                  val slot = newSlot("#main-inspect")
+                  codes(slot) = code
+                  Some(slot)
+                catch
+                  case _: Diag.Error =>
+                    endDef()
+                    warnings.clear()
+                    warnings ++= saved
+                    None
+            def undecided(t1: Ty): Boolean = prune(t1) match
+              case _: TVar => true
+              case TCon(_, args) => args.exists(undecided)
+              case TApp(a, b) => undecided(a) || undecided(b)
+              case TFun(a, b) => undecided(a) || undecided(b)
+              case TExt(a, b) => undecided(a) || undecided(b)
+              case _ => false
+            if !isIo && inspectSlot.isEmpty then
+              prune(t) match
+                case _: TFun => tErr(epos, "E0545", s"the entry `$name` has the type `${show(t)}`, which is neither `Eff {Io} a` nor a type with `inspect`")
+                case _ if undecided(t) =>
+                  tErr(epos, "E0460", s"the type `${show(t)}` of the entry `$name` is not decided, so it cannot be printed (write a type annotation or `@`)")
+                case _ => tErr(epos, "E0545", s"the entry `$name` has the type `${show(t)}`, which is neither `Eff {Io} a` nor a type with `inspect`")
+            Result(Some((g.slot, epos)), inspectSlot)
     curNs = null
     val ws = warnings.toList.distinct.sortBy(w => (w.pos.src.name, w.pos.off, w.code, w.msg))
     warnings.clear()
@@ -601,12 +625,9 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
     val defs = codes.toVector.map { (k, c) =>
       k -> GlobalDef.Value(if c == null then Core.Lit(rana.eval.Num.zero) else c, Pos.none)
     }
-    Program(defs, res.entry, preludeCtors.toMap, res.inspectSlot, externSpecs.toMap)
+    Program(defs, res.entry, preludeCtors.toMap, res.inspectSlot, externSpecs.toMap, server = res.server)
 
 object Checker:
-  /** A70 prototype: the entry is the handler of a server (`rana.Server.bundle`) */
-  var serverEntry: Boolean = false
-
   /** check the prelude items and the program's namespaces */
   def check(ds: Desugar, prelude: List[XItem], nss: List[XNs], entry: Option[(String, Pos)], needMain: Boolean = true): (Program, Checker, List[Diag.Warn]) =
     val c = new Checker(ds)

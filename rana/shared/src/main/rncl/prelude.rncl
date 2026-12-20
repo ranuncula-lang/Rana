@@ -1,4 +1,4 @@
-; Ranuncula 0.12 standard prelude (Rana)
+; Ranuncula 0.13 standard prelude (Rana)
 ; Contents of the reference sections "Built-in types and operations", "Standard types", "inspect format" and "Tests".
 ; The prelude is not in a namespace a user writes; its names are visible everywhere.
 ; It is checked in order: a definition can only use the names defined above it.
@@ -329,6 +329,8 @@ type Error:
   | IoError Text
   | InvalidRegex Text
   | InvalidUtf8
+  | NetworkError Text
+  | HttpStatus Num
   derive inspect =,
 
 type Run: | Run (code Num) (out Text) (err Text)
@@ -816,14 +818,36 @@ Random: {
   },
 },
 
-; ---- Http (A72, the part the A70 prototype needs): a server's entry takes a Request and gives a Response ----
-; url is the path and the query of the request ("/items?page=2"); Http.send is done by the host (Workers' fetch)
+; ---- Http (A72): requests over the network, and the entry of a server (A70) ----
+; url: in a Request given to Http.send, the whole URL; in the Request a server receives, the path and the query
+; ("/items?page=2"). Http.send is done by the host when nothing handles it; it fails with NetworkError.
 type Request: | Request (method Text) (url Text) (headers (List (Pair Text Text))) (body Bytes)
   derive = inspect,
 type Response: | Response (status Num) (headers (List (Pair Text Text))) (body Bytes)
   derive = inspect,
 effect Http {
   send: Request -> Response,
+},
+
+Http: {
+  ;;; A GET request for the URL. Statuses 4xx and 5xx are responses too.
+  get: Text -> Eff {Http (Fail Error)} Response,
+  get: \url. Http.send (Request "GET" url [] (Bytes.of [])),
+  ;;; A GET request for the URL, its body read as UTF-8; a status other than 2xx fails with HttpStatus.
+  get-text: Text -> Eff {Http (Fail Error)} Text,
+  get-text: \url. do {
+    res <- Http.get url,
+    status <- pure (Response.status res),
+    case and (>= status 200) (< status 300)
+      | True -> Fail.from-result (Bytes.to-text (Response.body res))
+      | False -> Fail.fail (HttpStatus status),
+  },
+  ;;; A POST request for the URL with the body.
+  post: Text -> Bytes -> Eff {Http (Fail Error)} Response,
+  post: \url body. Http.send (Request "POST" url [] body),
+  ;;; The value of the first header with the name, which is compared without regard to case.
+  header: Text -> List (Pair Text Text) -> Maybe Text,
+  header: \name hs. map Pair.second (List.find (\h. = (Text.lower (Pair.first h)) (Text.lower name)) hs),
 },
 
 ; ---- display: Text as is, everything else the same as inspect ----

@@ -1,0 +1,6 @@
+;; error: E0572
+;; A72-6: Fail of another type than Error cannot be left to the host
+project { entry: Main.handler, },
+
+handler: Request -> Eff {(Fail Text)} Response,
+handler: \req. Fail.fail "no",

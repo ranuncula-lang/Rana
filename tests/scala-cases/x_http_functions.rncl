@@ -1,0 +1,49 @@
+;; out: GET http://example.test/ok 200 hello
+;; out: GET http://example.test/missing 404
+;; out: failed: HttpStatus 404
+;; out: ok text
+;; out: failed: InvalidUtf8
+;; out: POST http://example.test/post: posted body
+;; out: Some "text/plain"
+;; out: Some "text/plain"
+;; out: None
+;; A72: Http.get, Http.get-text, Http.post and Http.header over a handler of Http (no network)
+project { entry: Main.main, },
+
+body: Text -> Bytes,
+body: Bytes.of-text,
+
+fake: Eff {Http ..r} a -> Eff {..r} a,
+fake: \c. handle c
+  | Http.send (Request m url _ b) -> case url
+    | "http://example.test/ok" -> resume (Response 200 [(Pair "Content-Type" "text/plain")] (body "hello"))
+    | "http://example.test/text" -> resume (Response 204 [] (body "ok text"))
+    | "http://example.test/bad" -> resume (Response 200 [] (Bytes.of [255 254]))
+    | "http://example.test/post" -> resume (Response 201 [] (cat (body "\(m) \(url): ") b))
+    | _ -> resume (Response 404 [] (body "")),
+
+text: Bytes -> Text,
+text: \b. case Bytes.to-text b
+  | Ok t -> t
+  | Err _ -> "?",
+
+try: Eff {(Fail Error) ..r} Text -> Eff {..r} Text,
+try: Fail.catch (\e. "failed: \(inspect e)"),
+
+main: do {
+  r1 <- fake (Fail.catch (\e. Response 0 [] (body "")) (Http.get "http://example.test/ok")),
+  Io.println "GET http://example.test/ok \(Response.status r1) \(text (Response.body r1))",
+  r2 <- fake (Fail.catch (\e. Response 0 [] (body "")) (Http.get "http://example.test/missing")),
+  Io.println "GET http://example.test/missing \(Response.status r2)",
+  t1 <- fake (try (Http.get-text "http://example.test/missing")),
+  Io.println t1,
+  t2 <- fake (try (Http.get-text "http://example.test/text")),
+  Io.println t2,
+  t3 <- fake (try (Http.get-text "http://example.test/bad")),
+  Io.println t3,
+  r3 <- fake (Fail.catch (\e. Response 0 [] (body "")) (Http.post "http://example.test/post" (body "posted body"))),
+  Io.println (text (Response.body r3)),
+  Io.println (inspect (Http.header "content-type" (Response.headers r1))),
+  Io.println (inspect (Http.header "CONTENT-TYPE" (Response.headers r1))),
+  Io.println (inspect (Http.header "content-length" (Response.headers r1))),
+},

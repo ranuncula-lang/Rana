@@ -2,14 +2,14 @@
 
 Ranuncula is a programming language. Rana is the name of its implementation and tools (this repository, [ranuncula-lang/Rana](https://github.com/ranuncula-lang/Rana)), and is also used as a short name for the language. The command is `rana` and source files use the extension `.rncl`.
 
-This is version 0.12.0 (Ranuncula 0.12 Beta), the first Rana written in Scala (see [Versions](#versions)). The language is defined by one document; the older ones are kept as records:
+This is version 0.13.0 (Ranuncula 0.13 Beta). 0.13 adds the network, the effect `Http` (A72), and servers: a program whose entry takes a `Request` and gives a `Response` runs with `rana serve`, or on Cloudflare Workers after `rana bundle --target workers` (A70); see [Network and servers](#network-and-servers-a72-a70). The language is defined by one document; the older ones are kept as records:
 
-- [docs/reference.typ](docs/reference.typ): the Ranuncula 0.12 reference, a full description of the language (not a list of changes). 0.12 changes the implementation and not the language: Rana is written in Scala 3 (A73), and the reference describes how it is built and distributed and what the browser version needs. It also states that a program and its extensions share one standard input (P10), and that a standard extension may have internal functions and keep state that does not change results (P3, P7). The 0.11 reference is kept in [docs/draft/ranuncula-0.11-reference.typ](docs/draft/ranuncula-0.11-reference.typ). 0.11.1 added to it what 0.11.0 left unsaid: constructors of the prelude are written by `inspect` in the positional form even with named fields (`Pair 1 "a"`, `Run 0 "" ""`; N138), the implementations of `Error`, `Run` and `Test` (N139), the section "Fail and Eff" (N140), and that `rana check` lists names in the order of their declarations. 0.11 lets the left side of an implementation be a full name, `Geo.area @Hex: ...`, so a type can implement a name declared in another namespace (A71; aliases are expanded, a private name or a value that is not declared with holes is an error, and the orphan rule is the same as for short names). It also reviews the standard library (A68): six common names are added (`flatten`, `collect`, `get-or`, `empty?`, `reverse`, `cat`), the functions of namespaces that did the same are removed, some names are renamed (`has?` to `contains?`, `Map.has?` to `Map.contains-key?`, `map-index` to `map-with-index`, `Map.to-list` to `Map.to-pairs`, `Bytes.to-list` to `Bytes.to-nums`, `Pair.fst` and `Pair.snd` to the fields `Pair.first` and `Pair.second`), `+` adds only numbers (texts are joined with `cat`), `inf` and `nan` move to `Float.inf` and `Float.nan`, and random numbers become the effect `Random` (`Random.with-seed`, `Random.with-io`). A removed or renamed name is the error E0562, which names what to write instead. `inspect` writes constructors with their full names from the root (`Geo.Rect 2 3`), except those of the prelude. The 0.10 specification is kept in [docs/draft/ranuncula-0.10-spec.typ](docs/draft/ranuncula-0.10-spec.typ). 0.10 removed `>>` (write `|>` or a lambda; E0127), added the common names `filter`, `length` and `to-list` in place of the functions of namespaces that did the same (A59), strict fields marked with `!` (A62), and declarations with two or more kinds of holes (A58). The 0.9 specification is kept in [docs/draft/ranuncula-0.9-spec.typ](docs/draft/ranuncula-0.9-spec.typ). 0.9 added types that gather what values can do, `(has name...)` (A61): a value of `List (has inspect)` can be of any type that has `inspect`, and different failure types can be gathered as `Result (has display) a` or `Fail (has display)`. `project { }` gets the item `libs`, a list of folders whose files are read as libraries (A60). The 0.8 specification is kept in [docs/draft/ranuncula-0.8-spec.typ](docs/draft/ranuncula-0.8-spec.typ). 0.8 kept the syntax of 0.7 and answered the questions N117-N122: an alias named after a core type (`Io: List,`) is the error E0508 like a namespace (N117); `--max-memory none` lifts the limit, and an invalid `RANA_MAX_MEMORY` is the error E0802 (N118); `inspect` writes the control characters C0 and C1 as `\u{...}` (N119); the hint of S4 is a note of the original error, which keeps its code, and E0509 is retired (N121); a lone CR in a string is an error (N122). The 0.7 specification is kept in [docs/draft/ranuncula-0.7-spec.typ](docs/draft/ranuncula-0.7-spec.typ). 0.7 kept the syntax of 0.6. A CRLF line break inside a string literal is a line feed in the value (S1); the REPL continues an input only while a bracket, a string or `\(` is open, and `-e` and REPL inputs are parsed on their own (S2); a core type name (such as `Num`, `Text`, `Io`) cannot name a namespace (S3, E0508); a binding read as a type annotation because its right side starts with a type name gets a hint to add parentheses when that reading would succeed (S4); control characters in diagnostics and test reports are escaped (S5); `--max-memory` has a strict format and the limit also covers large single allocations (S6); `Test.run-io` decides by the operation itself; E0615 shows the other file as a related position (N115). The 0.6 specification is kept in [docs/draft/ranuncula-0.6-spec.typ](docs/draft/ranuncula-0.6-spec.typ). 0.6 kept the syntax of 0.5 and added `strict-deep` (N108); a namespace bound directly in a file is a top-level namespace and only value bindings go into `Main` (N105); `rana test -e` runs the tests of its input (N106). The 0.5 specification is kept in [docs/draft/ranuncula-0.5-spec.typ](docs/draft/ranuncula-0.5-spec.typ). The syntax that 0.5 introduced: (every item of a block ends with `,` and line breaks and indentation have no meaning, namespaces bound with `Name: { }`, `|` before every constructor, effect rows separated by spaces, interpolation `\(expr)`, `inspect`, lambdas `\x. body`, effects with `effect`, `handle` and `resume`, `project { }`, the standard library names). The 0.4 specification is kept as a record in [docs/draft/ranuncula-0.4-spec.typ](docs/draft/ranuncula-0.4-spec.typ) (the 0.2 specification is in [docs/draft/ranuncula-0.2-syntax.typ](docs/draft/ranuncula-0.2-syntax.typ); there is no 0.3).
+- [docs/reference.typ](docs/reference.typ): the Ranuncula reference (the text of 0.12 until the 0.13 text replaces it; until then the network and servers are described in this README), a full description of the language (not a list of changes). 0.12 changes the implementation and not the language: Rana is written in Scala 3 (A73), and the reference describes how it is built and distributed and what the browser version needs. It also states that a program and its extensions share one standard input (P10), and that a standard extension may have internal functions and keep state that does not change results (P3, P7). The 0.11 reference is kept in [docs/draft/ranuncula-0.11-reference.typ](docs/draft/ranuncula-0.11-reference.typ). 0.11.1 added to it what 0.11.0 left unsaid: constructors of the prelude are written by `inspect` in the positional form even with named fields (`Pair 1 "a"`, `Run 0 "" ""`; N138), the implementations of `Error`, `Run` and `Test` (N139), the section "Fail and Eff" (N140), and that `rana check` lists names in the order of their declarations. 0.11 lets the left side of an implementation be a full name, `Geo.area @Hex: ...`, so a type can implement a name declared in another namespace (A71; aliases are expanded, a private name or a value that is not declared with holes is an error, and the orphan rule is the same as for short names). It also reviews the standard library (A68): six common names are added (`flatten`, `collect`, `get-or`, `empty?`, `reverse`, `cat`), the functions of namespaces that did the same are removed, some names are renamed (`has?` to `contains?`, `Map.has?` to `Map.contains-key?`, `map-index` to `map-with-index`, `Map.to-list` to `Map.to-pairs`, `Bytes.to-list` to `Bytes.to-nums`, `Pair.fst` and `Pair.snd` to the fields `Pair.first` and `Pair.second`), `+` adds only numbers (texts are joined with `cat`), `inf` and `nan` move to `Float.inf` and `Float.nan`, and random numbers become the effect `Random` (`Random.with-seed`, `Random.with-io`). A removed or renamed name is the error E0562, which names what to write instead. `inspect` writes constructors with their full names from the root (`Geo.Rect 2 3`), except those of the prelude. The 0.10 specification is kept in [docs/draft/ranuncula-0.10-spec.typ](docs/draft/ranuncula-0.10-spec.typ). 0.10 removed `>>` (write `|>` or a lambda; E0127), added the common names `filter`, `length` and `to-list` in place of the functions of namespaces that did the same (A59), strict fields marked with `!` (A62), and declarations with two or more kinds of holes (A58). The 0.9 specification is kept in [docs/draft/ranuncula-0.9-spec.typ](docs/draft/ranuncula-0.9-spec.typ). 0.9 added types that gather what values can do, `(has name...)` (A61): a value of `List (has inspect)` can be of any type that has `inspect`, and different failure types can be gathered as `Result (has display) a` or `Fail (has display)`. `project { }` gets the item `libs`, a list of folders whose files are read as libraries (A60). The 0.8 specification is kept in [docs/draft/ranuncula-0.8-spec.typ](docs/draft/ranuncula-0.8-spec.typ). 0.8 kept the syntax of 0.7 and answered the questions N117-N122: an alias named after a core type (`Io: List,`) is the error E0508 like a namespace (N117); `--max-memory none` lifts the limit, and an invalid `RANA_MAX_MEMORY` is the error E0802 (N118); `inspect` writes the control characters C0 and C1 as `\u{...}` (N119); the hint of S4 is a note of the original error, which keeps its code, and E0509 is retired (N121); a lone CR in a string is an error (N122). The 0.7 specification is kept in [docs/draft/ranuncula-0.7-spec.typ](docs/draft/ranuncula-0.7-spec.typ). 0.7 kept the syntax of 0.6. A CRLF line break inside a string literal is a line feed in the value (S1); the REPL continues an input only while a bracket, a string or `\(` is open, and `-e` and REPL inputs are parsed on their own (S2); a core type name (such as `Num`, `Text`, `Io`) cannot name a namespace (S3, E0508); a binding read as a type annotation because its right side starts with a type name gets a hint to add parentheses when that reading would succeed (S4); control characters in diagnostics and test reports are escaped (S5); `--max-memory` has a strict format and the limit also covers large single allocations (S6); `Test.run-io` decides by the operation itself; E0615 shows the other file as a related position (N115). The 0.6 specification is kept in [docs/draft/ranuncula-0.6-spec.typ](docs/draft/ranuncula-0.6-spec.typ). 0.6 kept the syntax of 0.5 and added `strict-deep` (N108); a namespace bound directly in a file is a top-level namespace and only value bindings go into `Main` (N105); `rana test -e` runs the tests of its input (N106). The 0.5 specification is kept in [docs/draft/ranuncula-0.5-spec.typ](docs/draft/ranuncula-0.5-spec.typ). The syntax that 0.5 introduced: (every item of a block ends with `,` and line breaks and indentation have no meaning, namespaces bound with `Name: { }`, `|` before every constructor, effect rows separated by spaces, interpolation `\(expr)`, `inspect`, lambdas `\x. body`, effects with `effect`, `handle` and `resume`, `project { }`, the standard library names). The 0.4 specification is kept as a record in [docs/draft/ranuncula-0.4-spec.typ](docs/draft/ranuncula-0.4-spec.typ) (the 0.2 specification is in [docs/draft/ranuncula-0.2-syntax.typ](docs/draft/ranuncula-0.2-syntax.typ); there is no 0.3).
 - [docs/draft/ranuncula-0.1-reference.typ](docs/draft/ranuncula-0.1-reference.typ): the Ranuncula 0.1 reference, which the specifications up to 0.10 were read together with. The 0.11 reference replaces both.
 
 To learn the language, start with [docs/tutorial.md](docs/tutorial.md): small complete programs from the first `main` to effects, tests and error messages.
 
-0.5 through 0.12 do not read the 0.4 syntax (items separated by layout, `ns`, `show`, interpolation with `{ }`), and there is no conversion tool. `rana fmt` does not add a missing `,`; the language server offers a quickfix that inserts it.
+0.5 through 0.13 do not read the 0.4 syntax (items separated by layout, `ns`, `show`, interpolation with `{ }`), and there is no conversion tool. `rana fmt` does not add a missing `,`; the language server offers a quickfix that inserts it.
 
 ```
 project { entry: Main.main, },
@@ -36,7 +36,7 @@ main: do {
 
 ## Versions
 
-Ranuncula and Rana share one version, `0.n.x` until 1.0. `n` goes up with a release that changes the language, and `x` goes back to 0. `x` goes up with a release that fixes only Rana and leaves the language unchanged. `rana --version` prints both, as in `rana 0.12.0 (Ranuncula 0.12 Beta)`; a release candidate keeps its `-rc.N` (`rana 0.12.0-rc.1 (Ranuncula 0.12 Beta)`). The `spec` item of `project { }` (`spec: 0.12`) is compared with the first two numbers of the running Rana's version, and a different value gives the warning W0010. Releases are tagged `v0.1.0`, `v0.2.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.7.0`, `v0.8.0`, `v0.8.1`, `v0.9.0`, `v0.9.1`, `v0.10.0`, `v0.11.0`, `v0.11.1`, `v0.12.0` and so on (there is no 0.3); a `v*` tag runs the release workflow, and a tag with a pre-release part (`v0.12.0-rc.1`) makes a GitHub pre-release.
+Ranuncula and Rana share one version, `0.n.x` until 1.0. `n` goes up with a release that changes the language, and `x` goes back to 0. `x` goes up with a release that fixes only Rana and leaves the language unchanged. `rana --version` prints both, as in `rana 0.13.0 (Ranuncula 0.13 Beta)`; a release candidate keeps its `-rc.N` (`rana 0.12.0-rc.1 (Ranuncula 0.12 Beta)`). The `spec` item of `project { }` (`spec: 0.13`) is compared with the first two numbers of the running Rana's version, and a different value gives the warning W0010. Releases are tagged `v0.1.0`, `v0.2.0`, `v0.4.0`, `v0.5.0`, `v0.6.0`, `v0.6.1`, `v0.7.0`, `v0.8.0`, `v0.8.1`, `v0.9.0`, `v0.9.1`, `v0.10.0`, `v0.11.0`, `v0.11.1`, `v0.12.0`, `v0.13.0` and so on (there is no 0.3); a `v*` tag runs the release workflow, and a tag with a pre-release part (`v0.12.0-rc.1`) makes a GitHub pre-release.
 
 Before 0.1 (Beta), the language specification and Rana had separate documents and versions; that period is called Draft. The Draft-period specifications are kept in [docs/draft/](docs/draft/), and the Draft-period Rana tags are renamed with the prefix `draft/`. In this README, `Dnn`, `Nnn` and `A-n` are the numbers of design decisions and questions, counted through all periods; `Ann` (such as A14-5) refers to the decisions cited in the specifications.
 
@@ -47,14 +47,14 @@ Up to 0.11.1, Rana was written in OCaml; that implementation, with its README an
 A release ([ranuncula-lang/Rana releases](https://github.com/ranuncula-lang/Rana/releases), from 0.12.0) has a bundle for each of Linux x86_64, Linux aarch64 and macOS aarch64 (`rana-<version>-<os>-<arch>.tar.gz`): `bin/rana`, the jars, a Java runtime made by jlink and an AOT cache for a faster start. Nothing else is needed. Unpack it anywhere and put `bin/rana` on the `PATH` (a symbolic link to it works):
 
 ```bash
-tar -xzf rana-0.12.0-linux-x86_64.tar.gz
+tar -xzf rana-0.13.0-linux-x86_64.tar.gz
 ```
 
 ```bash
-ln -s "$PWD/rana-0.12.0-linux-x86_64/bin/rana" ~/.local/bin/rana
+ln -s "$PWD/rana-0.13.0-linux-x86_64/bin/rana" ~/.local/bin/rana
 ```
 
-macOS bundles are not signed: a bundle downloaded with a browser is quarantined, and `xattr -dr com.apple.quarantine rana-0.12.0-macos-aarch64` lifts it (one fetched with `curl` is not quarantined).
+macOS bundles are not signed: a bundle downloaded with a browser is quarantined, and `xattr -dr com.apple.quarantine rana-0.13.0-macos-aarch64` lifts it (one fetched with `curl` is not quarantined).
 
 With Nix, `nix build github:ranuncula-lang/Rana` (or `nix build` in a checkout) builds the same bundle (`result/bin/rana`), and `nix develop` gives JDK 25, sbt, Node.js 24, binaryen and Python.
 
@@ -95,6 +95,8 @@ rana -e '[1 ..= 3] |> map (\x. * x x) |> fold + 0'
 - `rana [run] --max-memory SIZE ...`: memory limit (`512M`, `2G`, etc.). SIZE is a positive decimal integer, optionally followed by `K`, `M` or `G` (uppercase), and at least 1K, or `none` for no limit (N118); anything else (a value below 1K, `0`, a sign, a value that overflows, hexadecimal, lowercase units, spaces) is the error E0802 (S6). Can also be set with the environment variable `RANA_MAX_MEMORY`, in the same form; an invalid value there is also E0802 (it is not ignored). `RANA_MAX_MEMORY` is read only where the limit applies, the subcommands that evaluate: `run`, `test`, `repl` and `-e` with every subcommand (N123). `rana check` of files does not evaluate and uses no limit, so it ignores `RANA_MAX_MEMORY`, as `fmt`, `lsp` and `doc` do. When `--max-memory` is given, `RANA_MAX_MEMORY` is not read at all (N124). The default is half of physical memory. The limit also applies to large single allocations: `Text.repeat` and powers estimate the size of their result first and fail with R0001 when it is over the limit. A power too large for the number library (`^ 2 (^ 2 40)`) is also R0001.
 - `rana check ...`: does not execute; prints the types of the definitions with their full names in the form `Name: Type` (`Main.fact: Num -> Num`), including implementations.
 - `rana test ...`: evaluates the definitions of type `Test` in all namespaces and prints the results with full names.
+- `rana serve [--host HOST] [--port PORT] [FILE | FOLDER]`: runs a server's entry as an HTTP/1.1 server (default `127.0.0.1:8080`); see [Network and servers](#network-and-servers-a72-a70).
+- `rana bundle --target workers [--out DIR] [--name NAME] [FILE | FOLDER]`: writes the files of a Cloudflare Worker that runs a server's entry (default `worker`).
 
 Options for rana itself go before the file (or `-e SOURCE`, `--`). Everything after the file, including words starting with `-`, is passed unchanged to the program, which receives them through `Io.args`.
 
@@ -115,6 +117,43 @@ Errors and warnings go to standard error in the form `file:line:col: kind [code]
 - 2: not executed because of a check-stage error (syntax error, type error, non-exhaustive `case`, no entry, unreadable extension module, etc.). Command-line errors and unreadable source files also give 2.
 - 3: stopped by a runtime failure (out of memory, a value that needs its own result, a trap inside an extension, etc.). In `rana test`, a runtime failure during the evaluation of a test: that test fails, the other tests are still evaluated and reported (N99), and 3 takes precedence over test failures.
 - `n`: `Io.exit n` (0-255).
+
+## Network and servers (A72, A70)
+
+The prelude has `Request`, `Response` and the effect `Http`, and `Error` has `NetworkError Text` and `HttpStatus Num`:
+
+```
+type Request: | Request (method Text) (url Text) (headers (List (Pair Text Text))) (body Bytes)
+type Response: | Response (status Num) (headers (List (Pair Text Text))) (body Bytes)
+effect Http { send: Request -> Response, }
+Http.get: Text -> Eff {Http (Fail Error)} Response
+Http.get-text: Text -> Eff {Http (Fail Error)} Text      ; a status other than 2xx fails with HttpStatus; UTF-8
+Http.post: Text -> Bytes -> Eff {Http (Fail Error)} Response
+Http.header: Text -> List (Pair Text Text) -> Maybe Text ; names compared without regard to case
+```
+
+`Http.send` is done by the host when no `handle` takes it, so `Http` may stay to the entry as `Io` does (`main: Eff {Io Http} Unit`), and a handler of `Http` can stand in for the network (in tests, for example). A request that gets no response fails with `NetworkError`, raised as `Fail` (to the nearest handler of `Fail`; without one, a runtime failure R0013). Statuses 4xx and 5xx are responses.
+
+- The command (java.net.http): redirects (301, 302, 303, 307, 308) are followed up to 20 times (the 21st is `NetworkError "URL: more than 20 redirects"`); 303, and 301 and 302 after a POST, continue as GET without a body, as browsers do. Certificates are verified. The whole exchange, from connecting to the end of the body and over all redirects, has 30 seconds; then `NetworkError "timeout"`. A refused connection is `"URL: cannot connect"`, a host name that cannot be resolved `"URL: the host name cannot be resolved"`, a TLS failure `"URL: TLS: reason"`, a URL that is not http or https `"URL: not an http or https URL"`. The headers `Connection`, `Content-Length`, `Expect`, `Host` and `Upgrade` of a request are set by the client and left out when given. Response header names are in lower case.
+- The browser version (fetch): redirects are the browser's. A failed fetch is `NetworkError "URL: the request failed (reason); the server may be unreachable, or may not allow requests from this page (CORS)"`. The contract's `run` cannot wait, so a program that sends a request runs with `runAsync` (below).
+
+**A server's entry** (A72-6): an entry that is a function taking a `Request`, or giving a computation of `Response`, is the handler of a server (other functions are E0545 or E0459, as before). It must be `Request -> Eff R Response` where the effects R are among `Http`, `Io` and `Fail Error`; a closed annotation with fewer (`Request -> Eff {Http} Response`) is accepted, and an entry without an annotation is used at that type. Another effect is E0572, another function type E0571. `rana run` (and `run` of the browser version) of a server's entry is E0573; `rana serve` of a program whose entry is not a server's is E0574. `Request.url` is the path and the query of the request (`/items?page=2`); the host is in the header `host`. Header names of a request are in lower case. The handler runs for each request; when it ends with `Fail` or a runtime failure, or with a status outside 200-599 (R0011), or calls `Io.exit` (R0012), the answer is 500 `Internal Server Error` and the reason goes to standard error (the Worker's log) only, as `METHOD URL: failed: HttpStatus 404`.
+
+**rana serve** (the command only): an HTTP/1.1 server without TLS on `127.0.0.1:8080` (`--host`, `--port`). Requests are handled at once, each on a virtual thread with an instance of the program of its own (instances are made as needed and reused, so top-level values are computed once per instance); the output of `Io.println` and the like goes out by whole lines, so lines of requests running at once are not mixed, and what is left without a line break goes out when the request ends. As in a Worker, standard input is empty and `Io.args` is `[]`; the files and processes of the machine can be used. A response to `HEAD`, or with the status 204 or 304, has no body; `Content-Length`, `Transfer-Encoding` and `Date` are the server's.
+
+**rana bundle --target workers**: checks the program (A70-2) and writes, into `--out` (default `worker`), a folder for `npx wrangler deploy`: `worker.mjs`, `program.bin` (the checked and simplified program with the prelude code it uses), `rana.wasm` (the body of Rana; a Worker cannot compile wasm from bytes, so it is a module that Cloudflare compiles, and the js-string builtins are given as JS functions), `rana_worker.js`, `host.mjs`, `regex.wasm`, the modules of `extern` in `ext/`, and `wrangler.toml` (only when it is not there yet; the Worker's name is `--name` or the folder's). A module that imports WASI is refused (E0814). The program is read once when the Worker starts; each request runs on a machine of its own. In a Worker (A70-3): `Http.send` is fetch; `Io.print` and `Io.println` go to `console.log`, `Io.eprint` and `Io.eprintln` to `console.error`, by lines; `Io.now` and `Random.with-io` work (`Io.now` and `Io.monotonic` advance only between I/O in a Worker); standard input is empty and `Io.args` is `[]`; files and processes fail with `IoError "PATH: not available in Workers"`. Top-level values are computed once per isolate and kept between requests; the memory limit of Rana cannot be checked there (the isolate's 128 MB limit applies).
+
+```bash
+rana serve --port 8080 server.rncl
+```
+
+```bash
+rana bundle --target workers --out worker server.rncl
+```
+
+```bash
+cd worker && npx wrangler deploy
+```
 
 ## Tools
 
@@ -263,7 +302,7 @@ npx @vscode/vsce package
 ```
 
 ```bash
-code --install-extension rana-ranuncula-0.12.0.vsix
+code --install-extension rana-ranuncula-0.13.0.vsix
 ```
 
 If `rana` is not on your `PATH`, set `ranuncula.ranaPath` to the location of the executable. Format with "Format Document"; the quickfix for a missing `,` is in "Quick Fix". There is no highlighting (the extension has no TextMate grammar).
@@ -279,10 +318,11 @@ const r = rana.run(source, { stdin: "", args: [], maxMemoryBytes: 256 * 1024 * 1
 ```
 
 - `run(source, { stdin, args, maxMemoryBytes })`: `{ events, exitCode, value, diagnostics }`. `value` is the display of the entry when it is not `Io`, and `null` when it is `Io`. As with `rana run`, the source needs `project { entry: ..., },` (E0457 otherwise).
+- `runAsync(source, { stdin, args, maxMemoryBytes })`: the same as `run`, as a Promise; the program may wait for the host (`Http.send` with fetch).
 - `check(source)`: `{ diagnostics }`.
 - `test(source)`: `{ results: [{ name, pass, message }], exitCode, diagnostics }`.
 - `tokenize(source)`: `[{ from, to, kind }]`. kind is one of comment, doc-comment, string, escape, interpolation (the `\(` and `)` of a string interpolation), number, keyword (the 14 reserved words), type (names starting with an upper-case letter, also after `Name.`), sugar (`#record(`, `#copy(`, `#re(`, `%{`), wildcard (`_`), private (names starting with `_`), identifier, symbol (brackets, `:`, `,`, `\`, `@`, `->`, `<-`, `|`, `.`, `..`, `..=`). Negative number literals (`-3`) are number.
-- `version`, `languageVersion`: `"0.12.0"`, `"Ranuncula 0.12 Beta"`.
+- `version`, `languageVersion`: `"0.13.0"`, `"Ranuncula 0.13 Beta"`.
 
 - A diagnostic is `{ severity: "error" | "warning", message, from, to, code }`. `message` has the form `kind [code]: text`. Positions are UTF-16 code units from the start of the source. Diagnostics without a position (runtime errors) have `from` and `to` set to 0. An error with related positions (E0616, N113; the hint of S4, N121) also has `related: [{ from, to, message }]`. The browser version checks a single source, so E0615 (two files with bindings outside a namespace; N115) does not occur there. Message texts are escaped as in the command (S5).
 - There is only one source (`main.rncl`), read in the same way as a file, so `run` needs `project { entry: ..., },`.
@@ -334,6 +374,8 @@ It is built from the same sources as the JVM version; only the environment-depen
     `Extern` (the passing format, module loading, the Regex built-ins)
   - `text` — grapheme clusters, text functions, paths and globs, the xoshiro generator
   - `tools` — the REPL and `-e`, `rana fmt`, `rana doc` (ports of the OCaml rana's bin/)
+  - `Server` — a server's entry: the instances `rana serve` and a Worker run, and the bundle of a Worker
+    (`Snapshot.writeProgram`); `eval/HttpHost` — `Http.send` done by the host
 - `check/Snapshot` — the checked prelude (desugar and checker state, types, simplified core) as bytes.
   The build writes it with `rana.GenPrelude` (resource `/rana/prelude.snap`; the browser build embeds
   it as base64) and a run only reads it.
@@ -348,9 +390,10 @@ It is built from the same sources as the JVM version; only the environment-depen
 - `rana/jvm`, `rana/js` — `rana.platform.Platform` for each environment (output, big integers,
   grapheme clusters, HTTP, wasm extensions) and the entry points. Shared code reaches the
   environment only through this object. `rana/jvm` also holds the command line (`Main`, a port of
-  bin/rana.ml) and the language server (`Lsp`, a port of bin/lsp.ml).
+  bin/rana.ml), `rana serve` and `rana bundle` (`Serve`) and the language server (`Lsp`, a port of bin/lsp.ml).
 
-- `web/rana.js` — the ES module of the browser version (above).
+- `web/rana.js` — the ES module of the browser version (above); `web/worker-host.mjs` — the helpers of a Worker,
+  which `tools/dist-workers.mjs` puts with the body and the Scala.js output into the Worker runtime.
 - `editors/vscode/` — a minimal VS Code extension using `rana lsp`.
 - `docs/` — the reference (`reference.typ`), the tutorial, the list of codes (`errors.md`, from `messages.tsv`),
   the standard library (`stdlib-list.md`), the tour of the implementation (`implementation.md`), the records of
@@ -378,7 +421,8 @@ It is built from the same sources as the JVM version; only the environment-depen
 
 - `tools/dist-jvm.sh --release` builds the bundle for the machine it runs on and packs it as
   `dist/rana-<version>-<os>-<arch>.tar.gz` (`linux-x86_64`, `linux-aarch64`, `macos-aarch64`): `bin/rana`,
-  the jars, a runtime made by jlink (about 60 MB) and a JDK AOT cache (startup about 180 ms instead of 380 ms).
+  the jars, the Worker runtime (`lib/workers`, made by `node tools/dist-workers.mjs` after the browser build), a
+  runtime made by jlink (with `jdk.httpserver` for `rana serve`; about 60 MB) and a JDK AOT cache (startup about 180 ms instead of 380 ms).
   Unpack it anywhere and put `bin/rana` on the `PATH` (a symbolic link to it works). The AOT cache needs the
   files' modification times, which tar keeps; when it does not fit, Rana starts without it.
   `--bundle` leaves the folder unpacked; without an option the script builds `dist/jvm` (with the installed
@@ -389,7 +433,8 @@ It is built from the same sources as the JVM version; only the environment-depen
   `nix build` prints.
 - `.github/workflows/ci.yml` runs the tests on every push. On a tag `v<version>` (it must be the version in
   `Driver.scala`) it also builds the three bundles on their own runners, checks each one unpacked elsewhere
-  (the AOT cache must load; tests/programs, and on Linux tests/wasi), and attaches them with the four browser
+  (the AOT cache must load; tests/programs, on Linux tests/wasi, the Http, serve tests and a Worker bundle; the
+  Worker runtime comes from the test job), and attaches them with the four browser
   files to the GitHub release of the tag. `workflow_dispatch` builds the bundles without a release.
 
 ## Tests and measurements
@@ -399,10 +444,10 @@ It is built from the same sources as the JVM version; only the environment-depen
 - `tools/test-programs.sh` — `tests/programs/*.rncl` on the JVM and on Node.js; the expected
   output was made with the OCaml rana 0.11.0.
 - `tools/test-cases.sh [PREFIX]` — the cases of the OCaml rana 0.11.1 (`tests/cases`) and this
-  implementation's own (`tests/scala-cases`, 19). The exit code is 0 when every failing case is listed in
+  implementation's own (`tests/scala-cases`, 27). The exit code is 0 when every failing case is listed in
   `tests/known-failures.txt` (suite, name, reason; checked by `tools/known-failures.sh`, also for cli, lsp,
   adversarial and browser); none is listed now. No expected result holds a version: the tests write
-  `{VERSION}` (rana's version, 0.12.0) and `{LANGUAGE_VERSION}` (Major.Minor, 0.12), which `rana.CaseRunner`,
+  `{VERSION}` (rana's version, 0.13.0) and `{LANGUAGE_VERSION}` (Major.Minor, 0.13), which `rana.CaseRunner`,
   `rana.FmtTest`, `browser/test/version.mjs` and `tools/test-ocaml-tools.sh` fill in from `Driver.version`; a
   `spec` that must differ from the running Rana is 0.1. All 987 pass.
   The tests taken from the OCaml rana, with their expected results, are listed in `tests/UPSTREAM.md`.
@@ -425,6 +470,15 @@ It is built from the same sources as the JVM version; only the environment-depen
   (wasmtime), recorded in `tests/wasi/expected` (`RANA_OCAML=path` records it again).
 - `tools/test-platform.sh` — `Io.glob` and `Io.list-dir` with names that are not valid UTF-8, and the
   locale passed on by the launcher, under several `LC_ALL` settings, against output recorded from the OCaml rana.
+- `tools/test-http.sh` — `Http.send` of the command against `tests/http/server.mjs` (statuses, redirects,
+  methods, headers, bodies, a refused connection, a timeout shortened with `RANA_HTTP_TIMEOUT_MS`, a self-signed
+  certificate), compared with `tests/http/client.out`; then the browser build's (`tests/http/browser.mjs`).
+- `tools/test-serve.sh` — `rana serve` with `tests/serve/app.rncl`: the answers to `tests/serve/requests.sh`
+  (`tests/serve/serve.out`), a slow request beside a fast one, 20 requests at once printing 800 lines, 500 and the
+  reasons on standard error, E0574 and E0811.
+- `tools/test-workers.sh` — `rana bundle --target workers` under `wrangler dev` (`WRANGLER`, default
+  `npx --yes wrangler@4`): the same requests (`tests/serve/workers.out`), the log, an `extern` module in the
+  Worker, E0814.
 - `tools/test-async-chrome.mjs` — the same programs, the fetch test and GraphemeBreakTest in Chromium
   (Playwright), and the contract of `web/rana.js` in a Worker.
 - `tools/test-async-node.mjs` — operations that finish later (fetch, timers) in the browser build.
@@ -503,7 +557,7 @@ Writing tests (`tests/cases/`):
 
 ## Built-in functions (private API)
 
-The built-in functions, under the names of the 0.12 reference. The target of the operation (a string or an array) is the last argument. Names starting with `#` are internal: the prelude uses them, and a program cannot write them (the operators `+ - * / ^ = < > <= >=` and `~` are the public names of `#Num.add` and the like).
+The built-in functions, under the names of the 0.13 reference. The target of the operation (a string or an array) is the last argument. Names starting with `#` are internal: the prelude uses them, and a program cannot write them (the operators `+ - * / ^ = < > <= >=` and `~` are the public names of `#Num.add` and the like).
 
 - `Num.quot to-float to-fixed checked-div checked-mod integer? numerator denominator`
 - `Float.to-num total-compare to-fixed`, and `Float.inf`, `Float.nan` in the prelude

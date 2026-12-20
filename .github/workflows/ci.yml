@@ -76,8 +76,20 @@ jobs:
         run: tools/test-platform.sh
       - name: Browser build (the release files)
         run: tools/test-browser.sh
+      - name: Http.send (JVM and the browser build, against a local server)
+        run: tools/test-http.sh
+      - name: rana serve
+        run: tools/test-serve.sh
+      - name: Worker runtime
+        run: node tools/dist-workers.mjs
+      - name: rana bundle --target workers (wrangler dev)
+        run: tools/test-workers.sh
       - name: Browser files
         run: tools/dist-browser.sh dist/browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: workers-runtime
+          path: target/workers-runtime/
       - uses: actions/upload-artifact@v4
         with:
           name: rana-browser
@@ -85,6 +97,8 @@ jobs:
 
   bundle:
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    # the Worker runtime (lib/workers) comes from the test job
+    needs: test
     strategy:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
@@ -115,6 +129,10 @@ jobs:
         run: |
           v=$(sed -n 's/^  val version = "\(.*\)"$/\1/p' rana/shared/src/main/scala/rana/Driver.scala)
           if [ "v$v" != "$GITHUB_REF_NAME" ]; then echo "tag $GITHUB_REF_NAME, but Driver.scala has $v" >&2; exit 1; fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: workers-runtime
+          path: target/workers-runtime
       - name: Bundle
         run: tools/dist-jvm.sh --release
       # unpacked elsewhere, as a user would; the AOT cache must load there (AOTMode=on stops otherwise)
@@ -127,6 +145,9 @@ jobs:
           JAVA_TOOL_OPTIONS=-XX:AOTMode=on "$r/bin/rana" --version
           RANA_JVM="$r/bin/rana" RANA_TARGETS=jvm tools/test-programs.sh
           if [ "$(uname -s)" = Linux ]; then RANA_JVM="$r/bin/rana" tools/test-wasi.sh; fi
+          RANA_JVM="$r/bin/rana" tools/test-http.sh
+          RANA_JVM="$r/bin/rana" tools/test-serve.sh
+          "$r/bin/rana" bundle --target workers --out "$RUNNER_TEMP/worker" tests/serve/hello.rncl
       - uses: actions/upload-artifact@v4
         with:
           name: rana-bundle-${{ matrix.os }}

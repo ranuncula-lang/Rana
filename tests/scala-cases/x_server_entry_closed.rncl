@@ -1,0 +1,6 @@
+;; error: E0573
+;; A72-6 (N142): a closed annotation with fewer effects than {Http Io (Fail Error)} is the entry of a server
+project { entry: Main.handler, },
+
+handler: Request -> Eff {Http} Response,
+handler: \req. pure (Response 200 [] (Bytes.of-text (Request.url req))),

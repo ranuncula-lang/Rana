@@ -75,22 +75,35 @@ object Platform:
       }, js.defined((e: Any) => (Left(s"$url: $e"): js.Thenable[Either[String, String]] | Either[String, String])))
     fromPromise(p)
 
-  /** A70 prototype: an HTTP request with fetch; the status, the headers and the body, or a description of the
-    * failure */
+  /** the name of this host in messages about what it cannot do (Workers sets it) */
+  var hostName: String = "the browser version"
+
+  /** Http.send with fetch (A72-4): the status, the headers and the body, or the text of NetworkError. Redirects are
+    * the host's (fetch follows them). A browser gives no reason for a failed fetch, so the text says what is
+    * likely. */
   def httpSend(method: String, url: String, headers: List[(String, String)], body: Array[Byte])
       : Async[Either[String, (Int, List[(String, String)], Array[Byte])]] =
     type R = Either[String, (Int, List[(String, String)], Array[Byte])]
-    val init = js.Dynamic.literal(method = method, headers = js.Array(headers.map((k, v) => js.Array(k, v))*))
-    if body.nonEmpty && method != "GET" && method != "HEAD" then init.body = toU8(body)
-    val p = js.Dynamic.global.fetch(url, init).asInstanceOf[js.Promise[js.Dynamic]]
-      .`then`[R]({ (res: js.Dynamic) =>
-        val hs = scala.collection.mutable.ListBuffer[(String, String)]()
-        res.headers.forEach((v: String, k: String) => { hs += ((k, v)); () })
-        res.arrayBuffer().asInstanceOf[js.Promise[js.typedarray.ArrayBuffer]].`then`[R]((ab: js.typedarray.ArrayBuffer) =>
-          val u = new Uint8Array(ab)
-          Right((res.status.asInstanceOf[Int], hs.toList, Array.tabulate(u.length)(i => u(i).toByte)))): js.Thenable[R] | R
-      }, js.defined((e: Any) => (Left(s"$url: $e"): js.Thenable[R] | R)))
-    fromPromise(p)
+    try
+      val init = js.Dynamic.literal(method = method, redirect = "follow",
+        headers = js.Array(headers.map((k, v) => js.Array(k, v))*))
+      if body.nonEmpty && method != "GET" && method != "HEAD" then init.body = toU8(body)
+      val p = js.Dynamic.global.fetch(url, init).asInstanceOf[js.Promise[js.Dynamic]]
+        .`then`[R]({ (res: js.Dynamic) =>
+          val hs = scala.collection.mutable.ListBuffer[(String, String)]()
+          res.headers.forEach((v: String, k: String) => { hs += ((k, v)); () })
+          res.arrayBuffer().asInstanceOf[js.Promise[js.typedarray.ArrayBuffer]].`then`[R]((ab: js.typedarray.ArrayBuffer) =>
+            val u = new Uint8Array(ab)
+            Right((res.status.asInstanceOf[Int], hs.toList, Array.tabulate(u.length)(i => u(i).toByte)))): js.Thenable[R] | R
+        }, js.defined((e: Any) => (Left(fetchFailure(url, e)): js.Thenable[R] | R)))
+      fromPromise(p)
+    catch case js.JavaScriptException(e) => Async.ready(Left(fetchFailure(url, e)))
+
+  private def fetchFailure(url: String, e: Any): String =
+    val why = e match
+      case d: js.Object if !js.isUndefined(d.asInstanceOf[js.Dynamic].message) => d.asInstanceOf[js.Dynamic].message.toString
+      case x => String.valueOf(x)
+    s"$url: the request failed ($why); the server may be unreachable, or may not allow requests from this page (CORS)"
 
   def sleep(ms: Long): Async[Unit] =
     fromPromise(new js.Promise[Unit]((resolve, _) => scala.scalajs.js.timers.setTimeout(ms.toDouble)(resolve(()))))
@@ -149,12 +162,12 @@ object Platform:
     * the JVM build's rana.GenPrelude) */
   def preludeSnapshot(): Option[Array[Byte]] = Some(java.util.Base64.getDecoder.decode(rana.PreludeSnap.base64))
   def readModule(path: String): Either[SysErr, Array[Byte]] =
-    provided.get(path).toRight(SysErr.Other(s"$path: the browser version cannot read files"))
+    provided.get(path).toRight(SysErr.Other(s"$path: $hostName cannot read files"))
   def realPath(path: String): String = path
   def rnclFiles(dir: String): List[String] = Nil
 
   // ---- host operations of Io: the browser build has no files, processes or standard input ----
-  private def none[A](path: String): Either[SysErr, A] = Left(SysErr.Other(s"$path: not available in the browser version"))
+  private def none[A](path: String): Either[SysErr, A] = Left(SysErr.Other(s"$path: not available in $hostName"))
   def readLine(): Option[Array[Byte]] = None
   def readAllBytes(): Array[Byte] = new Array[Byte](0)
   def readFileBytes(path: String): Either[SysErr, Array[Byte]] = none(path)

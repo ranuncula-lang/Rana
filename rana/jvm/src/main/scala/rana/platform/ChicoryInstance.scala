@@ -115,7 +115,11 @@ final class ChicoryInstance(bytes: Array[Byte], compiled: Boolean = true, fresh:
 
   private val hasDealloc = exports.contains("dealloc")
 
-  def call(fname: String, args: Array[Byte], io: Boolean): WasmOutcome =
+  /** one call at a time: the instance kept for Io calls (and the standard extension's) is shared by the requests
+    * that rana serve runs at once */
+  def call(fname: String, args: Array[Byte], io: Boolean): WasmOutcome = synchronized(callOne(fname, args, io))
+
+  private def callOne(fname: String, args: Array[Byte], io: Boolean): WasmOutcome =
     try
       val inst =
         if io || importList.nonEmpty then keptInstance

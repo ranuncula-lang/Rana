@@ -15,15 +15,17 @@ object Main:
       "       rana repl\n" +
       "       rana doc [--prelude] [--with-private] [FILE...]\n" +
       "       rana lsp\n" +
+      "       rana serve [--host HOST] [--port PORT] [FILE | DIR]\n" +
+      "       rana bundle --target workers [--out DIR] [--name NAME] [FILE | DIR]\n" +
       "       rana --version"
 
-  private final class Exit(val code: Int) extends Exception(null, null, false, false)
+  final class Exit(val code: Int) extends Exception(null, null, false, false)
 
   private def out(s: String): Unit = StdOutput.out(s + "\n")
-  private def err(s: String): Unit = { Platform.flush(); StdOutput.err(s + "\n") }
+  def err(s: String): Unit = { Platform.flush(); StdOutput.err(s + "\n") }
 
   /** command-line errors: "error [E0801]: ..." and exit code 2 */
-  private def cliError(code: String, msg: String, withUsage: Option[String] = None): Nothing =
+  def cliError(code: String, msg: String, withUsage: Option[String] = None): Nothing =
     err(s"error [$code]: ${Diag.safe(msg, keepTab = false)}")
     withUsage.foreach(err)
     throw new Exit(2)
@@ -46,6 +48,8 @@ object Main:
       case "repl" :: r => return repl(r, memoryFromEnv(Driver.defaultMaxMemory()))
       case "doc" :: r => return doc(r)
       case "lsp" :: r => return Lsp.main(r)
+      case "serve" :: r => return Serve.serve(r)
+      case "bundle" :: r => return Serve.bundle(r)
       case _ =>
     val (mode, rest0) = args match
       case "run" :: r => (Driver.Mode.Run, r)
@@ -88,7 +92,7 @@ object Main:
     if sources.isEmpty then cliError("E0804", "no .rncl files to load", Some(usage))
     runProgram(sources, base, mode, progArgs, maxMemory)
 
-  private def read(files: List[String]): List[(String, String)] =
+  def read(files: List[String]): List[(String, String)] =
     files.map { f =>
       val bytes =
         try Platform.readBytes(f)

@@ -1,0 +1,6 @@
+;; error: E0571
+;; A72-6: an entry that gives a Response but does not take a Request is not the handler of a server
+project { entry: Main.f, },
+
+f: Text -> Eff {Http} Response,
+f: \t. pure (Response 200 [] (Bytes.of-text t)),

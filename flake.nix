@@ -31,6 +31,10 @@
           buildPhase = ''
             runHook preBuild
             patchShebangs tools
+            # the Worker runtime of `rana bundle --target workers` (lib/workers) is made from the browser build
+            sbt ranaJS/fullLinkJS
+            WASM_OPT=${pkgs.binaryen}/bin/wasm-opt tools/dist-browser.sh target/browser-dist
+            ${pkgs.nodejs_24}/bin/node tools/dist-workers.mjs
             RANA_JAR_MTIME=1 tools/dist-jvm.sh --bundle
             runHook postBuild
           '';

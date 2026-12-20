@@ -1,0 +1,10 @@
+;; error: E0573
+;; A72-6: the whole row {Http Io (Fail Error)}
+project { entry: Main.handler, },
+
+handler: Request -> Eff {Http Io (Fail Error)} Response,
+handler: \req. do {
+  t <- Http.get-text "http://example.test/",
+  Io.println t,
+  pure (Response 200 [] (Bytes.of-text t)),
+},

@@ -1,0 +1,8 @@
+;; error: E0573
+;; A72-6: an entry without a type annotation (`pure` of Eff is chosen by the server's type)
+Main: {
+  handler: \req. case Request.url req
+    | "/" -> pure (Response 200 [] (Bytes.of-text "hello from rana"))
+    | _ -> pure (Response 404 [] (Bytes.of-text "not found")),
+},
+project { entry: Main.handler, },

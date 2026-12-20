@@ -1,0 +1,52 @@
+; The client side of tools/test-http.sh (A72-3): Http.send of the native rana against tests/http/server.mjs.
+; Io.args: the origin of the HTTP server and of the HTTPS server.
+project { entry: Main.main, },
+
+try: Eff {(Fail Error) ..r} Text -> Eff {..r} Text,
+try: Fail.catch (\e. case e
+  | NetworkError m -> "NetworkError: \(Text.replace tls "TLS-ORIGIN" (Text.replace origin "ORIGIN" m))"
+  | x -> "failed: \(inspect x)"),
+
+origin: Text,
+origin: "http://127.0.0.1:18788",
+tls: Text,
+tls: "https://127.0.0.1:18789",
+
+text: Bytes -> Text,
+text: \b. case Bytes.to-text b
+  | Ok t -> t
+  | Err _ -> "?",
+
+status: Text -> Eff {Http (Fail Error)} Text,
+status: \url. do {
+  r <- Http.get url,
+  pure "\(Response.status r) \(text (Response.body r))",
+},
+
+send: Request -> Eff {Http (Fail Error)} Text,
+send: \req. do {
+  r <- Http.send req,
+  x <- pure (inspect (Http.header "x-test" (Response.headers r))),
+  pure "\(Response.status r) \(x) \(text (Response.body r))",
+},
+
+main: do {
+  a <- try (Http.get-text (cat origin "/data.txt")), Io.print a,
+  b <- try (status (cat origin "/status/404")), Io.print b,
+  c <- try (status (cat origin "/status/503")), Io.print c,
+  d <- try (Http.get-text (cat origin "/status/404")), Io.println d,
+  e <- try (Http.get-text (cat origin "/redirect/20")), Io.print e,
+  f <- try (Http.get-text (cat origin "/redirect/21")), Io.println f,
+  g <- try (send (Request "POST" (cat origin "/echo?q=1") [] (Bytes.of-text "hello"))), Io.print g,
+  h <- try (send (Request "PUT" (cat origin "/echo") [(Pair "X-A" "1")] (Bytes.of-text "put body"))), Io.print h,
+  i <- try (send (Request "POST" (cat origin "/see-other") [] (Bytes.of-text "dropped"))), Io.print i,
+  j <- try (send (Request "POST" (cat origin "/temporary") [] (Bytes.of-text "kept"))), Io.print j,
+  k <- try (Http.get-text (cat origin "/bad-utf8")), Io.println k,
+  l <- try (Http.get-text "http://127.0.0.1:1/"), Io.println l,
+  m <- try (Http.get-text (cat origin "/slow?ms=3000")), Io.println m,
+  n <- try (Http.get-text (cat tls "/data.txt")),
+  Io.println (case Text.starts-with? "NetworkError: TLS-ORIGIN/data.txt: TLS: " n
+    | True -> "NetworkError: TLS-ORIGIN/data.txt: TLS: (the reason the JDK gives)"
+    | False -> n),
+  o <- try (Http.get-text "ftp://example.test/"), Io.println o,
+},

@@ -1,0 +1,66 @@
+; The server of tools/test-serve.sh (rana serve) and tools/test-workers.sh (wrangler dev): A72-6 and A70-3.
+; tests/http/server.mjs answers on ORIGIN.
+project { entry: Main.handler, spec: 0.13, },
+
+origin: "http://127.0.0.1:18788",
+
+text: Num -> Text -> Response,
+text: \status s. Response status [(Pair "content-type" "text/plain; charset=utf-8")] (Bytes.of-text s),
+
+utf8: Bytes -> Text,
+utf8: \b. case Bytes.to-text b
+  | Ok t -> t
+  | Err _ -> "?",
+
+lines: Text -> Num -> Eff {Io} Unit,
+lines: \who n. case < n 1
+  | True -> pure Unit
+  | False -> do {
+    Io.println "\(who) line \(n) of a request that prints many lines",
+    lines who (- n 1),
+  },
+
+handler: Request -> Eff {Http Io (Fail Error)} Response,
+handler: \req. case Request.url req
+  | "/" -> pure (text 200 "hello from rana")
+  | "/echo?q=1" -> do {
+    a <- pure (inspect (Http.header "X-A" (Request.headers req))),
+    pure (text 200 "\(Request.method req) \(Request.url req) x-a=\(a) body=\(utf8 (Request.body req))"),
+  }
+  | "/proxy" -> do {
+    t <- Http.get-text (cat origin "/data.txt"),
+    Io.println "fetched \(length t) characters",
+    pure (text 200 t),
+  }
+  | "/slow" -> do {
+    t <- Http.get-text (cat origin "/slow?ms=800"),
+    pure (text 200 t),
+  }
+  | "/fail" -> do {
+    t <- Http.get-text (cat origin "/status/404"),
+    pure (text 200 t),
+  }
+  | "/exit" -> do {
+    Io.exit 3,
+    pure (text 200 "not here"),
+  }
+  | "/bad-status" -> pure (text 99 "a status out of range")
+  | "/stdin" -> do {
+    l <- Io.read-line,
+    a <- Io.read-all,
+    args <- Io.args,
+    pure (text 200 "\(inspect l) \(inspect a) \(inspect args)"),
+  }
+  | "/file" -> do {
+    r <- Fail.catch (\e. inspect e) (Io.read-file "missing-file.txt"),
+    pure (text 200 r),
+  }
+  | "/re" -> pure (text 200 (display (Regex.matches? #re("^[0-9]+$") "12345")))
+  | "/no-content" -> pure (Response 204 [] (Bytes.of-text "dropped"))
+  | "/created" -> pure (Response 201 [(Pair "x-made-by" "rana") (Pair "x-made-by" "a test")] (Bytes.of-text "made"))
+  | u -> case Text.starts-with? "/lines/" u
+    | True -> do {
+      lines u 40,
+      pure (text 200 "printed"),
+    }
+    | False -> pure (text 404 "not found: \(u)"),

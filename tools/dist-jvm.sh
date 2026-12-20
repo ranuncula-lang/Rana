@@ -10,7 +10,10 @@
 #   bin/rana           the launcher (it may be called through a symbolic link)
 #   lib/*.jar          Rana and its libraries; lib/prelude.snap, the checked prelude (also in rana.jar)
 #   lib/rana.aot       JDK AOT cache (JEP 483/514; JDK 25), trained on tests/programs/08-effect-nested.rncl
-#   runtime/           java.base, java.net.http and jdk.unsupported, made by jlink (not in dist/jvm)
+#   lib/workers/       the runtime of a Cloudflare Worker for `rana bundle --target workers` (tools/dist-workers.mjs
+#                      made it in target/workers-runtime; required for --release and --bundle)
+#   runtime/           java.base, java.net.http, jdk.httpserver (rana serve) and jdk.unsupported, made by jlink
+#                      (not in dist/jvm)
 # The AOT cache works only with the JVM that made it, and only while the jars keep their modification times; the
 # folder may be moved (the JVM accepts class paths with a different common prefix). A cache that does not fit is
 # left unused without a message. Build each platform on itself.
@@ -37,6 +40,8 @@ layout() {
   cp rana/jvm/target/scala-3.10.1/resource_managed/main/rana/prelude.snap "$d/lib/prelude.snap"
   tr ':' '\n' < rana/jvm/target/classpath.txt | grep '\.jar$' | xargs -I{} cp {} "$d/lib/"
   cp LICENSE THIRD-PARTY-NOTICES.txt "$d/"
+  if [ -d target/workers-runtime ]; then cp -R target/workers-runtime "$d/lib/workers"
+  elif [ -n "$release" ]; then echo "dist-jvm.sh: no target/workers-runtime (run node tools/dist-workers.mjs)" >&2; exit 1; fi
   cat > "$d/bin/rana" <<LAUNCH
 #!/bin/sh
 # Rana $version. Find the bundle: follow symbolic links to this file, then take its absolute path
@@ -58,12 +63,12 @@ if [ "\$(uname -s)" = Linux ]; then
 fi
 AOT=""
 [ -f "\$r/lib/rana.aot" ] && [ -z "\${RANA_NO_AOT:-}" ] && AOT="-XX:AOTCache=\$r/lib/rana.aot -Xlog:aot=off"
-exec "\$JAVA" -Xss4m -XX:+UseSerialGC -XX:TieredStopAtLevel=\${RANA_TIER:-4} \$AOT -Drana.snapshot="\$r/lib/prelude.snap" -cp "$(classpath "$d" '$r')" rana.Main "\$@"
+exec "\$JAVA" -Xss4m -XX:+UseSerialGC -XX:TieredStopAtLevel=\${RANA_TIER:-4} \$AOT -Drana.snapshot="\$r/lib/prelude.snap" -Drana.workers="\$r/lib/workers" -cp "$(classpath "$d" '$r')" rana.Main "\$@"
 LAUNCH
   chmod +x "$d/bin/rana"
 }
 
-runtime() { jlink --add-modules java.base,java.net.http,jdk.unsupported --strip-debug --no-header-files \
+runtime() { jlink --add-modules java.base,java.net.http,jdk.httpserver,jdk.unsupported --strip-debug --no-header-files \
   --no-man-pages --output "$1/runtime"; }
 
 # Training covers the prelude, the evaluator and effects. Absolute paths, as the launcher gives them.

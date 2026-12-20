@@ -668,7 +668,7 @@ object Prims:
       case "Io.glob" =>
         action("Io.glob", 1, fails = true) { (m, a) =>
           val pat = txt(m, a(0))
-          if !Platform.globSupported then rt.errV(rt.ioError(pat + ": not available in the browser version"))
+          if !Platform.globSupported then rt.errV(rt.ioError(pat + ": not available in " + Platform.hostName))
           else
             PathFns.glob(pat, Platform.globNames, Platform.isDir, Platform.isLink, Platform.exists) match
               case Right(l) => rt.ok(rt.texts(l))

@@ -1,0 +1,15 @@
+data from the server
+404 status 404
+503 status 503
+failed: HttpStatus 404
+data from the server
+NetworkError: ORIGIN/redirect/21: more than 20 redirects
+200 Some "yes" POST /echo?q=1 x-a=- body=hello
+200 Some "yes" PUT /echo x-a=1 body=put body
+200 Some "yes" GET /echo x-a=- body=
+200 Some "yes" POST /echo x-a=- body=kept
+failed: InvalidUtf8
+NetworkError: http://127.0.0.1:1/: cannot connect
+NetworkError: timeout
+NetworkError: TLS-ORIGIN/data.txt: TLS: (the reason the JDK gives)
+NetworkError: ftp://example.test/: not an http or https URL
