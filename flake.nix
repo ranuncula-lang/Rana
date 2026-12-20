@@ -61,7 +61,7 @@
             runHook preBuild
             patchShebangs tools
             sbt ranaJS/fullLinkJS
-            tools/dist-browser.sh dist/browser
+            WASM_OPT=${pkgs.binaryen}/bin/wasm-opt tools/dist-browser.sh dist/browser
             runHook postBuild
           '';
           installPhase = ''
@@ -80,6 +80,7 @@
             (sbtOf pkgs)
             # the browser build needs Node.js 24.15 or later (exnref and js-string builtins)
             pkgs.nodejs_24
+            pkgs.binaryen
             pkgs.python3
           ];
         };

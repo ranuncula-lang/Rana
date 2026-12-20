@@ -1,0 +1,20 @@
+project { entry: Main.main, },
+
+line: "Größe 2024-05-17 alpha_beta 3141 ναι ok@example.org; ",
+text: Text.repeat 4000 line,
+
+word: #re("\\p{L}+"),
+date: #re("(?<y>[0-9]{4})-(?<m>[0-9]{2})-(?<d>[0-9]{2})"),
+digits: #re("[0-9]+"),
+sep: #re(";\\s*"),
+
+pattern: \n. case Regex.compile (cat "x" (cat (display n) "[a-z]+y")) | Ok r -> r | Err _ -> word,
+compiled: fold (\acc n. case Regex.matches? (pattern n) (cat "x" (cat (display n) "aby")) | True -> + acc 1 | False -> acc) 0 (List.range 1 300),
+
+main: do {
+  Io.println (display (length (Regex.find-all word text))),
+  Io.println (display (length (Regex.find-all date text))),
+  Io.println (display (length (Regex.replace digits "#" text))),
+  Io.println (display (length (Regex.split sep text))),
+  Io.println (display compiled),
+},

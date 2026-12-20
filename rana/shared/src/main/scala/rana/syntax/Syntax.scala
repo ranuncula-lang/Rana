@@ -3,7 +3,7 @@ package rana.syntax
 import rana.Pos
 import rana.eval.Num
 
-/** Surface syntax of Ranuncula 0.11 (as written). Rana lowers it into the core syntax in rana.front.Desugar. */
+/** Surface syntax of Ranuncula 0.12 (as written). Rana lowers it into the core syntax in rana.front.Desugar. */
 enum NumV:
   case NNum(q: Num)
   case NFloat(f: Double)

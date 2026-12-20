@@ -1,4 +1,4 @@
-; Ranuncula 0.11.1 standard prelude (Rana)
+; Ranuncula 0.12 standard prelude (Rana)
 ; Contents of the reference sections "Built-in types and operations", "Standard types", "inspect format" and "Tests".
 ; The prelude is not in a namespace a user writes; its names are visible everywhere.
 ; It is checked in order: a definition can only use the names defined above it.

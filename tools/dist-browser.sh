@@ -6,6 +6,9 @@
 #   code-<h>.wasm   the body of Rana; <h> is the first 20 hex digits of its SHA-256
 # and LICENSE and THIRD-PARTY-NOTICES.txt (the playground takes the three files above and leaves these).
 # There is no regex.wasm, as the OCaml release had: the standard regex extension is built into the body.
+# The body goes through binaryen's wasm-opt -O1 (WASM_OPT names the program, default wasm-opt on PATH;
+# `npm install -g binaryen@132` gives one): about 7% smaller and faster to start. -O2 and above made long
+# loops about 15% slower (docs/todo.md). WASM_OPT=none leaves the body as Scala.js wrote it.
 # Run `sbt ranaJS/fullLinkJS` first.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -14,10 +17,23 @@ opt="$root/rana/js/target/scala-3.10.1/rana-opt"
 for f in main.js main.wasm __loader.js; do
   [ -f "$opt/$f" ] || { echo "dist-browser.sh: $opt/$f is missing (run sbt ranaJS/fullLinkJS)" >&2; exit 1; }
 done
-h=$(sha256sum "$opt/main.wasm" | cut -c1-20)
+wasm_opt=${WASM_OPT:-wasm-opt}
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+if [ "$wasm_opt" = none ]; then
+  cp "$opt/main.wasm" "$tmp"
+else
+  command -v "$wasm_opt" > /dev/null || {
+    echo "dist-browser.sh: $wasm_opt not found (npm install -g binaryen@132, or WASM_OPT=none)" >&2; exit 1; }
+  # the features of the Scala.js output; nothing else may appear in the result
+  "$wasm_opt" "$opt/main.wasm" -O1 --enable-gc --enable-reference-types --enable-tail-call \
+    --enable-exception-handling --enable-multivalue --enable-bulk-memory --enable-sign-ext \
+    --enable-nontrapping-float-to-int -o "$tmp"
+fi
+h=$(sha256sum "$tmp" | cut -c1-20)
 rm -rf "$out"
 mkdir -p "$out"
-cp "$opt/main.wasm" "$out/code-$h.wasm"
+cp "$tmp" "$out/code-$h.wasm"
 
 # Stop when the generated code changes shape: each pattern must occur exactly once.
 check() {

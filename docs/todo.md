@@ -96,18 +96,19 @@ instance before each call instead of instantiating again.
   workflow browser.yml (ci.yml replaces it) and the OCaml flake.nix.
 - The switch: master of the Ranuncula repository is merged with this main by `-s ours` plus `read-tree`, so
   both histories are kept and the tree is this one (tried in a clone; the user does it). Then v0.12.0 is
-  tagged there, with docs/reference.typ for 0.12 and the version 0.12.0. This repository is archived after.
+  tagged there (docs/reference.typ is the 0.12 reference and the version is 0.12.0 here; the 0.11 reference
+  is in docs/draft/). This repository is archived after.
 - Site install instructions still point to the OCaml rana.
 - Startup (about 180 ms against a few ms for the OCaml rana) and bundle size (35 to 39 MB): native-image later.
 
-## Size of the browser body (code-*.wasm), measured after 0.12.0-rc.1
+## Size of the browser body (code-*.wasm)
 
-The body is 3,119,931 bytes (1,063,795 with gzip -9). The OCaml rana 0.11.1 had a body of 590,261 bytes and
-fetched the regex extension as a separate file (regex.wasm, 1,063,033 bytes); here the extension is inside the
-body, so the release has no regex.wasm. Without the extension the body would be about 1.69 MB, about 2.9 times
-the OCaml body.
+Measured after 0.12.0-rc.1, the body was 3,119,931 bytes (1,063,795 with gzip -9). The OCaml rana 0.11.1 had a
+body of 590,261 bytes and fetched the regex extension as a separate file (regex.wasm, 1,063,033 bytes); here the
+extension is inside the body, so the release has no regex.wasm. Without the extension the body would be about
+1.69 MB, about 2.9 times the OCaml body.
 
-What it holds (sections of the wasm module):
+What it held (sections of the wasm module):
 - String constants: 1,706,179 bytes. With `importedStringConstants`, every string literal is the name of an
   import, so the literals are stored in the import section as UTF-8.
   - stdext/regex.wasm as base64 (`StdextRegex`): 1,429,952 bytes, 46% of the body.
@@ -119,18 +120,25 @@ What it holds (sections of the wasm module):
 - Code: 1,046,174 bytes (34%).
 - Types 191,731, globals 134,555, function declarations 24,953, data 13,080, element segments 3,153.
 
-Ways to make it smaller (measured on the files, not yet tried with the tests):
-- The regex extension (the largest part):
-  - build it with `strip = true` and `opt-level = "z"`: 876,974 bytes instead of 1,072,463 (the name section
-    alone is 130,466 bytes);
-  - also drop the regex crate's `perf` feature: 615,096 bytes. Matching gets slower; measure it first;
-  - `wasm-opt -Oz` (binaryen 132) on the present module: 858,193 bytes;
+Done for 0.12.0 (P19), measured with bench/*.rncl (bench/regexbig.rncl is new: find-all, replace and split
+on a 256 KB text, and 300 distinct patterns), medians of 9 runs taken in turn:
+- stdext/regex.wasm is built with `strip = true`: 941,648 bytes instead of 1,072,463, the same code. Matching
+  speed is unchanged (JVM, regexbig run 20 times in one process: 138.0 ms before, 137.9 ms after).
+  `opt-level = "z"` would give 876,974 bytes but made the same run 167.0 ms (21% slower), so it stays "s".
+- tools/dist-browser.sh passes the body through `wasm-opt -O1` (binaryen 132; CI installs it from npm, the
+  flake takes nixpkgs' binaryen). In Node.js 26 (in-process times): hello 64.0 to 45.8 ms, fib25 186.5 to
+  161.6 ms, regex2k 121.2 to 100.2 ms, resume100k 395.2 to 357.4 ms; sum1m (1021.0 / 1031.2 ms) and regexbig
+  run 10 times (81.4 / 81.9 ms) unchanged. `-O2`, `-O3` and `-Os` are 4 to 5% smaller than `-O1` but made
+  sum1m about 15% slower, so the body uses `-O1`.
+- The body is now 2,735,975 bytes (3,119,931 before).
+
+Ways left to make it smaller:
+- The regex extension, still the largest part (base64 of 941,648 bytes):
+  - drop the regex crate's `perf` feature: about 615 KB (with "z"). Matching gets slower; measure it first;
   - keep the bytes in a form cheaper than base64 (4/3 of the bytes), or compress them and decompress at
     start (`DecompressionStream` is asynchronous, so it has to happen before the first synchronous call);
   - or fetch it as a separate file again, as the OCaml release did. That changes what the playground fetches
     and needs an asynchronous load before the first `run`, so it is a change of the contract with the
     playground.
-- The code: `wasm-opt -O3 --all-features` on the body gives 2,915,340 bytes (204,591 fewer, about 20% of the
-  code section); the result has not been run through the browser tests. Looking at which Scala and Java
-  library classes pull in the most code (from the source map) may find more.
-- Transfer size depends on the server's compression: gzip -9 gives 1,063,795 bytes.
+- The code: look at which Scala and Java library classes pull in the most code (from the source map).
+- Transfer size depends on the server's compression.

@@ -48,6 +48,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      # wasm-opt for the browser body (tools/dist-browser.sh)
+      - name: Install binaryen
+        run: npm install -g binaryen@132
       # the OCaml rana's harnesses of tests/cli_test.ml, lsp_test.ml and adversarial_test.ml are compiled as they are
       - name: Install OCaml
         run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib

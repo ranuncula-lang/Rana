@@ -12,7 +12,9 @@ crate-type = ["cdylib"]
 regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 
 [profile.release]
+# "z" is 65 KB smaller but matches about 20% slower on the JVM (docs/todo.md); strip drops the name section
 opt-level = "s"
+strip = true
 lto = true
 panic = "abort"
 codegen-units = 1
