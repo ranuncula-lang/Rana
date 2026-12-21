@@ -9,6 +9,7 @@
 ;; out: mailto:someone@example.com -> mailto:someone@example.com True
 ;; out: file:///etc/hosts -> file:/etc/hosts True
 ;; out: /a#frag%20x -> /a#frag%20x True
+;; out: https://example.com/日記?q=日本語#節 -> https://example.com/%E6%97%A5%E8%A8%98?q=%E6%97%A5%E6%9C%AC%E8%AA%9E#%E7%AF%80 True
 ;; out: https://example.com/a%20b/c?a%20b=c%26d%3De&%E3%81%82=#f%20g
 ;; out: http://example.com:8080/x
 ;; out: ./a:b
@@ -41,6 +42,7 @@ main: do {
   again "mailto:someone@example.com",
   again "file:///etc/hosts",
   again "/a#frag%20x",
+  again "https://example.com/日記?q=日本語#節",
   ; written from the fields: what cannot be in a part is percent-encoded
   Io.println (Url.write (Url.Url "https" "example.com" None "/a b/c" [(Pair "a b" "c&d=e") (Pair "あ" "")] (Some "f g"))),
   Io.println (Url.write (Url.Url "http" "example.com" (Some 8080) "x" [] None)),

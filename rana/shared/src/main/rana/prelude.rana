@@ -1040,11 +1040,13 @@ Json: {
 Url: {
   ;;; A URL or a relative reference (RFC 3986). The scheme and the host are lower case ("" in a relative reference);
   ;;; an IPv6 host keeps its brackets. The path and the fragment are percent-encoded; the query is decoded (+ is a
-  ;;; space), its pairs in order, a key given twice kept twice.
+  ;;; space; bytes that are not UTF-8 are U+FFFD), its pairs in order, a key given twice kept twice.
   type Url: | Url (scheme Text) (host Text) (port (Maybe Num)) (path Text) (query (List (Pair Text Text))) (fragment (Maybe Text))
     derive inspect =,
   ;;; Reads a URL (https://example.com:8080/a?b=1#c) or a relative reference (/items?page=2). Nothing is normalized
-  ;;; beyond the case of the scheme and the host. User information (user@) is InvalidUrl.
+  ;;; beyond the case of the scheme and the host. A character outside ASCII is read as its UTF-8 bytes in %XX
+  ;;; ("/日記" is "/%E6%97%A5%E8%A8%98"); another character RFC 3986 does not allow there, or user information
+  ;;; (user@), is InvalidUrl.
   parse: Text -> Result Error Url.Url,
   parse: #Url.parse,
   ;;; The URL as text; the query is encoded as Url.encode encodes, characters that cannot be in the path or the

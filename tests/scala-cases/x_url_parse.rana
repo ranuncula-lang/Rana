@@ -16,8 +16,14 @@
 ;; out: Ok (Url.Url "file" "" None "/etc/hosts" [] None)
 ;; out: Ok (Url.Url "" "" None "/a" [] (Some ""))
 ;; out: Ok (Url.Url "" "" None "/a" [] (Some "x%20y?z"))
+;; out: Ok (Url.Url "https" "example.com" None "/%E6%97%A5%E8%A8%98" [] None)
+;; out: Ok (Url.Url "" "" None "/caf%C3%A9" [(Pair "q" "日本語") (Pair "k" "日")] (Some "%E7%AF%80"))
+;; out: Ok (Url.Url "http" "%E4%BE%8B%E3%81%88.jp" None "/" [] None)
+;; out: Ok (Url.Url "" "" None "/" [(Pair "q" "�") (Pair "r" "a�b") (Pair "��" "1")] None)
+;; out: True
 ;; A76-2: Url.parse reads full URLs and relative references (RFC 3986); the scheme and the host are lower case,
-;; the path stays encoded, the query is decoded (+ is a space) with its pairs in order and a key given twice kept
+;; the path stays encoded (characters outside ASCII are percent-encoded, N163), the query is decoded (+ is a space)
+;; with its pairs in order and a key given twice kept
 project { entry: Main.main, },
 
 show: \s. Io.println (inspect (Url.parse s)),
@@ -41,4 +47,10 @@ main: do {
   show "file:///etc/hosts",
   show "/a#",
   show "/a#x%20y?z",
+  ; N163: characters outside ASCII are read as their UTF-8 bytes in %XX; in the query, bytes that are not UTF-8 are U+FFFD
+  show "https://example.com/日記",
+  show "/caf\u{e9}?q=日本語&k=%E6%97%A5#節",
+  show "http://例え.jp/",
+  show "/?q=%FF&r=a%E3%81b&%C0%AF=1",
+  Io.println (inspect (= (map (Url.query-get "q") (Url.parse "/?q=%FF")) (Ok (Some "\u{FFFD}")))),
 },

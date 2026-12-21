@@ -2,7 +2,6 @@
 ;; out: Err (InvalidUrl "the character U+0020 cannot be in the path")
 ;; out: Err (InvalidUrl "invalid percent-encoding \"%2\" in the path")
 ;; out: Err (InvalidUrl "invalid percent-encoding \"%zz\" in the path")
-;; out: Err (InvalidUrl "the character 'é' cannot be in the path")
 ;; out: Err (InvalidUrl "invalid scheme \"1http\"")
 ;; out: Err (InvalidUrl "a URL cannot start with ':'")
 ;; out: Err (InvalidUrl "user information (user@host) is not supported")
@@ -10,10 +9,10 @@
 ;; out: Err (InvalidUrl "the IP literal \"[::1\" is not closed with ']'")
 ;; out: Err (InvalidUrl "invalid IP literal \"[1:2:3:4:5:6:7:8:9]\"")
 ;; out: Err (InvalidUrl "the character 'x' cannot follow an IP literal")
-;; out: Err (InvalidUrl "the decoded bytes of \"%FF\" are not UTF-8")
 ;; out: Err (InvalidUrl "the character '<' cannot be in the query")
 ;; out: Err (InvalidUrl "the character '#' cannot be in the fragment")
-;; A76-2: what Url.parse does not read is InvalidUrl, with what is wrong
+;; A76-2: what Url.parse does not read is InvalidUrl, with what is wrong (a space and other ASCII characters
+;; RFC 3986 does not allow; characters outside ASCII are read, N163)
 project { entry: Main.main, },
 
 show: \s. Io.println (inspect (Url.parse s)),
@@ -23,7 +22,6 @@ main: do {
   show "/a b",
   show "/a%2",
   show "/a%zz",
-  show "/caf\u{e9}",
   show "1http://example.com/",
   show ":80",
   show "http://user@example.com/",
@@ -31,7 +29,6 @@ main: do {
   show "http://[::1/",
   show "http://[1:2:3:4:5:6:7:8:9]/",
   show "http://[::1]x/",
-  show "/?q=%FF",
   show "/?q=<",
   show "/#a#b",
 },

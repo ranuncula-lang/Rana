@@ -4,7 +4,8 @@ import rana.text.TextFns
 
 /** URLs (A76): reading a URI reference of RFC 3986 into `Url.Url` and writing it back, and percent-encoding.
   * Nothing is normalized beyond what A76 asks: the scheme and the host are lower-cased, the path and the fragment
-  * stay encoded, the query is decoded (+ is a space). */
+  * stay encoded, the query is decoded (+ is a space; bytes that are not UTF-8 become U+FFFD). Characters outside
+  * ASCII are read as their UTF-8 bytes percent-encoded (N163). */
 object UrlFns:
   final class Bad(val msg: String) extends Exception(msg, null, false, false)
   private def bad(msg: String): Nothing = throw new Bad(msg)
@@ -27,19 +28,20 @@ object UrlFns:
     while i < s.length do
       val c = s.charAt(i)
       if c == '%' then
-        if i + 2 < s.length + 0 && isHex(s.charAt(i + 1)) && isHex(s.charAt(i + 2)) then i += 3
+        if i + 2 < s.length && isHex(s.charAt(i + 1)) && isHex(s.charAt(i + 2)) then i += 3
         else bad(s"invalid percent-encoding ${Prims.quoteText(s.substring(i, math.min(i + 3, s.length)))} in the $where")
       else if ok(c) then i += 1
       else bad(s"the character ${what(s, i)} cannot be in the $where")
 
-  /** %XX as bytes, other characters as their UTF-8; the bytes must be UTF-8 */
-  def decode(s: String, plus: Boolean): String =
+  /** %XX as bytes, other characters as their UTF-8; the bytes must be UTF-8, or with `lossy` each invalid part
+    * becomes U+FFFD (the query of Url.parse, N163) */
+  def decode(s: String, plus: Boolean, lossy: Boolean = false): String =
     val out = new java.io.ByteArrayOutputStream(s.length)
     var i = 0
     while i < s.length do
       val c = s.charAt(i)
       if c == '%' then
-        if i + 2 < s.length + 0 && isHex(s.charAt(i + 1)) && isHex(s.charAt(i + 2)) then
+        if i + 2 < s.length && isHex(s.charAt(i + 1)) && isHex(s.charAt(i + 2)) then
           out.write(Character.digit(s.charAt(i + 1), 16) * 16 + Character.digit(s.charAt(i + 2), 16))
           i += 3
         else bad(s"invalid percent-encoding ${Prims.quoteText(s.substring(i, math.min(i + 3, s.length)))}")
@@ -49,7 +51,8 @@ object UrlFns:
         val n = Character.charCount(s.codePointAt(i))
         out.write(TextFns.utf8(s.substring(i, i + n)))
         i += n
-    TextFns.decodeUtf8(out.toByteArray).getOrElse(bad(s"the decoded bytes of ${Prims.quoteText(s)} are not UTF-8"))
+    if lossy then TextFns.decodeLossy(out.toByteArray)
+    else TextFns.decodeUtf8(out.toByteArray).getOrElse(bad(s"the decoded bytes of ${Prims.quoteText(s)} are not UTF-8"))
 
   private val hexDigits = "0123456789ABCDEF"
   /** the UTF-8 bytes of the characters that `keep` does not allow as %XX */
@@ -65,6 +68,10 @@ object UrlFns:
         i += n
     b.toString
 
+  /** the characters outside ASCII as %XX of their UTF-8 bytes (Url.parse accepts them so, N163) */
+  private def encodeNonAscii(s: String): String =
+    if s.forall(_ < 0x80) then s else encodeWith(s, _ => true)
+
   /** Url.encode: all but the unreserved characters */
   def encode(s: String): String = encodeWith(s, isUnreserved)
 
@@ -74,7 +81,7 @@ object UrlFns:
     var i = 0
     while i < h.length do
       val c = h.charAt(i)
-      if c == '%' && i + 2 < h.length + 0 then
+      if c == '%' && i + 2 < h.length then
         b.append('%').append(h.charAt(i + 1).toUpper).append(h.charAt(i + 2).toUpper); i += 3
       else { b.append(if c >= 'A' && c <= 'Z' then (c + 32).toChar else c); i += 1 }
     b.toString
@@ -132,8 +139,8 @@ object UrlFns:
         if sc.isEmpty then bad("a URL cannot start with ':'")
         if !isAlpha(sc(0)) || !sc.forall(c => isAlpha(c) || isDigit(c) || c == '+' || c == '-' || c == '.') then
           bad(s"invalid scheme ${Prims.quoteText(sc)}")
-        (sc.toLowerCase, s.substring(colon + 1))
-      else ("", s)
+        (sc.toLowerCase, encodeNonAscii(s.substring(colon + 1)))
+      else ("", encodeNonAscii(s))
     val hash = rest.indexOf('#')
     val (beforeHash, fragment) = if hash < 0 then (rest, None) else (rest.substring(0, hash), Some(rest.substring(hash + 1)))
     val qm = beforeHash.indexOf('?')
@@ -149,8 +156,8 @@ object UrlFns:
     fragment.foreach(check(_, "fragment", c => isPchar(c) || c == '/' || c == '?'))
     val pairs = query.toList.flatMap(_.split("&", -1).toList).filter(_.nonEmpty).map { kv =>
       kv.indexOf('=') match
-        case -1 => (decode(kv, true), "")
-        case k => (decode(kv.substring(0, k), true), decode(kv.substring(k + 1), true))
+        case -1 => (decode(kv, true, true), "")
+        case k => (decode(kv.substring(0, k), true, true), decode(kv.substring(k + 1), true, true))
     }
     Parts(scheme, host, port, path, pairs, fragment)
 
