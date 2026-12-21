@@ -164,7 +164,8 @@ object Platform:
   def readModule(path: String): Either[SysErr, Array[Byte]] =
     provided.get(path).toRight(SysErr.Other(s"$path: $hostName cannot read files"))
   def realPath(path: String): String = path
-  def rnclFiles(dir: String): List[String] = Nil
+  def sourceFiles(dir: String): List[String] = Nil
+  def oldSourceFiles(dir: String): List[String] = Nil
 
   // ---- host operations of Io: the browser build has no files, processes or standard input ----
   private def none[A](path: String): Either[SysErr, A] = Left(SysErr.Other(s"$path: not available in $hostName"))

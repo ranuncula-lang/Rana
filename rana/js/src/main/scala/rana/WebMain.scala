@@ -44,7 +44,7 @@ object WebMain:
   // provide, version, languageVersion, nestingLimit. tools/rana.js wraps them as the OCaml build's rana.js does.
   // Positions are UTF-16 code units from the start of the source. ----
 
-  private val sourceName = "main.rncl"
+  private val sourceName = "main.rana"
 
   @JSExportTopLevel("languageVersion")
   val languageVersion: String = Driver.languageLabel

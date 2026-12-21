@@ -1,0 +1,31 @@
+; lib.rana
+Util: {
+  or-default: Maybe a -> a -> a,
+  or-default: \m d. case m
+    | None -> d
+    | Some x -> x,
+
+  fold-left: (b -> a -> b) -> b -> List a -> b,
+  fold-left: \f acc xs. case xs
+    | [] -> acc
+    | [x ..rest] -> fold-left f (f acc x) rest,
+
+  reduce: (a -> a -> a) -> List a -> Maybe a,
+  reduce: \f xs. case xs
+    | [] -> None
+    | [x ..rest] -> Some (fold-left f x rest),
+},
+
+Colors: {
+  type Color: | Red | Green
+    derive = inspect,
+},
+
+Geo: {
+  type ThreeD: | ThreeD (x Num) (y Num) (z Num)
+    derive = inspect,
+
+  len2: \(ThreeD x y z). + (_sq x) (+ (_sq y) (_sq z)),
+
+  _sq: \(n Num). * n n,                 ; private name
+},

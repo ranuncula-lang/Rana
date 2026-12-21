@@ -1,0 +1,4 @@
+﻿﻿;; error: v19_n45_bom_twice.rana:1:2: syntax error [E0101]: the invisible character U+FEFF cannot be used in an identifier
+;; N45: only one BOM is skipped. The second is an invisible character
+project { entry: Main.main, },
+main: 1,

@@ -47,7 +47,7 @@ let prog body = "project {\n  entry: Main.main,\n},\n" ^ body
 
 (* a temporary file with the given source (rana test and rana check of a file; -e is one REPL input for every subcommand, N101) *)
 let file s =
-  let f = Filename.temp_file "rana_cli" ".rncl" in
+  let f = Filename.temp_file "rana_cli" ".rana" in
   Out_channel.with_open_bin f (fun oc -> output_string oc s);
   Filename.quote f
 
@@ -89,33 +89,33 @@ let () =
   check "an Io expression runs" (r ("-e " ^ src "Io.println \"hi\"")) 0 (Some "hi");
   check "REPL: loose bindings" (repl_cmd [ "x: 20"; "y: 1"; "+ x y" ]) 0 (Some "rana> ;; x\nrana> ;; y\nrana> 21\nrana>");
   (* A14-5: rana run needs an entry; rana check and rana test do not *)
-  check_err "A14-5: rana run without an entry is an error" (r "run cli/prog/lib.rncl") 2 "" "[E0457]";
+  check_err "A14-5: rana run without an entry is an error" (r "run cli/prog/lib.rana") 2 "" "[E0457]";
   check "A14-5: rana check works without an entry" (r ("check " ^ file "main: 1,")) 0 (Some "Main.main: Num");
-  (* a folder: the direct .rncl files except those starting with `_` *)
-  check "folder: the direct .rncl files are read (not `_` files, not subfolders)" (r "cli/prog") 0 (Some "42");
+  (* a folder: the direct .rana files except those starting with `_` *)
+  check "folder: the direct .rana files are read (not `_` files, not subfolders)" (r "cli/prog") 0 (Some "42");
   check "folder: rana check works" (r "check cli/prog | grep Lib.x") 0 (Some "Lib.x: Num");
-  check_err "folder: rana run without project { } is an error" (r "run cli/prog/lib.rncl") 2 "" "[E0457]";
-  check "folder: rana check of a file without project { }" (r "check cli/prog/lib.rncl") 0 (Some "Lib.x: Num");
+  check_err "folder: rana run without project { } is an error" (r "run cli/prog/lib.rana") 2 "" "[E0457]";
+  check "folder: rana check of a file without project { }" (r "check cli/prog/lib.rana") 0 (Some "Lib.x: Num");
   (* A60: libs *)
-  check "libs: the folders are read from the folder of the file with project { }" (r "cli/libs/app/main.rncl") 0 (Some "Geo.Point 3 4\n25\n\"a\"");
-  check "libs: started from another folder" ("cd cli/libs/app && " ^ r "main.rncl") 0 (Some "Geo.Point 3 4\n25\n\"a\"");
+  check "libs: the folders are read from the folder of the file with project { }" (r "cli/libs/app/main.rana") 0 (Some "Geo.Point 3 4\n25\n\"a\"");
+  check "libs: started from another folder" ("cd cli/libs/app && " ^ r "main.rana") 0 (Some "Geo.Point 3 4\n25\n\"a\"");
   check "libs: a program folder" (r "cli/libs/app") 0 (Some "Geo.Point 3 4\n25\n\"a\"");
-  check "libs: `_` files and subfolders of a library are not read" (r "check cli/libs/app/main.rncl | grep -c -E 'Hidden|Sub'") 1 (Some "0");
-  check "libs: rana check shows the names of the libraries" (r "check cli/libs/app/main.rncl | grep Geo.dist2") 0 (Some "Geo.dist2: Geo.Point -> Num");
-  check "libs: rana doc documents the libraries" (r "doc cli/libs/app/main.rncl") 0 (Some (String.trim (read "cli/libs/app.md")));
-  check_err "libs: a namespace of a library bound by the program" (r "cli/libs/clash/main.rncl") 2 "" "[E0621]";
-  check_err "libs: a namespace bound by two libraries" (r "cli/libs/twice/main.rncl") 2 "" "[E0622]";
-  check_err "libs: a library with bindings of Main" (r "cli/libs/onefile/main.rncl") 2 "" "[E0620]";
-  check_err "libs: a library with project { } (the libs of a library are not read)" (r "cli/libs/uses-withproj/main.rncl") 2 "" "[E0620]";
-  check_err "libs: a folder that does not exist" (r "cli/libs/missing/main.rncl") 2 "" "main.rncl:1:36: syntax error [E0618]";
-  check_err "libs: not a list" (r "cli/libs/notlist/main.rncl") 2 "" "[E0617]";
-  check_err "libs: a folder written twice" (r "cli/libs/same/main.rncl") 2 "" "[E0619]";
-  check_err "libs: the same folder written in another way (N131)" (r "cli/libs/same2/main.rncl") 2 "" "[E0619]";
-  check_err "libs: the same folder through `..` (N131)" (r "cli/libs/same3/main.rncl") 2 "" "[E0619]";
+  check "libs: `_` files and subfolders of a library are not read" (r "check cli/libs/app/main.rana | grep -c -E 'Hidden|Sub'") 1 (Some "0");
+  check "libs: rana check shows the names of the libraries" (r "check cli/libs/app/main.rana | grep Geo.dist2") 0 (Some "Geo.dist2: Geo.Point -> Num");
+  check "libs: rana doc documents the libraries" (r "doc cli/libs/app/main.rana") 0 (Some (String.trim (read "cli/libs/app.md")));
+  check_err "libs: a namespace of a library bound by the program" (r "cli/libs/clash/main.rana") 2 "" "[E0621]";
+  check_err "libs: a namespace bound by two libraries" (r "cli/libs/twice/main.rana") 2 "" "[E0622]";
+  check_err "libs: a library with bindings of Main" (r "cli/libs/onefile/main.rana") 2 "" "[E0620]";
+  check_err "libs: a library with project { } (the libs of a library are not read)" (r "cli/libs/uses-withproj/main.rana") 2 "" "[E0620]";
+  check_err "libs: a folder that does not exist" (r "cli/libs/missing/main.rana") 2 "" "main.rana:1:36: syntax error [E0618]";
+  check_err "libs: not a list" (r "cli/libs/notlist/main.rana") 2 "" "[E0617]";
+  check_err "libs: a folder written twice" (r "cli/libs/same/main.rana") 2 "" "[E0619]";
+  check_err "libs: the same folder written in another way (N131)" (r "cli/libs/same2/main.rana") 2 "" "[E0619]";
+  check_err "libs: the same folder through `..` (N131)" (r "cli/libs/same3/main.rana") 2 "" "[E0619]";
   check_err "libs: the same folder through a symbolic link (N131)"
-    ("(ln -sfn json cli/libs/jsonlink && " ^ r "cli/libs/symlink/main.rncl" ^ "; s=$?; rm -f cli/libs/jsonlink; exit $s)")
+    ("(ln -sfn json cli/libs/jsonlink && " ^ r "cli/libs/symlink/main.rana" ^ "; s=$?; rm -f cli/libs/jsonlink; exit $s)")
     2 "" "[E0619]";
-  check_err "libs: an alias directly in a library file (N132)" (r "cli/libs/withalias/main.rncl") 2 "" "[E0623]";
+  check_err "libs: an alias directly in a library file (N132)" (r "cli/libs/withalias/main.rana") 2 "" "[E0623]";
   check_err "libs: a list value of another item" (r ("check " ^ file "project { entry: Main.main, spec: [\"0.9\"], },\nmain: 1,\n")) 2 "" "[E0610]";
   (* exit codes of rana test (D57): 0 if all succeed (including no tests), 1 on failure, 2 for check errors, 3 for a runtime failure during evaluation *)
   check "test: all succeed is 0" (r ("test " ^ file "t: Test.eq \"a\" 1 1,")) 0 None;
@@ -137,7 +137,7 @@ let () =
   Unix.rmdir bad;
   (* rana fmt (tool): --check gives 1 if formatting is needed, 0 if not, 2 for syntax errors. Standard input to standard output *)
   check "fmt: --check is 0 when already formatted" (r "fmt --check fmt/basic.expected") 0 None;
-  check "fmt: --check is 1 when formatting is needed" (r "fmt --check fmt/basic.rncl") 1 (Some "fmt/basic.rncl");
+  check "fmt: --check is 1 when formatting is needed" (r "fmt --check fmt/basic.rana") 1 (Some "fmt/basic.rana");
   check "fmt: syntax error is 2" ("echo 'main: (1' | " ^ r "fmt") 2 None;
   check "fmt: formats standard input" ("printf 'main : [1\\n2],\\n' | " ^ r "fmt") 0 (Some "main: [1\n       2],");
   check_err "fmt: --no-break is an unknown option" ("echo 'main: 1' | " ^ r "fmt --no-break") 2 "" "error [E0801]: unknown option: --no-break";
@@ -235,29 +235,29 @@ let () =
   check "repl: an indented line does not continue the previous input" (repl_cmd [ "type Color: | Red | Green"; "  derive inspect"; "[1 2 3]"; "  |> List.sum" ]) 0
     (Some "rana> ;; Color Green Red\nrana> <repl>:1:3: syntax error [E0262]: expected an expression, but found `derive`\n    derive inspect\n    ^\nrana> [1 2 3]\nrana> <repl>:1:3: type error [E0459]: type variables remain in the entry `Main.repl-input`, so implementations cannot be selected (required: List.sum: List _a -> _a)\n    |> List.sum\n    ^\nrana>");
   (* rana doc (tool): prints ;;; docs, names and types as Markdown. Also for the prelude *)
-  check "doc" (r "doc cli/doc/geo.rncl") 0 (Some (String.trim (read "cli/doc/geo.md")));
+  check "doc" (r "doc cli/doc/geo.rana") 0 (Some (String.trim (read "cli/doc/geo.md")));
   check "doc --prelude" (r "doc --prelude | grep -c '^### '") 0 None;
   check "doc --prelude types" (r "doc --prelude | grep -A3 '^### `then`' | tail -1") 0 (Some "then: (a -> _m b) -> _m a -> _m b");
   (* Io.args: everything after the file becomes the program's arguments in order. Options for rana and the file name are not included *)
-  check "Io.args is what follows the file" (r "run --max-memory 1G cli/args.rncl a \"b c\" --x -- --max-memory") 0
+  check "Io.args is what follows the file" (r "run --max-memory 1G cli/args.rana a \"b c\" --x -- --max-memory") 0
     (Some "[\"a\" \"b c\" \"--x\" \"--\" \"--max-memory\"]");
-  check "Io.args (no arguments)" (r "cli/args.rncl") 0 (Some "[]");
+  check "Io.args (no arguments)" (r "cli/args.rana") 0 (Some "[]");
   check "Io.args (-e)" (r ("-e " ^ src "do {\n  a <- Io.args,\n  Io.println (inspect a),\n}" ^ " 1 2")) 0 (Some "[\"1\" \"2\"]");
   (* the program folder: extern paths are relative to the given file's folder; Io.read-file is relative to the current folder *)
-  check "extern relative to the file's folder, Io.read-file relative to the current folder" (r "run cli/sub/ext.rncl") 0
+  check "extern relative to the file's folder, Io.read-file relative to the current folder" (r "run cli/sub/ext.rana") 0
     (Some "[\"a\" \"Ok \\\"hello\\\"\"]");
-  check "started from another folder" ("cd cli && " ^ r "run sub/ext.rncl") 0 (Some "[\"a\" \"Err (FileNotFound \\\"cli/data.txt\\\")\"]");
+  check "started from another folder" ("cd cli && " ^ r "run sub/ext.rana") 0 (Some "[\"a\" \"Err (FileNotFound \\\"cli/data.txt\\\")\"]");
   (* #! lines: run directly as an executable file (with rana on PATH) *)
   let bin = Filename.concat tmp (Printf.sprintf "rana_cli_bin_%d" (Unix.getpid ())) in
   (try Unix.mkdir bin 0o755 with Unix.Unix_error (Unix.EEXIST, _, _) -> ());
   let link = Filename.concat bin "rana" in
   (try Sys.remove link with Sys_error _ -> ());
   Unix.symlink rana link;
-  let script = Filename.concat bin "shebang.rncl" in
-  Out_channel.with_open_bin script (fun oc -> output_string oc (read "cli/shebang.rncl"));
+  let script = Filename.concat bin "shebang.rana" in
+  Out_channel.with_open_bin script (fun oc -> output_string oc (read "cli/shebang.rana"));
   Unix.chmod script 0o755;
   check "run a file with a #! line directly" (Printf.sprintf "PATH=%s:$PATH %s x y" (Filename.quote bin) (Filename.quote script)) 0 (Some "shebang\n[\"x\" \"y\"]");
-  check "run a file with a #! line with rana run" (r "run cli/shebang.rncl") 0 (Some "shebang\n[]");
+  check "run a file with a #! line with rana run" (r "run cli/shebang.rana") 0 (Some "shebang\n[]");
   check "#! not at the start is a syntax error" (r ("check -e " ^ file (prog "\n#!x\nmain: 1,"))) 2 None;
   Sys.remove script;
   Sys.remove link;
@@ -279,7 +279,7 @@ let () =
   let rec programs k = function
     | ("", prog) :: rest when starts_with "project {" prog ->
         let want = match rest with ("", out) :: _ when not (starts_with "project {" out) -> Some (String.trim out) | _ -> None in
-        let f = Filename.concat tmp (Printf.sprintf "rana_tutorial_%d_%d.rncl" (Unix.getpid ()) k) in
+        let f = Filename.concat tmp (Printf.sprintf "rana_tutorial_%d_%d.rana" (Unix.getpid ()) k) in
         Out_channel.with_open_bin f (fun oc -> output_string oc prog);
         check (Printf.sprintf "tutorial program %d" k) (r (src f ^ " </dev/null")) 0 want;
         Sys.remove f;

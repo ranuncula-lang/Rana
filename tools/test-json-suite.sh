@@ -12,7 +12,7 @@ if [ ! -d "$dir/test_parsing" ]; then
 fi
 out=$(mktemp)
 trap 'rm -f "$out"' EXIT
-"$rana" run "$root/tests/json/suite.rncl" "$dir/test_parsing" > "$out" || { echo "json suite: the program failed"; exit 1; }
+"$rana" run "$root/tests/json/suite.rana" "$dir/test_parsing" > "$out" || { echo "json suite: the program failed"; exit 1; }
 status=0
 y_bad=$(grep '^y_' "$out" | grep -v ' accepted$')
 n_bad=$(grep '^n_' "$out" | grep -v ' rejected')

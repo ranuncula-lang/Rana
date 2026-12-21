@@ -5,7 +5,7 @@ import rana.platform.Platform
 
 /** Runs test cases written like Rana's tests/cases (OCaml version): the first `;; expect: ` or `;; error: ` line, or the
   * `;; out: ` lines, give the expected result; `;; warning: ` lines require warnings. A folder is a project folder
-  * (its main.rncl holds the directives). Usage: CaseRunner DIR [PREFIX] */
+  * (its main.rana holds the directives). Usage: CaseRunner DIR [PREFIX] */
 object CaseRunner:
   private def isCode(w: String) = w.length == 5 && "EWR".contains(w(0)) && w.substring(1).forall(_.isDigit)
 
@@ -85,10 +85,10 @@ object CaseRunner:
 
   def runCase(path: String): (Boolean, String) =
     val isDir = Platform.isDir(path)
-    val text0 = fillVersion(Driver.decodeLossy(Platform.readBytes(if isDir then Platform.join(path, "main.rncl") else path)))
+    val text0 = fillVersion(Driver.decodeLossy(Platform.readBytes(if isDir then Platform.join(path, "main.rana") else path)))
     val sources =
       try
-        if isDir then Right(Platform.rnclFiles(path).map(f => (java.nio.file.Paths.get(f).getFileName.toString, fillVersion(Driver.decode(f, Platform.readBytes(f))))))
+        if isDir then Right(Platform.sourceFiles(path).map(f => (java.nio.file.Paths.get(f).getFileName.toString, fillVersion(Driver.decode(f, Platform.readBytes(f))))))
         else Right(List((java.nio.file.Paths.get(path).getFileName.toString, fillVersion(Driver.decode(path, Platform.readBytes(path))))))
       catch case e: Diag.Error => Left((e.code, e.render))
     val text = text0.dropWhile(_ == '\uFEFF')
@@ -142,7 +142,7 @@ object CaseRunner:
     val dir = args(0)
     val prefix = if args.length > 1 then args(1) else ""
     val files = Option(new java.io.File(dir).list()).map(_.toList).getOrElse(Nil).filter { f =>
-      f.endsWith(".rncl") || new java.io.File(new java.io.File(dir, f), "main.rncl").exists
+      f.endsWith(".rana") || new java.io.File(new java.io.File(dir, f), "main.rana").exists
     }.filter(_.startsWith(prefix)).sorted
     var failed = 0
     files.foreach { f =>

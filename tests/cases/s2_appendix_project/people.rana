@@ -1,0 +1,18 @@
+; people.rana
+People: {
+  type User: | User (name Text) (age Num)
+    derive =,
+
+  User: {
+    adult?: \(User (age a)). <= 20 a,
+    greet: \u. "hello, \(User.name u)",
+    hello: greet
+      deprecated "use People.User.greet",
+  },
+
+  inspect @User: \(User (name n) (age a)). "\(n) (\(a))",
+
+  _default-age: 20,
+  make: \n. #record(User (name n) (age _default-age)),
+  birthday: \u. #copy(User u (age (+ (User.age u) 1))),
+},

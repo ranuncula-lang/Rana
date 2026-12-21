@@ -1,4 +1,4 @@
-# cli/libs/app/main.rncl
+# cli/libs/app/main.rana
 
 ## Namespace `Main`
 
@@ -13,7 +13,7 @@ Main.p: Geo.Point
 ```
 Main.main: Eff {Io} Unit
 ```
-# cli/libs/app/../geo-lib/geo.rncl
+# cli/libs/app/../geo-lib/geo.rana
 
 ## Namespace `Geo`
 
@@ -31,7 +31,7 @@ Geo.dist2: Geo.Point -> Num
 ```
 
 The squared distance from the origin.
-# cli/libs/app/../json/json.rncl
+# cli/libs/app/../json/json.rana
 
 ## Namespace `Json`
 

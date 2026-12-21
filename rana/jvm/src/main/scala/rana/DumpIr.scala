@@ -71,7 +71,7 @@ object DumpCore:
 /** Developer check: the time to build the table of built-ins, three times in one process */
 object PrimTime:
   def main(args: Array[String]): Unit =
-    val rt = new Runtime(Driver.load(List(("x.rncl", "project { entry: Main.main, },\nmain: Io.println \"hi\",")), ".").program.preludeCtors, StdOutput)
+    val rt = new Runtime(Driver.load(List(("x.rana", "project { entry: Main.main, },\nmain: Io.println \"hi\",")), ".").program.preludeCtors, StdOutput)
     for _ <- 1 to 3 do
       val t = System.nanoTime(); val pt = new Prims.Table(rt); List("Num.add", "#List.fold", "Io.println").foreach(pt.get); println((System.nanoTime() - t) / 1e6)
 

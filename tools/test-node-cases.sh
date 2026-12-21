@@ -6,7 +6,7 @@ set -u
 root=$(cd "$(dirname "$0")/.." && pwd)
 status=0
 n=0
-for f in "$root"/tests/scala-cases/*.rncl; do
+for f in "$root"/tests/scala-cases/*.rana; do
   grep -q '^;; out: ' "$f" || continue
   grep -q '^;; mode: \|^;; stdin\|^;; args: ' "$f" && continue
   # standard error and exit codes are CaseRunner's form ([stderr], [exit N]); browser/test/exit_codes.mjs checks them

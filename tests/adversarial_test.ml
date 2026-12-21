@@ -64,9 +64,9 @@ let () =
   expect "C1: a power beyond --max-memory" (r ("--max-memory 64M -e " ^ q "display (^ 3 1000000000) |> length")) 3 "R0001" 5.;
   expect "C1: Text.repeat within --max-memory" (r ("--max-memory 64M -e " ^ q "Text.repeat 1000000 \"ab\" |> length")) 0 "2000000" 5.;
   (* B2: formatting deeply nested input stops with E0601 *)
-  let deep = temp ".rncl" ("x: " ^ String.make 100_000 '(' ^ "1" ^ String.make 100_000 ')' ^ ",\n") in
+  let deep = temp ".rana" ("x: " ^ String.make 100_000 '(' ^ "1" ^ String.make 100_000 ')' ^ ",\n") in
   expect "B2: fmt of 100,000 nested parentheses" (r ("fmt --check " ^ q deep)) 2 "E0601" 20.;
-  let deep2 = temp ".rncl" ("x: " ^ String.make 100_000 '[' ^ "1" ^ String.make 100_000 ']' ^ ",\n") in
+  let deep2 = temp ".rana" ("x: " ^ String.make 100_000 '[' ^ "1" ^ String.make 100_000 ']' ^ ",\n") in
   expect "B2: fmt of 100,000 nested brackets" (r ("fmt --check " ^ q deep2)) 2 "E0601" 20.;
   Sys.remove deep;
   Sys.remove deep2;
@@ -91,7 +91,7 @@ let () =
   Sys.remove inp;
   (* B4: a wasm extension runs under an address-space limit *)
   expect "B4: extern under ulimit -v 400000"
-    (Printf.sprintf "sh -c %s" (q (Printf.sprintf "ulimit -v 400000; %s run cases/s2_extern.rncl" (q rana))))
+    (Printf.sprintf "sh -c %s" (q (Printf.sprintf "ulimit -v 400000; %s run cases/s2_extern.rana" (q rana))))
     0 "\"abc\"" 20.;
   (* C4: types that double at each step are shared, not expanded; printed types are cut off *)
   let chain n =
@@ -99,7 +99,7 @@ let () =
     Buffer.add_string b "project {\n  entry: Main.main,\n},\nf0: \\x. Pair x x,\n";
     for i = 1 to n do Buffer.add_string b (Printf.sprintf "f%d: \\x. f%d (f%d x),\n" i (i - 1) (i - 1)) done;
     Buffer.add_string b (Printf.sprintf "main: Pair.first (f%d 1) |> \\_. \"ok\",\n" n);
-    temp ".rncl" (Buffer.contents b)
+    temp ".rana" (Buffer.contents b)
   in
   let f5 = chain 5 in
   expect "C4: check of f0..f5" (r ("check " ^ q f5)) 0 "Main.f5: a -> Pair" 5.;
@@ -123,11 +123,11 @@ let () =
   Unix.rmdir dir;
   (* C5: checking a do block is about linear in its lines *)
   let do_block n =
-    temp ".rncl" ("main: do {\n" ^ String.concat "" (List.init n (fun i -> Printf.sprintf "  Io.println \"%d\",\n" i)) ^ "  pure 1,\n},\n")
+    temp ".rana" ("main: do {\n" ^ String.concat "" (List.init n (fun i -> Printf.sprintf "  Io.println \"%d\",\n" i)) ^ "  pure 1,\n},\n")
   in
   growth "C5: check of a do block" (fun n -> let f = do_block n in r ("check " ^ q f)) 2000;
   (* C6: formatting is about linear in the length of a line *)
-  let one_line n = temp ".rncl" ("x: [" ^ String.concat " " (List.init n (fun _ -> "1")) ^ "],\n") in
+  let one_line n = temp ".rana" ("x: [" ^ String.concat " " (List.init n (fun _ -> "1")) ^ "],\n") in
   growth "C6: fmt of one long line" (fun n -> let f = one_line n in r ("fmt --check " ^ q f)) 10_000;
   (* C7: the LSP server reads a message in time linear in its size *)
   let big n =

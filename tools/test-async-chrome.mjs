@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const root = new URL("..", import.meta.url).pathname;
 const dist = root + "rana/js/target/scala-3.10.1/rana-opt/";
-const types = { js: "text/javascript", wasm: "application/wasm", html: "text/html", rncl: "text/plain", txt: "text/plain" };
+const types = { js: "text/javascript", wasm: "application/wasm", html: "text/html", rana: "text/plain", txt: "text/plain" };
 // the playground contract (web/rana.js) in a Worker, where the heap cannot be measured: the memory limit falls back
 // to the stack depth estimate
 const workerSrc = `
@@ -40,18 +40,18 @@ console.log("browser:", browser.version());
 const runIn = (name, src) => page.evaluate(async ([name, src]) => {
   const rana = await import("/main.js");
   let out = "", err = "";
-  const code = await rana.run(name, src, (s) => out += s, (s) => err += s, { internal: name === "fetch.rncl" });
+  const code = await rana.run(name, src, (s) => out += s, (s) => err += s, { internal: name === "fetch.rana" });
   return { out, err, code };
 }, [name, src]);
 let fail = 0;
-for (const f of readdirSync(root + "tests/programs").filter((f) => f.endsWith(".rncl")).sort()) {
-  const b = root + "tests/programs/" + f.replace(/\.rncl$/, "");
-  const r = await runIn(f, readFileSync(b + ".rncl", "utf8"));
+for (const f of readdirSync(root + "tests/programs").filter((f) => f.endsWith(".rana")).sort()) {
+  const b = root + "tests/programs/" + f.replace(/\.rana$/, "");
+  const r = await runIn(f, readFileSync(b + ".rana", "utf8"));
   const ok = r.out.trimEnd() === readFileSync(b + ".out", "utf8").trimEnd() && String(r.code) === readFileSync(b + ".exit", "utf8").trim();
   if (!ok) fail = 1;
   console.log(`${ok ? "ok  " : "FAIL"} chrome ${f}`);
 }
-const r = await runIn("fetch.rncl", readFileSync(root + "tests/async/fetch.rncl", "utf8").replaceAll("http://127.0.0.1:8765", ""));
+const r = await runIn("fetch.rana", readFileSync(root + "tests/async/fetch.rana", "utf8").replaceAll("http://127.0.0.1:8765", ""));
 console.log(r.out + r.err + `exit ${r.code}`);
 const seg = await page.evaluate(async (data) => (await import("/main.js")).graphemeCheck(data),
   readFileSync(process.argv[2] || root + "tests/unicode/GraphemeBreakTest.txt", "utf8"));

@@ -167,11 +167,16 @@ object Platform:
   def realPath(path: String): String =
     try java.nio.file.Paths.get(path).toRealPath().toString catch case _: java.io.IOException => path
 
-  /** the .rncl files directly in a folder, except those starting with `_`, sorted by name */
-  def rnclFiles(dir: String): List[String] =
+  /** the .rana files directly in a folder, except those starting with `_`, sorted by name */
+  def sourceFiles(dir: String): List[String] = filesEnding(dir, ".rana")
+
+  /** the sources with the extension of 0.14 and before, which are not read (W0017) */
+  def oldSourceFiles(dir: String): List[String] = filesEnding(dir, ".rncl")
+
+  private def filesEnding(dir: String, ext: String): List[String] =
     val d = java.io.File(dir)
     Option(d.listFiles()).map(_.toList).getOrElse(Nil)
-      .filter(f => f.isFile && f.getName.endsWith(".rncl") && !f.getName.startsWith("_"))
+      .filter(f => f.isFile && f.getName.endsWith(ext) && !f.getName.startsWith("_"))
       .map(_.getName).sorted.map(n => join(dir, n))
 
   // ---- host operations of Io (reference "Io and input/output") ----

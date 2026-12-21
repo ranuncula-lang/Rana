@@ -1,0 +1,5 @@
+;; error: main.rana:5:1: note: the bindings outside a namespace of the other file begin here
+;; N115: E0615 is at the bindings of the second file; the first binding of the other file is the related position
+project { entry: Main.main, },
+
+main: 1,

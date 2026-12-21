@@ -9,7 +9,7 @@ rana 0.11.1, the last release of the OCaml rana), unchanged, in the same places,
   `lsp_test.ml`)
 - `browser/test/*.mjs` (without its dune file), `examples/`
 - `docs/reference.typ` and `docs/tutorial.md` (read by the fmt and cli tests)
-- `rana/shared/src/main/rncl/prelude.rncl` (the OCaml rana's `src/prelude.rncl`)
+- `rana/shared/src/main/rana/prelude.rana` (the OCaml rana's `src/prelude.rana`)
 
 Not taken: the OCaml ports (`run_tests.ml`, `fmt_test.ml`, `large_test.ml`, `tokenize_test.ml`;
 here `rana.CaseRunner`, `rana.FmtTest` and `rana.LibTests`), the OCaml-only tests (`random_test.ml`,

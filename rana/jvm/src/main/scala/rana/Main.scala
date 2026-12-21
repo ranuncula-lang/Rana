@@ -81,16 +81,28 @@ object Main:
       case Nil => (Option.empty[String], List.empty[String])
       case f :: _ if f.nonEmpty && f(0) == '-' && f != "-" => cliError("E0801", s"unknown option: $f", Some(usage))
       case f :: r => (Some(f), r)
+    oldExtension(target)
     val loaded: (List[(String, String)], String) =
       try
         target match
-          case None => (read(Platform.rnclFiles(".")), ".")
-          case Some(f) if Platform.isDir(f) => (read(Platform.rnclFiles(f)), f)
+          case None => (read(Platform.sourceFiles(".")), ".")
+          case Some(f) if Platform.isDir(f) => (read(Platform.sourceFiles(f)), f)
           case Some(f) => (read(List(f)), Platform.dirOf(f))
       catch case e: Diag.Error => { err(e.render); return 2 }
     val (sources, base) = loaded
-    if sources.isEmpty then cliError("E0804", "no .rncl files to load", Some(usage))
+    if sources.isEmpty then cliError("E0804", "no .rana files to load", Some(usage))
     runProgram(sources, base, mode, progArgs, maxMemory)
+
+  /** W0017 for the .rncl files of a folder (not read), or for a .rncl file given by name (read) */
+  def oldExtension(target: Option[String]): Unit =
+    target match
+      case Some(f) if !Platform.isDir(f) =>
+        if f.endsWith(".rncl") then
+          err(Diag.render(Diag.Kind.Warning, "W0018", s"`$f`: sources end with `.rana` since Rana 0.15 (rename the file); it is read because it is named", None, Nil))
+      case t =>
+        val dir = t.getOrElse(".")
+        val old = Platform.oldSourceFiles(dir)
+        if old.nonEmpty then err(Diag.render(Diag.Kind.Warning, "W0017", Driver.oldExtensionMsg(dir, old), None, Nil))
 
   def read(files: List[String]): List[(String, String)] =
     files.map { f =>
@@ -216,7 +228,8 @@ object Main:
     files.find(a => a.nonEmpty && a(0) == '-').foreach(a =>
       cliError("E0801", s"unknown option: $a", Some("usage: rana doc [--prelude] [--with-private] [FILE...]")))
     try
-      val sources = if prelude then Nil else if files.isEmpty then read(Platform.rnclFiles(".")) else read(files)
+      if !prelude && files.isEmpty then oldExtension(None)
+      val sources = if prelude then Nil else if files.isEmpty then read(Platform.sourceFiles(".")) else read(files)
       val base = files.headOption.filter(_ => !prelude).map(Platform.dirOf).getOrElse(".")
       StdOutput.out(Doc(sources, base, prelude, priv))
       0

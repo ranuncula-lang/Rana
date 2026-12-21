@@ -35,7 +35,7 @@ source text
 
 ## 2. The checked prelude
 
-The prelude (`rana/shared/src/main/rncl/prelude.rncl`) is checked when Rana is built, not at every start. `rana.GenPrelude` reads, lowers and checks it, and `check/Snapshot.scala` writes the result as bytes: the state of the desugarer and of the checker after the prelude, and the prelude's code already simplified. The format is a graph of objects in which sharing is kept (type variables, holes and groups are compared by identity), so each object is written once and later uses refer to it by number. The JVM build reads the bytes from the resource `/rana/prelude.snap`, and the browser build embeds the same bytes. `RANA_NO_SNAPSHOT=1` checks the prelude from its source instead, to compare.
+The prelude (`rana/shared/src/main/rana/prelude.rana`) is checked when Rana is built, not at every start. `rana.GenPrelude` reads, lowers and checks it, and `check/Snapshot.scala` writes the result as bytes: the state of the desugarer and of the checker after the prelude, and the prelude's code already simplified. The format is a graph of objects in which sharing is kept (type variables, holes and groups are compared by identity), so each object is written once and later uses refer to it by number. The JVM build reads the bytes from the resource `/rana/prelude.snap`, and the browser build embeds the same bytes. `RANA_NO_SNAPSHOT=1` checks the prelude from its source instead, to compare.
 
 The code of a global is compiled when it is first evaluated (`ir.Deferred`), so the parts of the prelude a program does not use cost nothing at run time.
 
@@ -146,8 +146,8 @@ A server's entry (`Request -> Eff {..} Response`) is recognised by the checker (
 
 ## 10. Debugging aids
 
-1. `rana check file.rncl` prints every definition's type and the implementations it needs.
-2. `rana.DumpIr FILE TEXT` and `rana.DumpCore FILE TEXT` print the intermediate code and the core of the globals whose names contain `TEXT` (`java -cp "$(cat rana/jvm/target/classpath.txt)" rana.DumpIr file.rncl Main`).
+1. `rana check file.rana` prints every definition's type and the implementations it needs.
+2. `rana.DumpIr FILE TEXT` and `rana.DumpCore FILE TEXT` print the intermediate code and the core of the globals whose names contain `TEXT` (`java -cp "$(cat rana/jvm/target/classpath.txt)" rana.DumpIr file.rana Main`).
 3. `RANA_NO_OPT=1` turns off the simplifier (section 5), `RANA_NO_SNAPSHOT=1` the checked prelude (section 2).
 4. `Debug.trace "label" value` prints the label when `value` is evaluated.
 5. `rana --max-memory 100M ...` makes runaway programs stop early.
@@ -155,8 +155,8 @@ A server's entry (`Request -> Eff {..} Response`) is recognised by the checker (
 ## 11. Measuring performance
 
 1. Wall-clock time: run a program a few times and keep the minimum; small differences are noise. `RANA_TIME=1` prints the time to load and run, `RANA_PHASES=1` the time of each phase of loading (to measure startup).
-2. The JIT makes the first run of a program in a process slower than the later ones: `RANA_REPEAT=n` runs a program n times in one process, with the output of all but the last run discarded. `tools/bench.py` runs `bench/*.rncl` both ways.
-3. Profiles: the JDK's own tools work on `rana.Main`, such as JDK Flight Recorder (`java -XX:StartFlightRecording=filename=rana.jfr -cp ... rana.Main file.rncl`, then `jfr print`).
+2. The JIT makes the first run of a program in a process slower than the later ones: `RANA_REPEAT=n` runs a program n times in one process, with the output of all but the last run discarded. `tools/bench.py` runs `bench/*.rana` both ways.
+3. Profiles: the JDK's own tools work on `rana.Main`, such as JDK Flight Recorder (`java -XX:StartFlightRecording=filename=rana.jfr -cp ... rana.Main file.rana`, then `jfr print`).
 4. A large heap usually means that the program keeps unevaluated thunks alive (see section 15 of the [tutorial](tutorial.md)).
 
 ## 12. Common changes

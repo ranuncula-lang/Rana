@@ -1,0 +1,9 @@
+;; out: Err (IoError "cases/v15_io_list_dir_file.rana: not a folder")
+;; spec "Io and input/output": io.list-dir on a file fails (io-error has an implementation-defined description)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect p1)) (Fail.to-result (Io.list-dir "cases/v15_io_list_dir_file.rana")),
+},

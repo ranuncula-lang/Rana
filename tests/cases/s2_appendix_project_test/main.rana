@@ -1,0 +1,38 @@
+;; mode: test
+;; out: ok   Main.rect-area
+;; out: ok   Main.adult
+;; out: ok   Main.pairs
+;; out: ;; tests: 3, passed: 3
+;; spec 0.2 appendix: rana test on the folder
+; main.rana
+project {
+  entry: Main.main,
+},
+
+Main: {
+  U: People.User,
+
+  prices: %{"apple" 120 "pear" 90},
+
+  add-texts: Text -> Text -> Result Error Num,
+  add-texts: \a b. do {
+    x <- Text.to-num a,
+    y <- Text.to-num b,
+    Ok (+ x y),
+  },
+
+  report: \r. case r
+    | Ok n -> Io.println "sum: \(n)"
+    | Err e -> Io.println "error: \(e)",
+
+  main: do {
+    rei: People.make "rei",
+    Io.println (U.greet rei),
+    Io.println (inspect (Map.get "apple" prices)),
+    report (add-texts "1/3" "2/3"),
+  },
+
+  rect-area: Test.eq "rect" (Geo.area (Geo.Rect 2 3)) 6,
+  adult: Test.check "rei is adult" (U.adult? (People.make "rei")),
+  pairs: Test.eq "pairs" (Lists.sum-pairs [1 2 3 4 5]) [3 7 5],
+},

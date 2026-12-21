@@ -17,7 +17,7 @@ object LibTests:
   private def run(src: String, mode: Driver.Mode = Driver.Mode.Run): (Either[String, String], String) =
     val t0 = System.nanoTime()
     val r =
-      try Right(Driver.runSources(List(("main.rncl", src)), quiet, ".", mode).text)
+      try Right(Driver.runSources(List(("main.rana", src)), quiet, ".", mode).text)
       catch
         case e: Diag.Error => Left(e.msg)
         case e: Diag.Runtime => Left(e.render)
@@ -106,7 +106,7 @@ object LibTests:
       snap.fold("missing")(b => s"${b.length} bytes"))
     // programs give the same results with and without the snapshot, and with and without the simplifier
     val dir = new java.io.File("programs")
-    val files = Option(dir.listFiles()).toList.flatten.filter(_.getName.endsWith(".rncl")).sortBy(_.getName)
+    val files = Option(dir.listFiles()).toList.flatten.filter(_.getName.endsWith(".rana")).sortBy(_.getName)
     def out(f: java.io.File, snapshot: Boolean, opt: Boolean): String =
       Driver.useSnapshot = snapshot
       Driver.optimize = opt

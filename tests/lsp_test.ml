@@ -126,7 +126,7 @@ let unicode_session ~id offered =
   report (name "initialize: positionEncoding") (Json.path r [ "result"; "capabilities"; "positionEncoding" ] = Json.String enc) (Json.to_string r);
   notify "initialized" (Json.Assoc []);
   let src = uni_src "0" in
-  let u = uri (write (Printf.sprintf "uni_%s/u.rncl" enc) src) in
+  let u = uri (write (Printf.sprintf "uni_%s/u.rana" enc) src) in
   open_doc u src;
   report (name "unicode: no diagnostics") (diagnostics_for u = []) "";
   (* hover on a😀 in line 3 (after 全 and 𝒳) *)
@@ -172,8 +172,8 @@ let unicode_session ~id offered =
 
 let () =
   start_server ();
-  let main_p = write "proj/main.rncl" main_src and geo_p = write "proj/geo.rncl" geo_src in
-  let single_p = write "single/a.rncl" "x: 1,\nmain: + x 1,\n" in
+  let main_p = write "proj/main.rana" main_src and geo_p = write "proj/geo.rana" geo_src in
+  let single_p = write "single/a.rana" "x: 1,\nmain: + x 1,\n" in
   let mu = uri main_p and gu = uri geo_p and su = uri single_p in
   let m = main_src in
   (* initialization *)
@@ -203,7 +203,7 @@ let () =
   report "diagnostics: cleared after the fix" (diagnostics_for mu = []) "";
   ignore (diagnostics_for gu);
   (* N115: bindings outside a namespace in two files are E0615; the first binding of the other file is its relatedInformation *)
-  let extra = write "proj/extra.rncl" "c: 3,\n" in
+  let extra = write "proj/extra.rana" "c: 3,\n" in
   change mu 4 "b: 2,\n";
   let d = diagnostics_for mu in
   report "diagnostics: E0615 with the other file as relatedInformation"
@@ -330,33 +330,33 @@ let () =
   report "formatting: same result as rana fmt" (match edits with [ e ] -> str (Json.member "newText" e) = "x: 1,\nmain: (+ x 1),\n" | _ -> false) (Json.to_string r);
   report "formatting: null on a syntax error" (change su 3 "main: (1"; result (request 16 "textDocument/formatting" (Json.Assoc [ ("textDocument", doc su) ])) = Json.Null) "";
   (* program detection: a file in a subfolder, a file whose name starts with `_` and a file alone in its folder are single sources *)
-  let sub = uri (write "proj/sub/x.rncl" "main: + y 1,\ny: 2,\n") in
+  let sub = uri (write "proj/sub/x.rana" "main: + y 1,\ny: 2,\n") in
   open_doc sub "main: + y 1,\ny: 2,\n";
   report "program: a file in a subfolder is not read with the folder above, so it is a single source" (diagnostics_for sub = []) "";
   let h = hover_text (request 30 "textDocument/hover" (at sub 0 9)) in
   report "program: hover in that single source" (contains h "Main.y: Num") h;
-  let pa = write "proj2/a.rncl" "Main: {\n  main: 1,\n},\n" in
-  let _ = write "proj2/b.rncl" "Lib: {\n  z: 2,\n},\n" in
-  let pc = write "proj2/_c.rncl" "main: + z 1,\nz: 2,\n" in
+  let pa = write "proj2/a.rana" "Main: {\n  main: 1,\n},\n" in
+  let _ = write "proj2/b.rana" "Lib: {\n  z: 2,\n},\n" in
+  let pc = write "proj2/_c.rana" "main: + z 1,\nz: 2,\n" in
   open_doc (uri pc) "main: + z 1,\nz: 2,\n";
   report "program: a file whose name starts with `_` is a single source" (diagnostics_for (uri pc) = []) "";
   open_doc (uri pa) "Main: {\n  main: 1,\n},\n";
   report "program: the files of a folder are checked together (loose bindings in two files are an error)"
     (diagnostics_for (uri pa) = []
     && (change (uri pa) 2 "main: 1,\n"; diagnostics_for (uri pa) = [])
-    && (ignore (write "proj2/0.rncl" "y: 2,\n"); change (uri pa) 3 "main: y,\n"; List.exists (fun d -> code_of d = "E0615") (diagnostics_for (uri pa))))
+    && (ignore (write "proj2/0.rana" "y: 2,\n"); change (uri pa) 3 "main: y,\n"; List.exists (fun d -> code_of d = "E0615") (diagnostics_for (uri pa))))
     "";
   (* A60: the folders of `libs` are part of the program: names defined there are found, errors there are reported there *)
-  let lib = write "proj3/lib/l.rncl" "Lib: {\n  twice: \\(x Num). * x 2,\n},\n" in
+  let lib = write "proj3/lib/l.rana" "Lib: {\n  twice: \\(x Num). * x 2,\n},\n" in
   let app_src = "project { entry: Main.main, libs: [\"../lib\"], },\nmain: Lib.twice 21,\n" in
-  let app = uri (write "proj3/app/main.rncl" app_src) in
+  let app = uri (write "proj3/app/main.rana" app_src) in
   open_doc app app_src;
   report "libs: no diagnostics for a program using a library" (diagnostics_for app = [] && diagnostics_for (uri lib) = []) "";
   let rd = def_at (request 40 "textDocument/definition" (at app 1 (col app_src 1 "twice"))) in
   report "libs: definition of a name of a library" (rd = (uri lib, Some 1, Some 2)) (let a, _, _ = rd in a);
   let h = hover_text (request 41 "textDocument/hover" (at app 1 (col app_src 1 "twice"))) in
   report "libs: hover on a name of a library" (contains h "Num -> Num") h;
-  ignore (write "proj3/lib/l.rncl" "Lib: {\n  twice: \\(x Num). * x \"2\",\n},\n");
+  ignore (write "proj3/lib/l.rana" "Lib: {\n  twice: \\(x Num). * x \"2\",\n},\n");
   change app 2 (app_src ^ "\n");
   let ds = diagnostics_for (uri lib) in
   report "libs: an error in a library is reported in the library's file" (List.exists (fun d -> code_of d = "E0403") ds) (String.concat ";" (List.map Json.to_string ds));

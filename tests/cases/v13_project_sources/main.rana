@@ -1,0 +1,10 @@
+;; expect: 14
+;; 0.2 (A14-5): a folder reads only the .rana files directly in it. Subfolders and files starting with _ are not read
+;; (each file not read defines a namespace that would be a duplicate if it were read)
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: + (* 10 P.base) A.v,
+},

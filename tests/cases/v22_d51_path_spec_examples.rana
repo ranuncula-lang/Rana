@@ -1,0 +1,9 @@
+;; expect: ["src/main.rana" "out/data.json" "src/main.rana" "Some \"lib/a.rana\""]
+;; D51 / example of spec "Paths"
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: [(Path.join "src" "main.rana") (Path.with-extension "json" "out/data.csv") (Path.normalize "src/./lib/../main.rana") (inspect (Path.relative-to "src" "src/lib/a.rana"))],
+},

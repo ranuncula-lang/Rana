@@ -69,6 +69,11 @@ object Driver:
         val src = new Source(name, before + " ")
         err(Pos(src, src.cps.length - 1), "E0104", f"the source is not valid UTF-8 (byte 0x${bytes(i) & 0xff}%02X)")
 
+  /** W0017: sources with the extension of 0.14 and before (.rncl) in a folder are not read */
+  def oldExtensionMsg(dir: String, files: List[String]): String =
+    val names = files.map(f => s"`${f.split('/').last}`").mkString(", ")
+    s"$names in the folder `$dir` ${if files.length == 1 then "is" else "are"} not read: sources end with `.rana` since Rana 0.15 (rename ${if files.length == 1 then "it" else "them"}, such as with `git mv ${files.head.split('/').last} ${files.head.split('/').last.stripSuffix(".rncl")}.rana`)"
+
   def decodeLossy(bytes: Array[Byte]): String = rana.text.TextFns.decodeLossy(bytes)
 
   private final case class Project(entries: List[ProjEntry], pos: Pos)
@@ -264,7 +269,9 @@ object Driver:
       val key = Platform.realPath(dir)
       if seenLib(key) then err(pos, "E0619", s"the library folder `$path` is written twice in `libs`")
       seenLib += key
-      val srcs = Platform.rnclFiles(dir).map { f =>
+      val old = Platform.oldSourceFiles(dir)
+      if old.nonEmpty then warns += Diag.Warn(pos, "W0017", oldExtensionMsg(path, old))
+      val srcs = Platform.sourceFiles(dir).map { f =>
         readLibFile(f) match
           case Some(t) => (f, t)
           case None =>

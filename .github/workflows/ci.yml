@@ -151,7 +151,7 @@ jobs:
           if [ "$(uname -s)" = Linux ]; then RANA_JVM="$r/bin/rana" tools/test-wasi.sh; fi
           RANA_JVM="$r/bin/rana" tools/test-http.sh
           RANA_JVM="$r/bin/rana" tools/test-serve.sh
-          "$r/bin/rana" bundle --target workers --out "$RUNNER_TEMP/worker" tests/serve/hello.rncl
+          "$r/bin/rana" bundle --target workers --out "$RUNNER_TEMP/worker" tests/serve/hello.rana
       - uses: actions/upload-artifact@v4
         with:
           name: rana-bundle-${{ matrix.os }}

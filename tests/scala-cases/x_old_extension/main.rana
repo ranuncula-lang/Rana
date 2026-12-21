@@ -1,0 +1,6 @@
+;; out: new
+;; warning: W0017
+;; 0.15: sources end with .rana; the .rncl files of a folder (here one of `libs`) are not read, and W0017 names them
+project { entry: Main.main, libs: ["lib"], },
+
+main: Io.println Lib.word,

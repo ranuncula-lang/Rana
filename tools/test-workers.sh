@@ -1,7 +1,7 @@
 #!/bin/sh
-# rana bundle --target workers (A70) under wrangler dev: tests/serve/app.rncl answers tests/serve/requests.sh as in
+# rana bundle --target workers (A70) under wrangler dev: tests/serve/app.rana answers tests/serve/requests.sh as in
 # tests/serve/workers.out (as rana serve, except what a Worker cannot do); a slow request does not hold up others;
-# Fail, Io.exit and a bad status give 500 with the reason in the log; an extern module (tests/serve/ext.rncl) is
+# Fail, Io.exit and a bad status give 500 with the reason in the log; an extern module (tests/serve/ext.rana) is
 # taken into the Worker; one that imports WASI is refused (E0814). Needs wrangler (WRANGLER, default
 # `npx --yes wrangler@4`) and the Worker runtime (node tools/dist-workers.mjs). RANA_JVM: the launcher to test.
 set -u
@@ -28,7 +28,7 @@ dev() { # DIR: start wrangler dev there
 stop() { kill $pids 2>/dev/null; pkill -f "workerd serve" 2>/dev/null; sleep 1
   node "$root/tests/http/server.mjs" 18788 "$work/key.pem" "$work/cert.pem" & pids="$!"; wait_for http://127.0.0.1:18788/data.txt; }
 
-"$rana" bundle --target workers --out "$work/app" "$root/tests/serve/app.rncl" || exit 1
+"$rana" bundle --target workers --out "$work/app" "$root/tests/serve/app.rana" || exit 1
 dev "$work/app"
 sh "$root/tests/serve/requests.sh" http://127.0.0.1:$port > "$work/answers"
 diff -u "$root/tests/serve/workers.out" "$work/answers" && echo "ok   answers" || fail "answers"
@@ -46,7 +46,7 @@ for want in "fetched 21 characters" "GET /fail: failed: HttpStatus 404" "GET /ex
 done
 stop
 
-"$rana" bundle --target workers --out "$work/ext" "$root/tests/serve/ext.rncl" || exit 1
+"$rana" bundle --target workers --out "$work/ext" "$root/tests/serve/ext.rana" || exit 1
 [ -f "$work/ext/ext/0-ext_pure.wasm" ] && echo "ok   the extern module is in the Worker" || fail "ext/0-ext_pure.wasm"
 dev "$work/ext"
 got=$(curl -s http://127.0.0.1:$port/x)
@@ -54,7 +54,7 @@ got=$(curl -s http://127.0.0.1:$port/x)
 stop
 
 # A78: Fail Text and Random left at a server's entry
-"$rana" bundle --target workers --out "$work/random" "$root/tests/serve/random.rncl" || exit 1
+"$rana" bundle --target workers --out "$work/random" "$root/tests/serve/random.rana" || exit 1
 dev "$work/random"
 r=$(curl -s http://127.0.0.1:$port/range); a=$(curl -s http://127.0.0.1:$port/); b=$(curl -s http://127.0.0.1:$port/)
 f=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$port/fail)
@@ -63,7 +63,7 @@ sleep 0.5
 [ "$f" = 500 ] && grep -qF 'GET /fail: failed: "boom"' "$work/log" && echo "ok   Fail Text at a server's entry: 500, failed: \"boom\" in the log" || fail "Fail Text: $f"
 stop
 
-"$rana" bundle --target workers --out "$work/wasi" "$root/tests/serve/wasi.rncl" 2> "$work/e"; c=$?
+"$rana" bundle --target workers --out "$work/wasi" "$root/tests/serve/wasi.rana" 2> "$work/e"; c=$?
 [ $c = 2 ] && grep -q E0814 "$work/e" && echo "ok   E0814 for a module with WASI imports (exit 2)" || fail "E0814: exit $c $(cat "$work/e")"
 
 [ $status = 0 ] && echo "workers: all passed" || { echo "workers: FAIL"; grep -v "^ " "$work/log" | tail -30; }

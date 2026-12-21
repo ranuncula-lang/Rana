@@ -1,0 +1,40 @@
+; main.rana
+project {
+  entry: Main.main,
+},
+
+Main: {
+  U: Util,
+
+  fact: Num -> Num,
+  fact: \n. case n
+    | 0 -> 1
+    | n -> * n (fact (- n 1)),
+
+  xs: [1 2 3 4],
+  p: #record(Geo.ThreeD (x 1) (y 2) (z 3)),
+  q: #copy(Geo.ThreeD p (z 0)),          ; x 1, y 2, z 0
+
+  twice: Text -> Result Error Num,
+  twice: \s. do {
+    n <- Text.to-num s,
+    pure (* n 2),
+  },
+
+  fact-5: Test.eq "fact 5" (fact 5) 120,
+  red-eq: Test.eq "color" Colors.Red Colors.Red,
+  p-x: Test.eq "x" (Geo.ThreeD.x p) 1,
+  q-eq: Test.eq "copy" q (Geo.ThreeD 1 2 0),
+  twice-ok: Test.eq "twice" (twice "21") (Ok 42),
+  twice-err: Test.eq "twice err" (twice "a") (Err InvalidNumber),
+
+  ; the same do without the annotation is an Eff with the effect Fail Error (A43-8)
+  twice-eff: \(s Text). do {
+    n <- Text.to-num s,
+    pure (* n 2),
+  },
+  twice-eff-ok: Test.eq "twice eff" (Eff.run (Fail.to-result (twice-eff "21"))) (Ok 42),
+
+  ; 120 + 110 + 10 + 5 = 245
+  main: + (fact 5) (+ (U.fold-left + 100 xs) (+ (U.or-default (U.reduce + xs) 0) (Geo.len2 q))),
+},

@@ -2,7 +2,7 @@
 
 The names that a program can use without importing anything, by namespace, with their types. Internal names (starting with `#`) and private names (starting with `_`) are not listed.
 
-Made from `rana doc --prelude` and the implementations in `rana/shared/src/main/rncl/prelude.rncl`. A name marked *built-in* is implemented in Rana (`rana/shared/src/main/scala/rana/eval/Prims.scala` and `Coll.scala`, with the declared types in `check/PrimSigs.scala`); the others are written in Ranuncula in the prelude. A type variable starting with `_` is a hole: such a name has implementations, listed after its type. The implementations made by `derive` are listed with the types in section 1.
+Made from `rana doc --prelude` and the implementations in `rana/shared/src/main/rana/prelude.rana`. A name marked *built-in* is implemented in Rana (`rana/shared/src/main/scala/rana/eval/Prims.scala` and `Coll.scala`, with the declared types in `check/PrimSigs.scala`); the others are written in Ranuncula in the prelude. A type variable starting with `_` is a hole: such a name has implementations, listed after its type. The implementations made by `derive` are listed with the types in section 1.
 
 Counts: 10 types, 261 names (109 built-in), 147 implementations.
 

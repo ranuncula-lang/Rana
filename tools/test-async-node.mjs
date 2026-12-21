@@ -9,8 +9,8 @@ const srv = createServer((req, res) => {
 let ticks = 0;
 const timer = setInterval(() => ticks++, 1); // shows that the JS event loop ran while the program waited
 const out = [];
-const file = new URL("../tests/async/fetch.rncl", import.meta.url).pathname;
-const code = await rana.run("fetch.rncl", readFileSync(file, "utf8"), (s) => out.push(s), (s) => out.push("ERR " + s), { internal: true });
+const file = new URL("../tests/async/fetch.rana", import.meta.url).pathname;
+const code = await rana.run("fetch.rana", readFileSync(file, "utf8"), (s) => out.push(s), (s) => out.push("ERR " + s), { internal: true });
 clearInterval(timer); srv.close();
 process.stdout.write(out.join(""));
 console.log(`exit ${code}, event loop ticks while running: ${ticks}`);

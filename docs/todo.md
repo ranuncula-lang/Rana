@@ -116,7 +116,7 @@ What it held (sections of the wasm module):
 - Code: 1,046,174 bytes (34%).
 - Types 191,731, globals 134,555, function declarations 24,953, data 13,080, element segments 3,153.
 
-Done for 0.12.0 (P19), measured with bench/*.rncl (bench/regexbig.rncl is new: find-all, replace and split
+Done for 0.12.0 (P19), measured with bench/*.rana (bench/regexbig.rana is new: find-all, replace and split
 on a 256 KB text, and 300 distinct patterns), medians of 9 runs taken in turn:
 - stdext/regex.wasm is built with `strip = true`: 941,648 bytes instead of 1,072,463, the same code. Matching
   speed is unchanged (JVM, regexbig run 20 times in one process: 138.0 ms before, 137.9 ms after).

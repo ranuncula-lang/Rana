@@ -1,5 +1,5 @@
 #!/bin/bash
-# WASI 0.1 for extensions: run tests/wasi/*.rncl (the extension tests/wasi/ext, built to
+# WASI 0.1 for extensions: run tests/wasi/*.rana (the extension tests/wasi/ext, built to
 # tests/wasi/wasm_modules/wasi_check.wasm) and compare standard output, standard error and the exit code with
 # tests/wasi/expected, which was recorded with the OCaml rana 0.11.0 (wasmtime).
 #   tools/test-wasi.sh                         check tools/rana-jvm (or $RANA_JVM)
@@ -15,21 +15,21 @@ JVM="${RANA_JVM:-$here/tools/rana-jvm}"
 exp="$here/tests/wasi/expected"
 mkdir -p "$exp"
 fail=0
-for f in tests/wasi/*.rncl; do
-  name=$(basename "$f" .rncl)
+for f in tests/wasi/*.rana; do
+  name=$(basename "$f" .rana)
   tmp=$(mktemp -d)
   mkdir "$tmp/work" "$tmp/outside"
   echo x > "$tmp/outside/x.txt"
-  cp -r tests/wasi/*.rncl tests/wasi/input.txt tests/wasi/wasm_modules "$tmp/work/"
+  cp -r tests/wasi/*.rana tests/wasi/input.txt tests/wasi/wasm_modules "$tmp/work/"
   ln -s "$tmp/outside" "$tmp/work/wasi_link_out"
   if [ -n "${RANA_OCAML:-}" ] && grep -qx "$name" "$exp/DIFFERENCES"; then
     echo "kept $name (see tests/wasi/README.md)"
   elif [ -n "${RANA_OCAML:-}" ]; then
-    (cd "$tmp/work" && RANA_WASI_TEST=v1 "$RANA_OCAML" run "$name.rncl" a1 "a 2" < input.txt > "$exp/$name.out" 2> "$exp/$name.err"; echo $? > "$exp/$name.exit")
+    (cd "$tmp/work" && RANA_WASI_TEST=v1 "$RANA_OCAML" run "$name.rana" a1 "a 2" < input.txt > "$exp/$name.out" 2> "$exp/$name.err"; echo $? > "$exp/$name.exit")
     ls "$tmp/outside" > "$exp/$name.outside"
     echo "recorded $name"
   else
-    (cd "$tmp/work" && RANA_WASI_TEST=v1 "$JVM" run "$name.rncl" a1 "a 2" < input.txt > "$tmp/out" 2> "$tmp/err"; echo $? > "$tmp/exit")
+    (cd "$tmp/work" && RANA_WASI_TEST=v1 "$JVM" run "$name.rana" a1 "a 2" < input.txt > "$tmp/out" 2> "$tmp/err"; echo $? > "$tmp/exit")
     ls "$tmp/outside" > "$tmp/outside.ls"
     if cmp -s "$tmp/out" "$exp/$name.out" && cmp -s "$tmp/err" "$exp/$name.err" && cmp -s "$tmp/exit" "$exp/$name.exit" \
        && cmp -s "$tmp/outside.ls" "$exp/$name.outside"; then

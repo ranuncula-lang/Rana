@@ -1,5 +1,5 @@
 // Run a Ranuncula program with the browser build (Scala.js WebAssembly) under Node.js.
-// usage: node tools/rana-node.mjs [--dist DIR] FILE.rncl
+// usage: node tools/rana-node.mjs [--dist DIR] FILE.rana
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";

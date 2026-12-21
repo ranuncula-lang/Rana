@@ -20,7 +20,7 @@ This tutorial walks through Ranuncula 0.10 with small complete programs. Every p
 
 ## 1. Running a program
 
-A program is a set of `.rncl` files. The smallest program names its entry in `project { }` and defines it:
+A program is a set of `.rana` files. The smallest program names its entry in `project { }` and defines it:
 
 ```
 project { entry: Main.main, },
@@ -28,10 +28,10 @@ project { entry: Main.main, },
 main: "hello",
 ```
 
-Save it as `hello.rncl` and run it:
+Save it as `hello.rana` and run it:
 
 ```bash
-rana hello.rncl
+rana hello.rana
 ```
 
 ```
@@ -63,15 +63,15 @@ Other ways to run code:
    a -> a   ;; required implementations: *: a -> a -> a
    ```
 
-3. `rana check hello.rncl` checks the program and prints the type of every definition without running it (see [3. Functions](#3-functions)). When the program has an error, it prints the error and exits with 2:
+3. `rana check hello.rana` checks the program and prints the type of every definition without running it (see [3. Functions](#3-functions)). When the program has an error, it prints the error and exits with 2:
 
    ```
-   bad.rncl:1:5: syntax error [E0119]: expected `,` here (every item of a block, including the last one, ends with `,`)
+   bad.rana:1:5: syntax error [E0119]: expected `,` here (every item of a block, including the last one, ends with `,`)
      x: 1
          ^
    ```
 
-4. `rana fmt hello.rncl` rewrites the file in the standard layout; `rana fmt --check hello.rncl` only reports whether it is formatted. Without a file, `rana fmt` formats standard input to standard output:
+4. `rana fmt hello.rana` rewrites the file in the standard layout; `rana fmt --check hello.rana` only reports whether it is formatted. Without a file, `rana fmt` formats standard input to standard output:
 
    ```bash
    printf 'main:   \\x .  + x 1,\nanswer:+ 40 2,\n' | rana fmt
@@ -550,7 +550,7 @@ main: do {
 ```
 
 ```bash
-echo Rei | rana hello-name.rncl
+echo Rei | rana hello-name.rana
 ```
 
 ```
@@ -578,7 +578,7 @@ main: do {
 ```
 
 ```bash
-printf 'apple\npear\n' | rana count.rncl x y
+printf 'apple\npear\n' | rana count.rana x y
 ```
 
 ```
@@ -755,7 +755,7 @@ main: [(inspect (Geo.Point 1 2)) (inspect (Geo.dist2 (Geo.Point 0 0) (Geo.Point 
 3. `inspect @Point: ...` is the implementation of `inspect` for `Point`. Names like `inspect`, `display`, `=`, `<`, `+` and `map` have one implementation per type, chosen from the types at each use.
 4. `\(Point x y).` takes the argument apart with a pattern. This only works when the type has one constructor.
 
-The files of a program can be split freely: `rana` with a folder reads every `.rncl` file in it.
+The files of a program can be split freely: `rana` with a folder reads every `.rana` file in it.
 
 Namespaces can be nested, and a binding whose value is a namespace gives it a shorter name. An implementation of `=` decides when two values are equal:
 
@@ -880,11 +880,11 @@ main: do {
 A program can use namespaces from other folders. `libs` in `project { }` lists them, starting from the folder of the file with `project { }`:
 
 ```
-;; app/main.rncl, next to the folder geo-lib
+;; app/main.rana, next to the folder geo-lib
 project { entry: Main.main, libs: ["../geo-lib"], },
 ```
 
-1. Every `.rncl` file directly in a library folder is read. It can only have namespaces such as `Geo: { ... },`.
+1. Every `.rana` file directly in a library folder is read. It can only have namespaces such as `Geo: { ... },`.
 2. The `libs` of a library are not read, and two libraries cannot bind the same namespace.
 
 ## 13. Tests
@@ -904,7 +904,7 @@ main: fact 20,
 ```
 
 ```bash
-rana test facts.rncl
+rana test facts.rana
 ```
 
 ```
@@ -935,7 +935,7 @@ main: greet,
 ```
 
 ```bash
-rana test greet.rncl
+rana test greet.rana
 ```
 
 ```
@@ -958,7 +958,7 @@ main: + 1 "two",
 prints
 
 ```
-add.rncl:1:11: type error [E0403]: the argument type does not match: where `Num` is expected, a value of type `Text` cannot be used
+add.rana:1:11: type error [E0403]: the argument type does not match: where `Num` is expected, a value of type `Text` cannot be used
   main: + 1 "two",
             ^
 ```

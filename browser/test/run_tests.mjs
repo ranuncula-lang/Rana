@@ -16,10 +16,10 @@ const { default: rana, __testing } = await import(pathToFileURL(join(dist, "rana
 const mods = join(casesDir, "wasm_modules");
 for (const f of readdirSync(mods)) __testing.provide(`./wasm_modules/${f}`, new Uint8Array(readFileSync(join(mods, f))));
 
-// Folders that hold only main.rncl (such as the #project spec tests) are run as single-source tests
-const dirs = readdirSync(casesDir).filter((f) => existsSync(join(casesDir, f, "main.rncl"))).sort();
+// Folders that hold only main.rana (such as the #project spec tests) are run as single-source tests
+const dirs = readdirSync(casesDir).filter((f) => existsSync(join(casesDir, f, "main.rana"))).sort();
 const single = dirs.filter((d) => readdirSync(join(casesDir, d)).length === 1);
-const files = readdirSync(casesDir).filter((f) => f.endsWith(".rncl")).concat(single.map((d) => `${d}/main.rncl`)).sort();
+const files = readdirSync(casesDir).filter((f) => f.endsWith(".rana")).concat(single.map((d) => `${d}/main.rana`)).sort();
 
 let passed = 0, failed = 0, skipped = [];
 for (const d of dirs) if (!single.includes(d)) skipped.push([d, "project (multi-source) test; the browser version receives only one source"]);
@@ -47,7 +47,7 @@ for (const f of files) {
   // If the native expectation is "file:line:col: description", check the position as errorAt and compare only the description
   let autoAt = null;
   if (!ov.error && error !== null) {
-    const m = error.match(/^([^:\s]+\.rncl):(\d+):(\d+): (.*)$/s);
+    const m = error.match(/^([^:\s]+\.rana):(\d+):(\d+): (.*)$/s);
     if (m && m[1] === f) { autoAt = [Number(m[2]), Number(m[3])]; error = m[4]; }
   }
   if (ov.out || ov.expect || ov.error) { if (!ov.out) outs = []; if (!ov.expect) expect = null; if (!ov.error) error = null; }

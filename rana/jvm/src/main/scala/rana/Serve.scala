@@ -11,13 +11,14 @@ object Serve:
   private val serveUsage = "usage: rana serve [--host HOST] [--port PORT] [FILE | DIR]"
   private val bundleUsage = "usage: rana bundle --target workers [--out DIR] [--name NAME] [FILE | DIR]"
 
-  /** the sources of FILE, of the .rncl files of DIR, or of the current folder; and the folder paths start from */
+  /** the sources of FILE, of the .rana files of DIR, or of the current folder; and the folder paths start from */
   private def sources(target: Option[String], usage: String): (List[(String, String)], String) =
+    Main.oldExtension(target)
     val (s, base) = target match
-      case None => (Main.read(Platform.rnclFiles(".")), ".")
-      case Some(f) if Platform.isDir(f) => (Main.read(Platform.rnclFiles(f)), f)
+      case None => (Main.read(Platform.sourceFiles(".")), ".")
+      case Some(f) if Platform.isDir(f) => (Main.read(Platform.sourceFiles(f)), f)
       case Some(f) => (Main.read(List(f)), Platform.dirOf(f))
-    if s.isEmpty then Main.cliError("E0804", "no .rncl files to load", Some(usage))
+    if s.isEmpty then Main.cliError("E0804", "no .rana files to load", Some(usage))
     (s, base)
 
   private def unknown(a: String, usage: String): Nothing = Main.cliError("E0801", s"unknown option: $a", Some(usage))

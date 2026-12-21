@@ -50,7 +50,7 @@
           doInstallCheck = true;
           installCheckPhase = ''
             $out/bin/rana --version
-            $out/bin/rana run tests/programs/07-effect-ask.rncl > out.txt
+            $out/bin/rana run tests/programs/07-effect-ask.rana > out.txt
             diff out.txt tests/programs/07-effect-ask.out
           '';
           meta = {

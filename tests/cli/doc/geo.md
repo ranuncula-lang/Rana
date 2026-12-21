@@ -1,4 +1,4 @@
-# cli/doc/geo.rncl
+# cli/doc/geo.rana
 
 ## Namespace `Geo`
 

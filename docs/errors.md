@@ -398,10 +398,10 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | E0575 | the entry `%s` can leave the effect `Fail %s`, but `%s` has no `inspect`, which shows the failure (derive it with `derive inspect`, or handle the failure with `handle`, such as `Fail.catch`) | name |
 | E0601 | implementation limit: the expression is nested too deeply to check (split deeply nested parentheses, long `\|>` chains or `do` blocks, or `case` with many arms) | project and loading |
 | E0602 | there are two `project { }`s (a program has at most one) | project and loading |
-| E0603 | both proj.rncl and main.rncl contain `#project` | retired (0.2.0; was: project and loading) |
+| E0603 | both proj.rana and main.rana contain `#project` | retired (0.2.0; was: project and loading) |
 | E0604 | `#project` sources: the folder `%s` does not exist | retired (0.2.0; was: project and loading) |
 | E0605 | `#project` sources: `%s` does not exist | retired (0.2.0; was: project and loading) |
-| E0606 | `#project` sources: `%s` is not a .rncl file | retired (0.2.0; was: project and loading) |
+| E0606 | `#project` sources: `%s` is not a .rana file | retired (0.2.0; was: project and loading) |
 | E0607 | the source contains an unpaired surrogate (U+%04X) | project and loading |
 | E0608 | `%s` is written twice in `project { }` | project and loading |
 | E0609 | `entry` is the full name of a definition, such as `Main.main` | project and loading |
@@ -429,7 +429,7 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | E0801 | unknown option: %s | command line |
 | E0802 | invalid value for %s: %s (write a whole number of at least 1K with the unit K, M or G, such as 512M, or `none` for no limit) | command line |
 | E0803 | cannot read the file: %s | command line |
-| E0804 | no .rncl files to load | command line |
+| E0804 | no .rana files to load | command line |
 | E0805 | the value of --lang must be en or ja: %s | retired (0.27.1; --lang was removed) |
 | E0806 | an input is either one expression or a sequence of definitions (`project { }` and expressions among definitions are not accepted) | command line |
 | E0807 | `:type` takes one expression | command line |
@@ -458,12 +458,14 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | W0008 | this arm is unreachable (an earlier arm always matches first) | warning |
 | W0009 | write `#derive` in the namespace that defines the type `%s` (here it becomes an orphan implementation and is not selected automatically) | retired (0.2.0; was: warning) |
 | W0010 | the project spec %s differs from the version %s of the running Rana | warning |
-| W0011 | the `#project` in this source is ignored (write `#project` in proj.rncl or main.rncl) | retired (0.2.0; was: warning) |
+| W0011 | the `#project` in this source is ignored (write `#project` in proj.rana or main.rana) | retired (0.2.0; was: warning) |
 | W0012 | the `#project` in the source is ignored (in single-source mode only that source is read) | retired (0.2.0; was: warning) |
 | W0013 | this item has no name and is not evaluated (to run steps in order, use `do { }`) | warning |
 | W0014 | this `{ }` has no bindings, so it is the same as `( )` (write `( )`) | warning |
 | W0015 | `resume` is used twice in this arm (a resumption can be used once; the second use is a runtime error) | warning |
 | W0016 | `rana test -e` runs only the `Test` bindings of its input; this expression is not evaluated | warning |
+| W0017 | %s in the folder `%s` %s not read: sources end with `.rana` since Rana 0.15 (rename %s, such as with `git mv %s %s.rana`) | warning |
+| W0018 | `%s`: sources end with `.rana` since Rana 0.15 (rename the file); it is read because it is named | warning |
 
 ## R: runtime failures (exit code 3)
 

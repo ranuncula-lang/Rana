@@ -55,7 +55,7 @@ object Doc:
 
   /** the Markdown for the sources (or the prelude); throws Diag.Error */
   def apply(sources: List[(String, String)], baseDir: String, prelude: Boolean, withPrivate: Boolean): String =
-    val srcs = if prelude then List(("prelude.rncl", PreludeSource.text)) else sources
+    val srcs = if prelude then List(("prelude.rana", PreludeSource.text)) else sources
     val loaded =
       if prelude then Driver.load(List(("<doc>", "main: 0,\n")), baseDir, Driver.Mode.Check)
       else Driver.load(srcs, baseDir, Driver.Mode.Check)

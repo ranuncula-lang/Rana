@@ -9,7 +9,7 @@
 #   LICENSE, THIRD-PARTY-NOTICES.txt
 #   bin/rana           the launcher (it may be called through a symbolic link)
 #   lib/*.jar          Rana and its libraries; lib/prelude.snap, the checked prelude (also in rana.jar)
-#   lib/rana.aot       JDK AOT cache (JEP 483/514; JDK 25), trained on tests/programs/08-effect-nested.rncl
+#   lib/rana.aot       JDK AOT cache (JEP 483/514; JDK 25), trained on tests/programs/08-effect-nested.rana
 #   lib/workers/       the runtime of a Cloudflare Worker for `rana bundle --target workers` (tools/dist-workers.mjs
 #                      made it in target/workers-runtime; required for --release and --bundle)
 #   runtime/           java.base, java.net.http, jdk.httpserver (rana serve) and jdk.unsupported, made by jlink
@@ -79,7 +79,7 @@ train() {
   rm -f "$d/lib/rana.aot"
   [ -n "${RANA_JAR_MTIME:-}" ] && find "$d" -exec touch -h -d "@$RANA_JAR_MTIME" {} +
   "$j" -XX:AOTCacheOutput="$d/lib/rana.aot" -Xss4m -XX:+UseSerialGC -Drana.snapshot="$d/lib/prelude.snap" \
-    -cp "$(classpath "$d" "$d")" rana.Main run tests/programs/08-effect-nested.rncl > /dev/null
+    -cp "$(classpath "$d" "$d")" rana.Main run tests/programs/08-effect-nested.rana > /dev/null
   # a run that cannot map the cache still works, so check here that it maps (AOTMode=on stops otherwise)
   "$j" -XX:AOTCache="$d/lib/rana.aot" -XX:AOTMode=on -Xss4m -XX:+UseSerialGC -cp "$(classpath "$d" "$d")" \
     rana.Main --version > /dev/null

@@ -1,9 +1,0 @@
-;; out: [True False]
-;; spec 0.16.0 "Io and input/output": io.exists? (functions returning Io Bool also get ?)
-project {
-  entry: Main.main,
-},
-
-Main: {
-  main: then (\p1. Io.println (inspect p1)) (collect [(Io.exists? "cases/v16_io_exists.rncl") (Io.exists? "no_such_file_16")]),
-},

@@ -14,7 +14,7 @@ node "$root/tests/http/server.mjs" 18788 "$work/key.pem" "$work/cert.pem" &
 server=$!
 i=0
 until curl -s -o /dev/null http://127.0.0.1:18788/data.txt; do i=$((i + 1)); [ $i -gt 100 ] && { echo "the test server did not start"; exit 1; }; sleep 0.1; done
-RANA_HTTP_TIMEOUT_MS=1000 "$rana" run "$root/tests/http/client.rncl" > "$work/out.txt" 2> "$work/err.txt"
+RANA_HTTP_TIMEOUT_MS=1000 "$rana" run "$root/tests/http/client.rana" > "$work/out.txt" 2> "$work/err.txt"
 code=$?
 if [ $code = 0 ] && diff -u "$root/tests/http/client.out" "$work/out.txt"; then echo "http: all passed"
 else echo "http: FAIL (exit $code)"; cat "$work/err.txt"; exit 1; fi

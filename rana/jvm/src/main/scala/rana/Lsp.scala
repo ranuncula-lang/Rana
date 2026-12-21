@@ -224,7 +224,7 @@ object Lsp:
   /** the sources checked with path: (program folder or None, source names and paths) */
   private def unitOf(path: String): (Option[String], List[(String, String)]) =
     val dir = Platform.dirOf(path)
-    val files = try Platform.rnclFiles(dir) catch case NonFatal(_) => Nil
+    val files = try Platform.sourceFiles(dir) catch case NonFatal(_) => Nil
     if files.length >= 2 && files.map(normalize).contains(path) then (Some(dir), files.map(f => (basename(f), normalize(f))))
     else (None, List((basename(path), path)))
 
@@ -331,7 +331,7 @@ object Lsp:
   private lazy val preludeIndex: Map[String, List[String]] =
     val cps = Cp.array(PreludeSource.text)
     val m = mutable.LinkedHashMap[String, List[String]]()
-    Doc.itemDefs(Nil, Doc.parse("prelude.rncl", PreludeSource.text, true)).foreach { (_, n, off, _) =>
+    Doc.itemDefs(Nil, Doc.parse("prelude.rana", PreludeSource.text, true)).foreach { (_, n, off, _) =>
       if !m.contains(n) then m(n) = Doc.docAbove(cps, off)
     }
     m.toMap

@@ -3,7 +3,7 @@ package rana
 import rana.tools.{Doc, Fmt}
 
 /** A port of the OCaml rana's tests/fmt_test.ml, run from tests:
-  *  1. formatting tests/fmt/NAME.rncl gives tests/fmt/NAME.expected;
+  *  1. formatting tests/fmt/NAME.rana gives tests/fmt/NAME.expected;
   *  2. for every test source, example and the prelude, formatting keeps the syntax tree and is idempotent;
   *  3. the same for the code examples of docs/reference.typ (fragments that cannot be parsed are counted). */
 object FmtTest:
@@ -39,8 +39,8 @@ object FmtTest:
         catch case e: Diag.Error => report(false, name, "the formatted result cannot be parsed: " + e.render)
         report(Fmt.format(out) == out, name, "not idempotent")
 
-  private def rncl(d: String): List[String] =
-    Option(new java.io.File(d).list()).map(_.toList).getOrElse(Nil).filter(_.endsWith(".rncl")).map(d + "/" + _)
+  private def sources(d: String): List[String] =
+    Option(new java.io.File(d).list()).map(_.toList).getOrElse(Nil).filter(_.endsWith(".rana")).map(d + "/" + _)
 
   def main(args: Array[String]): Unit =
     // 0. different syntax trees are judged different
@@ -49,21 +49,21 @@ object FmtTest:
       report(!sameTree(parse(false, "a", a), parse(false, "b", b)), s"$a / $b", "different syntax trees were judged the same")
     }
     // 1. expected results
-    rncl("fmt").map(f => f.stripPrefix("fmt/")).sorted.foreach { f =>
-      val base = "fmt/" + f.stripSuffix(".rncl")
+    sources("fmt").map(f => f.stripPrefix("fmt/")).sorted.foreach { f =>
+      val base = "fmt/" + f.stripSuffix(".rana")
       val want = read(base + ".expected")
-      val got = Fmt.format(read(base + ".rncl"))
+      val got = Fmt.format(read(base + ".rana"))
       report(got == want, f + ".expected", s"\nexpected\n${want}actual\n$got")
     }
     // 2. syntax trees and idempotence
     val dirs = Option(new java.io.File("cases").listFiles()).map(_.toList).getOrElse(Nil).filter(_.isDirectory).map("cases/" + _.getName)
-    val files = rncl("cases") ++ dirs.flatMap(rncl) ++ rncl("fmt") ++ rncl("../examples") ++ rncl("../examples/sample")
+    val files = sources("cases") ++ dirs.flatMap(sources) ++ sources("fmt") ++ sources("../examples") ++ sources("../examples/sample")
     // a source that is not valid UTF-8 cannot be read (E0104), as in the OCaml rana's lexer; the version markers of the cases are filled in as CaseRunner does
     files.sorted.foreach { f =>
       try checkSource(f, CaseRunner.fillVersion(Driver.decode(f, java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(f)))))
       catch case _: Diag.Error => skipped += 1
     }
-    checkSource("prelude.rncl", PreludeSource.text, internal = true)
+    checkSource("prelude.rana", PreludeSource.text, internal = true)
     // 3. code examples of the specification
     val blocks = scala.collection.mutable.ListBuffer[String]()
     var cur: Option[List[String]] = None

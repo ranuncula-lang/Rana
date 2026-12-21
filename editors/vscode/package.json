@@ -15,8 +15,8 @@
     "languages": [
       {
         "id": "ranuncula",
-        "aliases": ["Ranuncula", "rncl"],
-        "extensions": [".rncl"],
+        "aliases": ["Ranuncula", "rana"],
+        "extensions": [".rana"],
         "configuration": "./language-configuration.json"
       }
     ],

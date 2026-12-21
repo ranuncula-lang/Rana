@@ -1,0 +1,9 @@
+;; out: [True False False True False False]
+;; D51: io.file? tells whether it is a file, io.dir? whether a folder. Both false if nothing is at the path
+project {
+  entry: Main.main,
+},
+
+Main: {
+  main: then (\p1. Io.println (inspect p1)) (collect [(Io.file? "cases/v21_d51_file_dir.rana") (Io.dir? "cases/v21_d51_file_dir.rana") (Io.file? "cases/wasm_modules") (Io.dir? "cases/wasm_modules") (Io.file? "_no_such_v21") (Io.dir? "_no_such_v21")]),
+},
