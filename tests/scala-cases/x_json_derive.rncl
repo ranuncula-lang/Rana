@@ -1,0 +1,65 @@
+;; out: {"author":{"email":null,"id":7,"login":"rei"},"color":"Green","labels":["a","b"],"title":"bug"}
+;; out: [{"Circle":{"radius":2}},{"Rect":[1,2]},"Empty"]
+;; out: [1,2]
+;; out: true
+;; out: [#record(Main.Circle (radius 2)) (Main.Rect 1 2) Main.Empty]
+;; out: #record(Main.User (login "a") (id 1) (email None))
+;; out: InvalidJson "author.login: expected a string"
+;; out: InvalidJson "author.login: missing"
+;; out: InvalidJson "labels[1]: expected a string"
+;; out: InvalidJson "unknown constructor \"Purple\" (expected one of \"Red\", \"Green\", \"Blue\")"
+;; out: InvalidJson "[0].Rect: expected an array of 2 elements"
+;; out: InvalidJson "[0].Circle.radius: expected a number"
+;; A74-4-2, A74-4-3, A74-4-4: derive json. Named fields are an object, positional ones an array, constructors without
+;; fields a string; with two or more constructors, one with fields is {"C": ...}. A Maybe field may be missing (None),
+;; keys the type does not have are ignored, and failures give the path of keys
+project { entry: Main.main, },
+
+type Color: | Red | Green | Blue
+  derive json inspect =,
+type User: | User (login Text) (id Num) (email (Maybe Text))
+  derive json inspect =,
+type Issue: | Issue (title Text) (author User) (labels (List Text)) (color Color)
+  derive json inspect =,
+type Point: | Point Num Num
+  derive json inspect,
+type Shape: | Circle (radius Num) | Rect Num Num | Empty
+  derive json inspect,
+
+read: Text -> Result Error a where a has of-json,
+read: \s. case Json.parse s
+  | Ok j -> of-json j
+  | Err e -> Err e,
+issue: Text -> Result Error Issue,
+issue: read,
+user: Text -> Result Error User,
+user: read,
+shapes: Text -> Result Error (List Shape),
+shapes: read,
+color: Text -> Result Error Color,
+color: read,
+
+show: Result Error a -> Text where a has inspect,
+show: \r. case r
+  | Ok v -> inspect v
+  | Err e -> inspect e,
+
+main: do {
+  i <- pure (Issue "bug" (User "rei" 7 None) ["a" "b"] Green),
+  Io.println (Json.write (to-json i)),
+  Io.println (Json.write (to-json [(Circle 2) (Rect 1 2) Empty])),
+  Io.println (Json.write (to-json (Point 1 2))),
+  Io.println (case issue (Json.write (to-json i))
+    | Ok back -> (case = back i
+      | True -> "true"
+      | False -> "false")
+    | Err e -> inspect e),
+  Io.println (show (shapes "[{\"Circle\": {\"radius\": 2}}, {\"Rect\": [1, 2]}, \"Empty\"]")),
+  Io.println (show (user "{\"login\": \"a\", \"id\": 1, \"extra\": [1, 2]}")),
+  Io.println (show (issue "{\"title\": \"x\", \"author\": {\"login\": 5, \"id\": 1}, \"labels\": [], \"color\": \"Red\"}")),
+  Io.println (show (issue "{\"title\": \"x\", \"author\": {\"id\": 1}, \"labels\": [1], \"color\": \"Red\"}")),
+  Io.println (show (issue "{\"title\": \"x\", \"author\": {\"login\": \"a\", \"id\": 1}, \"labels\": [\"q\", 1], \"color\": \"Red\"}")),
+  Io.println (show (color "\"Purple\"")),
+  Io.println (show (shapes "[{\"Rect\": [1]}]")),
+  Io.println (show (shapes "[{\"Circle\": {\"radius\": \"x\"}}]")),
+},

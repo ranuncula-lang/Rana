@@ -1,0 +1,25 @@
+;; out: Err (InvalidJson "line 3, column 7: expected ':', found '1'")
+;; out: Err (InvalidJson "line 1, column 6: expected ',' or ']', found the end of the input")
+;; out: Err (InvalidJson "line 1, column 1: this string is not closed")
+;; out: Err (InvalidJson "line 1, column 3: unexpected ']' after the value")
+;; out: Err (InvalidJson "line 1, column 3: unexpected '2' after the value")
+;; out: Err (InvalidJson "line 1, column 1: a number cannot start with 0 followed by digits")
+;; out: Err (InvalidJson "line 1, column 2: invalid escape \\x")
+;; out: Err (InvalidJson "line 1, column 2: the control character U+000A must be escaped in a string")
+;; out: Err (InvalidJson "line 1, column 2: expected a key (a string), found 'a'")
+;; out: Err (InvalidJson "line 1, column 1: expected a value, found the end of the input")
+;; A74-3-5: the failures of Json.parse say where (line and column, counted in characters) and what
+project { entry: Main.main, },
+
+main: do {
+  Io.println (inspect (Json.parse "{\n  \"a\": 1,\n  \"b\" 1}")),
+  Io.println (inspect (Json.parse "[1, 2")),
+  Io.println (inspect (Json.parse "\"abc")),
+  Io.println (inspect (Json.parse "[]]")),
+  Io.println (inspect (Json.parse "1 2")),
+  Io.println (inspect (Json.parse "01")),
+  Io.println (inspect (Json.parse "\"\\x\"")),
+  Io.println (inspect (Json.parse "\"\n\"")),
+  Io.println (inspect (Json.parse "{a: 1}")),
+  Io.println (inspect (Json.parse "")),
+},

@@ -1,0 +1,6 @@
+;; error: E0128
+;; A74-d: upper-case names do not take `_` (types, constructors, namespaces)
+project { entry: Main.main, },
+
+type Http_Status: | Ok_Status,
+main: 1,

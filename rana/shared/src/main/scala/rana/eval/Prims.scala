@@ -378,6 +378,23 @@ object Prims:
             case _ => rt.none)
       case "Text.code-points" =>
         tu("Text.code-points")(s => rt.list(TextFns.codePoints(s).map(c => Num.small(c))))
+      case "Text.from-code-points" =>
+        p("Text.from-code-points", 1) { (m, a) =>
+          // A74-1: Unicode scalar values only (not a whole number, negative, a surrogate or above U+10FFFF: OutOfRange)
+          val b = new java.lang.StringBuilder
+          val ok = Coll.items(m, a(0)).forall(x => m.force(x) match
+            case n: Small if n.v >= 0 && n.v <= 0x10ffff && !(n.v >= 0xd800 && n.v <= 0xdfff) => b.appendCodePoint(n.v.toInt); true
+            case _ => false)
+          if ok then rt.ok(t(b.toString)) else err("OutOfRange")
+        }
+      case "#Json.parse" =>
+        tu("#Json.parse")(s => JsonFns.parse(rt, s))
+      case "#Json.write" =>
+        p("#Json.write", 1)((m, a) => t(JsonFns.write(m, m.force(a(0)), false)))
+      case "#Json.write-pretty" =>
+        p("#Json.write-pretty", 1)((m, a) => t(JsonFns.write(m, m.force(a(0)), true)))
+      case "#Json.of-float" =>
+        p("#Json.of-float", 1)((m, a) => JsonFns.ofFloat(rt, m.force(a(0)).asInstanceOf[FloatV].v))
       case "Text.to-num" =>
         tu("Text.to-num") { s =>
           rana.syntax.NumLit.parse(s) match

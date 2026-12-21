@@ -76,6 +76,10 @@ jobs:
         run: tools/test-platform.sh
       - name: Browser build (the release files)
         run: tools/test-browser.sh
+      - name: JSONTestSuite
+        run: tools/test-json-suite.sh
+      - name: Output cases on the browser build (Node.js)
+        run: tools/test-node-cases.sh
       - name: Http.send (JVM and the browser build, against a local server)
         run: tools/test-http.sh
       - name: rana serve

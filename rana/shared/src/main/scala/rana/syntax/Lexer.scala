@@ -183,14 +183,25 @@ private final class Lexer(src: Source, internal: Boolean):
       else
         val p = at(off)
         invisibleIn(w, 0, len).foreach { (k, c) => err(at(off + k), "E0101", f"the invisible character U+$c%04X cannot be used in an identifier") }
-        if s == ">>" then err(p, "E0127", "`>>` is not part of Ranuncula 0.13: write `|>` or a lambda (`f >> g` is `\\x. x |> f |> g`)")
-        if ch(0) == '%' && !internal then err(p, "E0114", s"`$s`: positional references `%n` are not part of Ranuncula 0.13 (name the parameters)")
+        if s == ">>" then err(p, "E0127", "`>>` is not part of Ranuncula 0.14: write `|>` or a lambda (`f >> g` is `\\x. x |> f |> g`)")
+        if ch(0) == '%' && !internal then err(p, "E0114", s"`$s`: positional references `%n` are not part of Ranuncula 0.14 (name the parameters)")
         if ch(0) == '#' && !internal then
           removedSugars.get(s) match
-            case Some(repl) => err(p, "E0110", s"`$s` is not part of Ranuncula 0.13 (use $repl)")
+            case Some(repl) => err(p, "E0110", s"`$s` is not part of Ranuncula 0.14 (use $repl)")
             case None => err(p, "E0111", s"`$s`: `#` can only start `#record(`, `#copy(` and `#re(`")
         if dotIdx >= 0 && ch(0) != '#' && s.split("\\.", -1).exists(_.isEmpty) then
           err(p, "E0112", s"malformed full name `$s` (write names joined by single `.`)")
+        // A74-d: `_` may be inside a lower-case name (tag_name), not inside an upper-case one
+        if ch(0) != '#' then
+          var segOff = 0
+          s.split("\\.", -1).foreach { seg =>
+            val body = if seg.startsWith("_") then seg.drop(1) else seg
+            val k = body.indexOf('_')
+            if body.nonEmpty && body(0) >= 'A' && body(0) <= 'Z' && k >= 0 then
+              err(at(off + segOff + (seg.length - body.length) + k), "E0128",
+                s"`$seg`: `_` can be used inside lower-case names only (write upper-case names in CamelCase)")
+            segOff += Cp.array(seg).length + 1
+          }
         push(Tok.Name(s), off, off + len)
 
     while finished < 0 && i < n do

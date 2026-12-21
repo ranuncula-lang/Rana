@@ -1,0 +1,30 @@
+;; out: REI 4 None 2
+;; out: InvalidJson "user.tags: expected a number"
+;; out: InvalidJson "missing: missing"
+;; out: ["x" "y"]
+;; A74-5: Json.get and Json.get-in read the value as the type the program needs, inferred from its use
+project { entry: Main.main, },
+
+doc: Json,
+doc: case Json.parse "{\"user\": {\"login\": \"rei\", \"tags\": [\"x\", \"y\"]}, \"n\": 3, \"floats\": [1.5, 0.5]}"
+  | Ok j -> j
+  | Err _ -> Json.Null,
+
+main: Fail.catch (\e. Unit) (do {
+  login <- Fail.from-result (Json.get-in ["user" "login"] doc),
+  n <- Fail.from-result (Json.get "n" doc),
+  m: Maybe Num,
+  m <- Fail.from-result (Json.get "missing" doc),
+  floats: List Float,
+  floats <- Fail.from-result (Json.get "floats" doc),
+  Io.println "\(Text.upper login) \(+ n 1) \(inspect (map (\x. + x 1) m)) \(length (map Float.to-num floats))",
+  Io.println (case Json.get-in ["user" "tags"] doc
+    | Ok k -> display (+ k 1)
+    | Err e -> inspect e),
+  Io.println (case Json.get "missing" doc
+    | Ok k -> display (+ k 1)
+    | Err e -> inspect e),
+  tags: List Text,
+  tags <- Fail.from-result (Json.get-in ["user" "tags"] doc),
+  Io.println (inspect (map Text.lower tags)),
+}),

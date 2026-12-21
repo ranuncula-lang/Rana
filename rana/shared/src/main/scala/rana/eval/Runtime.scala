@@ -24,6 +24,8 @@ final class ExitCode(val code: Int) extends Exception(null, null, false, false)
 /** State shared by the built-ins of one program: the prelude's constructors, the output, standard input and the
   * program's arguments. */
 final class Runtime(val ctors: Map[String, CtorInfo], var output: Output):
+  /** the constructors of Json, looked up once (JsonFns) */
+  var jsonCtors: AnyRef = null
   var steps: Long = 0
   /** the memory limit in bytes (reference "Recursion depth"); 0 for no limit */
   var maxMemory: Long = 0

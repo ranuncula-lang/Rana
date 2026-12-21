@@ -396,7 +396,8 @@ final class Desugar:
         def field(j: Int) = app(v("#inspect-field"), List(app(v("inspect"), List(pct(j + 1, p)))))
         def arm(c0: String, fs: List[E], names: Option[List[String]]): E =
           val n = fs.length
-          val c = if info.path.isEmpty then short(c0) else c0
+          // the prelude's constructors by their short names, except those of a type in a prelude namespace (Json.Null)
+          val c = if info.path.isEmpty && !c0.contains('.') then short(c0) else c0
           if n == 0 then str(c)
           else names match
             // constructors with named fields: #record(C (f value) ...); those of the prelude keep the positional
@@ -431,7 +432,62 @@ final class Desugar:
         List(("partial-compare", gen("partial-compare", some(v("Lt")), some(v("Gt")), some(v("Eq")), "#pc-then")),
           ("compare", cdef))
       case "display" => List(("display", Lam(List(selfTy), app(v("inspect"), List(pct(1, p))), p)))
-      case other => syntaxErr(np, "E0343", s"`derive` can only create `=`, `inspect`, `display` and `<` (not `$other`)")
+      case "json" =>
+        // A74-4: to-json and of-json. Named fields are an object, positional ones an array; a type whose
+        // constructors have no fields is a string ("Red"); with two or more constructors, one with fields is
+        // {"C": payload}. The helpers are #json-... of the prelude.
+        def list(xs: List[E]): E = xs.foldRight(v("Nil"))((x, acc) => app(v("Cons"), List(x, acc)))
+        def pair(a: E, b: E) = app(v("Pair"), List(a, b))
+        def lam1(n: String, body: E) = Lam(List(Var("_", p)), Bind(n, pct(1, p), body, p), p)
+        def jthen(r: E, n: String, k: E) = app(v("#json-then"), List(r, lam1(n, k)))
+        def ok(x: E) = app(v("Ok"), List(x))
+        def num(k: Int) = E.Num(NumV.NNum(rana.eval.Num.small(k)), p)
+        def ctorRef(c0: String) = refName(info.path, short(c0), p)
+        val single = ctors.length == 1
+        val enumOnly = ctors.forall(_._2.isEmpty)
+        def fieldVar(j: Int) = Var("#f" + j, p)
+        def payloadTo(n: Int, names: Option[List[String]]): E = names match
+          case Some(ns) => app(v("#json-obj"), List(list(ns.zipWithIndex.map((f, j) => pair(str(f), app(v("to-json"), List(fieldVar(j))))))))
+          case None => app(v("#json-arr"), List(list((0 until n).toList.map(j => app(v("to-json"), List(fieldVar(j)))))))
+        def toArm(c0: String, fs: List[E], names: Option[List[String]]): E =
+          val n = fs.length
+          if n == 0 then app(v("#json-str"), List(str(short(c0))))
+          else
+            val body =
+              if single then payloadTo(n, names)
+              else app(v("#json-obj"), List(list(List(pair(str(short(c0)), payloadTo(n, names))))))
+            Lam(holes(n, p), (0 until n).foldRight(body)((j, acc) => Bind("#f" + j, pct(j + 1, p), acc, p)), p)
+        val toDef = Lam(List(selfTy), app(pct(1, p), ctors.map(toArm.tupled)), p)
+        def build(c0: String, n: Int): E = if n == 0 then ctorRef(c0) else app(ctorRef(c0), (0 until n).toList.map(j => Var("#g" + j, p)))
+        def decodeFields(src: E, c0: String, n: Int, names: Option[List[String]]): E = names match
+          case Some(ns) =>
+            jthen(app(v("#json-object"), List(src)), "#m",
+              ns.zipWithIndex.foldRight(ok(build(c0, n))) { case ((f, j), acc) => jthen(app(v("#json-key"), List(str(f), Var("#m", p))), "#g" + j, acc) })
+          case None =>
+            jthen(app(v("#json-array"), List(num(n), src)), "#l",
+              (0 until n).foldRight(ok(build(c0, n)))((j, acc) => jthen(app(v("#json-item"), List(num(j), Var("#l", p))), "#g" + j, acc)))
+        val names = list(ctors.map(c => str(short(c._1))))
+        def eqS(x: E, c0: String) = app(v("="), List(x, str(short(c0))))
+        def iff(c: E, a: E, b: E) = app(v("#json-if"), List(c, a, b))
+        val ofBody =
+          if enumOnly then
+            jthen(app(v("#json-string"), List(Var("#j", p))), "#s",
+              ctors.foldRight(app(v("#json-unknown"), List(Var("#s", p), names)))((c, acc) => iff(eqS(Var("#s", p), c._1), ok(ctorRef(c._1)), acc)))
+          else if single then
+            val (c0, fs, ns) = ctors.head
+            decodeFields(Var("#j", p), c0, fs.length, ns)
+          else
+            val tag = app(v("Pair.first"), List(Var("#v", p)))
+            jthen(app(v("#json-variant"), List(Var("#j", p))), "#v",
+              ctors.foldRight(app(v("#json-unknown"), List(tag, names))) { case ((c0, fs, ns), acc) =>
+                val arm =
+                  if fs.isEmpty then app(v("#json-none"), List(Var("#v", p), ok(ctorRef(c0))))
+                  else app(v("#json-at"), List(str(short(c0)),
+                    jthen(app(v("#json-payload"), List(Var("#v", p))), "#p", decodeFields(Var("#p", p), c0, fs.length, ns))))
+                iff(eqS(tag, c0), arm, acc)
+              })
+        List(("to-json", toDef), ("of-json", lam1("#j", ofBody)))
+      case other => syntaxErr(np, "E0343", s"`derive` can only create `=`, `inspect`, `display`, `<` and `json` (not `$other`)")
 
   /** expand a type definition: the items for the namespace and the accessor items for the namespace of the type's name */
   def expandType(al: Aliases, path: Option[List[String]], d: TDef): (List[XItem], List[XItem]) =
@@ -639,10 +695,29 @@ final class Desugar:
       case XDecl(n, t, p) => List(XDecl(prefix + n, t, p))
       case XImpl(n, t, e, p, d) => List(XImpl(prefix + n, t, e, p, d))
       case x => List(x)
+    // a type in a namespace of the prelude (Json: { type Json: ... }) is lowered as a type of the prelude named
+    // with the namespace, as are its constructors (Json.Json, Json.Null), before the namespace
+    def lift(ns: String, d: TDef): TDef =
+      val own = d.name
+      def ty(t: Ty): Ty = t match
+        case Ty.TName(n, p) if n == own => Ty.TName(ns + "." + n, p)
+        case Ty.TApp(h, as, p) => Ty.TApp(ty(h), as.map(ty), p)
+        case Ty.TArrow(a, b, p) => Ty.TArrow(ty(a), ty(b), p)
+        case x => x
+      d.copy(name = ns + "." + own, ctors = d.ctors.map(c => c.copy(name = ns + "." + c.name, fields = c.fields.map {
+        case Field.FPos(t) => Field.FPos(ty(t))
+        case Field.FNamed(n, p, t) => Field.FNamed(n, p, ty(t))
+      })))
+    val lifted = items.flatMap {
+      case Item.INs(n, p, sub) if sub.exists(_.isInstanceOf[Item.IType]) =>
+        val rest = sub.filterNot(_.isInstanceOf[Item.IType])
+        sub.collect { case Item.IType(d) => Item.IType(lift(n, d)) } ++ (if rest.isEmpty then Nil else List(Item.INs(n, p, rest)))
+      case x => List(x)
+    }
     // keep the written order: each type definition is lowered where it stands
     val chunks = mutable.ListBuffer[List[Item]]()
     val cur = mutable.ListBuffer[Item]()
-    items.foreach {
+    lifted.foreach {
       case t @ (Item.IType(_) | Item.IEffect(_)) =>
         if cur.nonEmpty then { chunks += cur.toList; cur.clear() }
         chunks += List(t)
@@ -659,4 +734,4 @@ final class Desugar:
 object Desugar:
   val initialNamespaces: List[String] =
     List("Num", "Float", "Text", "Bytes", "Array", "List", "Map", "Set", "Maybe", "Result", "Math", "Io", "Path", "Random", "Regex", "Debug",
-      "Test", "Run", "Pair", "Rana")
+      "Test", "Run", "Pair", "Rana", "Http", "Request", "Response", "Json")

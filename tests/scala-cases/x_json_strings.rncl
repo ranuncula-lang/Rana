@@ -1,0 +1,14 @@
+;; out: Ok (Json.String "😀é")
+;; out: Err (InvalidJson "line 1, column 2: unpaired surrogate \\uD83D (a high surrogate must be followed by a low one)")
+;; out: Err (InvalidJson "line 1, column 2: unpaired surrogate \\uDE00 (a low surrogate without a high one)")
+;; out: "a\"b\\c\n\t\u0001 é😀 /"
+;; A74-3-4: \uXXXX and surrogate pairs become one character; an unpaired surrogate is InvalidJson; writing escapes
+;; only ", \ and U+0000-U+001F
+project { entry: Main.main, },
+
+main: do {
+  Io.println (inspect (Json.parse "\"\\ud83d\\ude00\\u00e9\"")),
+  Io.println (inspect (Json.parse "\"\\ud83dx\"")),
+  Io.println (inspect (Json.parse "\"\\ude00\"")),
+  Io.println (Json.write (Json.String "a\"b\\c\n\t\u{1} é😀 /")),
+},

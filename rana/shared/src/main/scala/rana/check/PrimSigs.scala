@@ -3,12 +3,17 @@ package rana.check
 /** The types of the built-ins (generated from the OCaml rana 0.11.0 prims.ml, coll.ml and extern.ml), and the
   * built-ins added after it (`added`). */
 object PrimSigs:
-  /** built-ins that the OCaml rana does not have: operations that finish later, for the
-    * tests of the browser build's asynchronous machine. Internal names, so programs cannot use them (the network
-    * comes later as the effect Http, A72) */
+  /** built-ins that the OCaml rana does not have: operations that finish later, for the tests of the browser
+    * build's asynchronous machine (internal names, so programs cannot use them), and those of later versions */
   val added: Map[String, (String, Int)] = Map(
     "#Io.fetch" -> ("Text -> Eff {Io (Fail Error)} Text", 1),
-    "#Io.sleep" -> ("Num -> Io Unit", 1)
+    "#Io.sleep" -> ("Num -> Io Unit", 1),
+    // 0.14 (A74)
+    "Text.from-code-points" -> ("List Num -> Result Error Text", 1),
+    "#Json.parse" -> ("Text -> Result Error Json.Json", 1),
+    "#Json.write" -> ("Json.Json -> Text", 1),
+    "#Json.write-pretty" -> ("Json.Json -> Text", 1),
+    "#Json.of-float" -> ("Float -> Json.Json", 1)
   )
 
   lazy val table: Map[String, (String, Int)] = generated ++ added

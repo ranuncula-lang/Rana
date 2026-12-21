@@ -5,7 +5,7 @@ import rana.syntax.Lexer
 import rana.text.{Grapheme, UnicodeData}
 import scala.collection.mutable
 
-/** `rana fmt`: the source formatter (a port of the OCaml rana's src/fmt.ml; reference 0.13 "Tools").
+/** `rana fmt`: the source formatter (a port of the OCaml rana's src/fmt.ml; reference 0.14 "Tools").
   *
   * The tokens and line breaks of the source are kept (no line break is added or removed, except blank lines); only
   * the spaces between tokens and the indentation change. Indentation goes 2 per level; inside `[ ]` and `%{ }` whose

@@ -1,4 +1,4 @@
-# The standard library of Ranuncula 0.13 (Rana 0.13.0)
+# The standard library of Ranuncula 0.14 (Rana 0.14.0)
 
 The names that a program can use without importing anything, by namespace, with their types. Internal names (starting with `#`) and private names (starting with `_`) are not listed.
 
@@ -24,7 +24,7 @@ Defined in the prelude (constructors and their types; `derive` lists the impleme
   - derive: `=` `inspect` `<`
 - `Unit`: `Unit: Unit`
   - derive: `=` `inspect` `<`
-- `Error`: `InvalidNumber: Error`, `OutOfRange: Error`, `DivisionByZero: Error`, `FileNotFound: Text -> Error`, `PermissionDenied: Text -> Error`, `IoError: Text -> Error`, `InvalidRegex: Text -> Error`, `InvalidUtf8: Error`, `NetworkError: Text -> Error`, `HttpStatus: Num -> Error`
+- `Error`: `InvalidNumber: Error`, `OutOfRange: Error`, `DivisionByZero: Error`, `FileNotFound: Text -> Error`, `PermissionDenied: Text -> Error`, `IoError: Text -> Error`, `InvalidRegex: Text -> Error`, `InvalidUtf8: Error`, `NetworkError: Text -> Error`, `HttpStatus: Num -> Error`, `InvalidJson: Text -> Error`
   - derive: `inspect` `=`
 - `Run`: `Run: Num -> Text -> Text -> Run`
   - derive: `=` `inspect`
@@ -35,6 +35,8 @@ Defined in the prelude (constructors and their types; `derive` lists the impleme
 - `Request`: `Request: Text -> Text -> List (Pair Text Text) -> Bytes -> Request` (fields `method`, `url`, `headers`, `body`)
   - derive: `=` `inspect`
 - `Response`: `Response: Num -> List (Pair Text Text) -> Bytes -> Response` (fields `status`, `headers`, `body`)
+  - derive: `=` `inspect`
+- `Json.Json` (in the namespace `Json`; the alias `Json` names it): `Json.Null: Json`, `Json.Bool: Bool -> Json`, `Json.Number: Num -> Json`, `Json.String: Text -> Json`, `Json.Array: List Json -> Json`, `Json.Object: Map Text Json -> Json`
   - derive: `=` `inspect`
 
 Effects defined in the prelude (operations and their types):
@@ -113,6 +115,8 @@ Effects defined in the prelude (operations and their types):
 - `|>: a -> (a -> b) -> b`
 - `~: _a -> _a`
   - implementations: `@Num` `@Float`
+- `of-json: Json -> Result Error _a` (implementations: `Num`, `Float`, `Text`, `Bool`, `List a`, `Maybe a`, `Map Text v`, `Json`, and `derive json`)
+- `to-json: _a -> Json` (the same implementations)
 
 ## 3. Namespace `Array`
 
@@ -235,7 +239,16 @@ Effects defined in the prelude (operations and their types):
 - `Io.write-bytes: Text -> Bytes -> Eff {Io (Fail Error)} Unit` *built-in*
 - `Io.write-file: Text -> Text -> Eff {Io (Fail Error)} Unit` *built-in*
 
-## 11. Namespace `List`
+## 11. Namespace `Json`
+
+- `Json.get: Text -> Json -> Result Error a where a has of-json`
+- `Json.get-in: List Text -> Json -> Result Error a where a has of-json`
+- `Json.of-float: Float -> Json` *built-in*
+- `Json.parse: Text -> Result Error Json` *built-in*
+- `Json.write: Json -> Text` *built-in*
+- `Json.write-pretty: Json -> Text` *built-in*
+
+## 12. Namespace `List`
 
 - `List.all?: (a -> Bool) -> List a -> Bool`
 - `List.any?: (a -> Bool) -> List a -> Bool`
@@ -282,7 +295,7 @@ Effects defined in the prelude (operations and their types):
 - `List.zip: List a -> List b -> List (Pair a b)`
 - `List.zip-with: (a -> b -> c) -> List a -> List b -> List c`
 
-## 12. Namespace `Map`
+## 13. Namespace `Map`
 
 - `Map.contains-key?: k -> Map k v -> Bool`
   - needs: `compare: k -> k -> Order`
@@ -310,7 +323,7 @@ Effects defined in the prelude (operations and their types):
 - `Map.update: (Maybe v -> Maybe v) -> k -> Map k v -> Map k v`
   - needs: `compare: k -> k -> Order`
 
-## 13. Namespace `Math`
+## 14. Namespace `Math`
 
 - `Math.abs: _a -> _a`
   - implementations: `@Num` `@Float`
@@ -338,12 +351,12 @@ Effects defined in the prelude (operations and their types):
 - `Math.tan: _a -> Float`
   - implementations: `@Num` `@Float`
 
-## 14. Namespace `Maybe`
+## 15. Namespace `Maybe`
 
 - `Maybe.or-else: Maybe a -> Maybe a -> Maybe a`
 - `Maybe.to-result: e -> Maybe a -> Result e a`
 
-## 15. Namespace `Num`
+## 16. Namespace `Num`
 
 - `Num.checked-div: Num -> Num -> Result Error Num` *built-in*
 - `Num.checked-mod: Num -> Num -> Result Error Num` *built-in*
@@ -354,7 +367,7 @@ Effects defined in the prelude (operations and their types):
 - `Num.to-fixed: Num -> Num -> Text` *built-in*
 - `Num.to-float: Num -> Float` *built-in*
 
-## 16. Namespace `Path`
+## 17. Namespace `Path`
 
 - `Path.absolute?: Text -> Bool` *built-in*
 - `Path.extension: Text -> Maybe Text` *built-in*
@@ -371,13 +384,13 @@ Effects defined in the prelude (operations and their types):
 - `Path.with-name: Text -> Text -> Text` *built-in*
 - `Path.with-stem: Text -> Text -> Text` *built-in*
 
-## 17. Namespace `Random`
+## 18. Namespace `Random`
 
 - `Random.seed-of: Num -> Seed` *built-in*
 - `Random.with-io: Eff {Random ..r} a -> Eff {Io ..r} a`
 - `Random.with-seed: Seed -> Eff {Random ..r} a -> Eff {..r} a`
 
-## 18. Namespace `Regex`
+## 19. Namespace `Regex`
 
 - `Regex.compile: Text -> Result Error Regex` *built-in*
 - `Regex.find: Regex -> Text -> Maybe Text` *built-in*
@@ -388,12 +401,12 @@ Effects defined in the prelude (operations and their types):
 - `Regex.replace: Regex -> Text -> Text -> Text` *built-in*
 - `Regex.split: Regex -> Text -> List Text` *built-in*
 
-## 19. Namespace `Result`
+## 20. Namespace `Result`
 
 - `Result.map-err: (e -> f) -> Result e a -> Result f a`
 - `Result.to-maybe: Result e a -> Maybe a`
 
-## 20. Namespace `Set`
+## 21. Namespace `Set`
 
 - `Set.contains?: a -> Set a -> Bool`
   - needs: `compare: a -> a -> Order`
@@ -416,16 +429,17 @@ Effects defined in the prelude (operations and their types):
 - `Set.union: Set a -> Set a -> Set a`
   - needs: `compare: a -> a -> Order`
 
-## 21. Namespace `Test`
+## 22. Namespace `Test`
 
 - `Test.check: Text -> Bool -> Test`
 - `Test.eq: Text -> a -> a -> Test`
   - needs: `=: a -> a -> Bool` `inspect: a -> Text`
 - `Test.run-io: List Text -> Eff {Io} a -> Pair (List Text) a` *built-in*
 
-## 22. Namespace `Text`
+## 23. Namespace `Text`
 
 - `Text.code-points: Text -> List Num` *built-in*
+- `Text.from-code-points: List Num -> Result Error Text` *built-in*
 - `Text.contains?: Text -> Text -> Bool` *built-in*
 - `Text.ends-with?: Text -> Text -> Bool` *built-in*
 - `Text.get: Num -> Text -> Maybe Text` *built-in*

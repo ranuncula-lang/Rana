@@ -1,0 +1,37 @@
+; tools/test-json-suite.sh: Json.parse on the files of JSONTestSuite's test_parsing (Io.args: the folder). One line
+; for each file: the name, accepted or rejected, and for an accepted one whether write and parse give it back.
+project { entry: Main.main, },
+
+check: Text -> Text -> Eff {Io} Unit,
+check: \dir name. do {
+  r <- Fail.catch (\e. Err e) (map Ok (Io.read-bytes (Path.join dir name))),
+  line <- pure (case r
+    | Err e -> "unreadable \(inspect e)"
+    | Ok b -> case Bytes.to-text b
+      | Err _ -> "rejected (not UTF-8)"
+      | Ok t -> case Json.parse t
+        | Err e -> "rejected \(inspect e)"
+        | Ok j -> case Json.parse (Json.write j)
+          | Ok k -> (case = j k
+            | True -> "accepted"
+            | False -> "accepted, but write and parse give another value")
+          | Err e -> "accepted, but its written form is rejected: \(inspect e)"),
+  Io.println "\(name) \(line)",
+},
+
+each: Text -> List Text -> Eff {Io} Unit,
+each: \dir names. case names
+  | Nil -> pure Unit
+  | Cons n rest -> do {
+    check dir n,
+    each dir rest,
+  },
+
+main: do {
+  args <- Io.args,
+  dir <- pure (case args
+    | Cons d _ -> d
+    | Nil -> "."),
+  names <- Fail.catch (\e. []) (Io.list-dir dir),
+  each dir names,
+},

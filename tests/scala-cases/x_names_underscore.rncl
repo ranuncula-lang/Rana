@@ -1,0 +1,15 @@
+;; out: v1.2 2026-12-01 3
+;; A74-d: `_` inside a lower-case name (after the first character); private names and holes keep `_` in front
+project { entry: Main.main, },
+
+type Release: | Release (tag_name Text) (published_at Text)
+  derive inspect,
+
+_two_parts: Num,
+_two_parts: 3,
+
+main: do {
+  r <- pure (Release "v1.2" "2026-12-01"),
+  tag_name <- pure (Release.tag_name r),
+  Io.println "\(tag_name) \(Release.published_at r) \(_two_parts)",
+},

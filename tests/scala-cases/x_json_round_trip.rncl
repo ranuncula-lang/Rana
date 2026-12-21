@@ -1,0 +1,34 @@
+;; out: {"a":[1,true,null,"x"],"b":{"c":{}},"d":[]}
+;; out: true
+;; out: {
+;; out:   "a": [
+;; out:     1,
+;; out:     true,
+;; out:     null,
+;; out:     "x"
+;; out:   ],
+;; out:   "b": {
+;; out:     "c": {}
+;; out:   },
+;; out:   "d": []
+;; out: }
+;; out: {"k":2}
+;; out: Json.Object %{"a" (Json.Number 1)}
+;; A74-3: parse then write gives the same value; keys are written in order; of a key given twice the last counts
+project { entry: Main.main, },
+
+parse: Text -> Json,
+parse: \s. case Json.parse s
+  | Ok j -> j
+  | Err _ -> Json.Null,
+
+main: do {
+  j <- pure (parse " { \"d\" : [ ] , \"b\" : { \"c\" : { } } , \"a\" : [ 1 , true , null , \"x\" ] } "),
+  Io.println (Json.write j),
+  Io.println (case = (parse (Json.write j)) j
+    | True -> "true"
+    | False -> "false"),
+  Io.println (Json.write-pretty j),
+  Io.println (Json.write (parse "{\"k\": 1, \"k\": 2}")),
+  Io.println (inspect (parse "{\"a\":1}")),
+},

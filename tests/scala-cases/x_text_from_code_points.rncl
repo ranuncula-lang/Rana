@@ -1,0 +1,23 @@
+;; out: Ok "hé😀"
+;; out: true
+;; out: Err OutOfRange
+;; out: Err OutOfRange
+;; out: Err OutOfRange
+;; out: Err OutOfRange
+;; out: Ok ""
+;; A74-1: Text.from-code-points, the inverse of Text.code-points; Unicode scalar values only
+project { entry: Main.main, },
+
+main: do {
+  Io.println (inspect (Text.from-code-points [104 233 128512])),
+  Io.println (case Text.from-code-points (Text.code-points "a😀b")
+    | Ok t -> (case = t "a😀b"
+      | True -> "true"
+      | False -> "false")
+    | Err _ -> "err"),
+  Io.println (inspect (Text.from-code-points [55296])),
+  Io.println (inspect (Text.from-code-points [1114112])),
+  Io.println (inspect (Text.from-code-points [-1])),
+  Io.println (inspect (Text.from-code-points [1/2])),
+  Io.println (inspect (Text.from-code-points [])),
+},

@@ -1,4 +1,4 @@
-; Ranuncula 0.13 standard prelude (Rana)
+; Ranuncula 0.14 standard prelude (Rana)
 ; Contents of the reference sections "Built-in types and operations", "Standard types", "inspect format" and "Tests".
 ; The prelude is not in a namespace a user writes; its names are visible everywhere.
 ; It is checked in order: a definition can only use the names defined above it.
@@ -331,6 +331,7 @@ type Error:
   | InvalidUtf8
   | NetworkError Text
   | HttpStatus Num
+  | InvalidJson Text
   derive inspect =,
 
 type Run: | Run (code Num) (out Text) (err Text)
@@ -876,6 +877,162 @@ display @(List a): inspect,
 display @(Array a): inspect,
 display @(Map k v): inspect,
 display @(Set a): inspect,
+
+; ---- JSON (A74) ----
+Json: {
+  ;;; A JSON value. An object is a Map: its keys are in order, each once.
+  type Json: | Null | Bool Bool | Number Num | String Text | Array (List Json) | Object (Map Text Json)
+    derive inspect =,
+},
+alias Json: Json.Json,
+
+;;; The value as JSON (A74-4).
+to-json: _a -> Json.Json,
+;;; A value of the type from JSON (A74-4); a failure is InvalidJson with the path of keys ("author.login: ...").
+of-json: Json.Json -> Result Error _a,
+
+to-json @Json.Json: \j. j,
+to-json @Num: (Json.Number),
+to-json @Text: (Json.String),
+to-json @Bool: (Json.Bool),
+of-json @Json.Json: \j. Ok j,
+
+; the helpers of the implementations below and of `derive json` (Desugar.deriveImpls)
+#json-expected: Text -> Result Error a,
+#json-expected: \what. Err (InvalidJson "expected \(what)"),
+#json-missing: Result Error a -> Result Error a,
+#json-missing: \r. case r
+  | Ok v -> Ok v
+  | Err _ -> Err (InvalidJson "missing"),
+; the failure of the value at a key (or "[i]") gets the key in front of its path
+#json-at: Text -> Result Error a -> Result Error a,
+#json-at: \k r. case r
+  | Err (InvalidJson m) -> Err (InvalidJson (case Text.starts-with? "[" m
+    | True -> cat k m
+    | False -> case Text.contains? ": " m
+      | True -> cat k (cat "." m)
+      | False -> cat k (cat ": " m)))
+  | x -> x,
+#json-then: Result Error a -> (a -> Result Error b) -> Result Error b,
+#json-then: \r f. case r
+  | Ok x -> f x
+  | Err e -> Err e,
+#json-items: Num -> List Json.Json -> Result Error (List a) where a has of-json,
+#json-items: \i xs. case xs
+  | Nil -> Ok Nil
+  | Cons x rest -> #json-then (#json-at "[\(i)]" (of-json x)) (\v. #json-then (#json-items (+ i 1) rest) (\vs. Ok (Cons v vs))),
+#json-pairs: List (Pair Text Json.Json) -> Result Error (List (Pair Text a)) where a has of-json,
+#json-pairs: \ps. case ps
+  | Nil -> Ok Nil
+  | Cons (Pair k x) rest -> #json-then (#json-at k (of-json x)) (\v. #json-then (#json-pairs rest) (\vs. Ok (Cons (Pair k v) vs))),
+#json-key: Text -> Map Text Json.Json -> Result Error a where a has of-json,
+#json-key: \k m. #json-at k (case Map.get k m
+  | Some x -> of-json x
+  | None -> #json-missing (of-json Json.Null)),
+#json-item: Num -> List Json.Json -> Result Error a where a has of-json,
+#json-item: \i xs. #json-at "[\(i)]" (case List.drop i xs
+  | Cons x _ -> of-json x
+  | Nil -> #json-missing (of-json Json.Null)),
+#json-object: Json.Json -> Result Error (Map Text Json.Json),
+#json-object: \j. case j
+  | Json.Object m -> Ok m
+  | _ -> #json-expected "an object",
+#json-array: Num -> Json.Json -> Result Error (List Json.Json),
+#json-array: \n j. case j
+  | Json.Array xs -> (case = (length xs) n
+    | True -> Ok xs
+    | False -> #json-expected "an array of \(n) elements")
+  | _ -> #json-expected "an array",
+#json-string: Json.Json -> Result Error Text,
+#json-string: \j. case j
+  | Json.String s -> Ok s
+  | _ -> #json-expected "a string",
+; a constructor of a type with fields: "C" or {"C": payload}
+#json-variant: Json.Json -> Result Error (Pair Text (Maybe Json.Json)),
+#json-variant: \j. case j
+  | Json.String s -> Ok (Pair s None)
+  | Json.Object m -> (case Map.to-pairs m
+    | Cons (Pair k x) Nil -> Ok (Pair k (Some x))
+    | _ -> #json-expected "an object with one key, the name of a constructor")
+  | _ -> #json-expected "a string or an object with one key, the name of a constructor",
+#json-payload: Pair Text (Maybe Json.Json) -> Result Error Json.Json,
+#json-payload: \v. case Pair.second v
+  | Some x -> Ok x
+  | None -> Err (InvalidJson "expected {\"\(Pair.first v)\": ...}"),
+#json-none: Pair Text (Maybe Json.Json) -> Result Error a -> Result Error a,
+#json-none: \v r. case Pair.second v
+  | None -> r
+  | Some _ -> Err (InvalidJson "expected \"\(Pair.first v)\" as a string"),
+#json-if: Bool -> a -> a -> a,
+#json-if: \c a b. case c
+  | True -> a
+  | False -> b,
+#json-unknown: Text -> List Text -> Result Error a,
+#json-unknown: \s names. Err (InvalidJson "unknown constructor \(inspect s) (expected one of \(Text.join ", " (map inspect names)))"),
+#json-str: Text -> Json.Json,
+#json-str: (Json.String),
+#json-arr: List Json.Json -> Json.Json,
+#json-arr: (Json.Array),
+#json-obj: List (Pair Text Json.Json) -> Json.Json,
+#json-obj: \ps. Json.Object (Map.of ps),
+
+to-json @Float: #Json.of-float,
+to-json @(List a): \xs. Json.Array (map to-json xs),
+to-json @(Maybe a): \m. case m
+  | None -> Json.Null
+  | Some x -> to-json x,
+to-json @(Map Text v): \m. Json.Object (map to-json m),
+
+of-json @Num: \j. case j
+  | Json.Number n -> Ok n
+  | _ -> #json-expected "a number",
+of-json @Float: \j. case j
+  | Json.Number n -> Ok (Num.to-float n)
+  | _ -> #json-expected "a number",
+of-json @Text: \j. case j
+  | Json.String s -> Ok s
+  | _ -> #json-expected "a string",
+of-json @Bool: \j. case j
+  | Json.Bool b -> Ok b
+  | _ -> #json-expected "true or false",
+of-json @(List a): \j. case j
+  | Json.Array xs -> #json-items 0 xs
+  | _ -> #json-expected "an array",
+of-json @(Maybe a): \j. case j
+  | Json.Null -> Ok None
+  | _ -> map Some (of-json j),
+of-json @(Map Text v): \j. case j
+  | Json.Object m -> map Map.of (#json-pairs (Map.to-pairs m))
+  | _ -> #json-expected "an object",
+
+; the functions of Json, after the implementations they use
+Json: {
+  ;;; Reads JSON. Numbers are exact (1.5e-3 is 3/2000); of a key written twice, the last value counts. A failure
+  ;;; is InvalidJson with the line and the column.
+  parse: Text -> Result Error Json.Json,
+  parse: #Json.parse,
+  ;;; JSON on one line, without spaces; the keys of objects in order.
+  write: Json.Json -> Text,
+  write: #Json.write,
+  ;;; JSON indented by two spaces.
+  write-pretty: Json.Json -> Text,
+  write-pretty: #Json.write-pretty,
+  ;;; The shortest decimal Number that reads back as the same Float; NaN and the infinities are Null.
+  of-float: Float -> Json.Json,
+  of-float: #Json.of-float,
+  ;;; The value at the keys of nested objects, as the type of the result.
+  get-in: List Text -> Json.Json -> Result Error a where a has of-json,
+  get-in: \ks j. case ks
+    | Nil -> of-json j
+    | Cons k rest -> case j
+      | Json.Object m -> #json-at k (case Map.get k m
+        | Some x -> Json.get-in rest x
+        | None -> #json-missing (Json.get-in rest Json.Null))
+      | _ -> #json-expected "an object",
+  ;;; The value of the key of an object, as the type of the result (a missing key reads as null).
+  get: Text -> Json.Json -> Result Error a where a has of-json,
+  get: \k j. Json.get-in [k] j,
+},
 
 ; ---- tests ----
 type Test: | Pass | Failure Text

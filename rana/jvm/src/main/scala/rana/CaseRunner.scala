@@ -78,7 +78,7 @@ object CaseRunner:
     b.toString
   private def latin1(s: String): String = new String(s.getBytes("UTF-8"), "ISO-8859-1")
 
-  /** The version markers of the tests: {VERSION} is this rana's version (0.13.0) and {LANGUAGE_VERSION} the
+  /** The version markers of the tests: {VERSION} is this rana's version (0.14.0) and {LANGUAGE_VERSION} the
     * language version (Major.Minor, 0.12), so that no expected result holds a version */
   def fillVersion(s: String): String =
     s.replace("{VERSION}", Driver.version).replace("{LANGUAGE_VERSION}", Driver.versionMP)
