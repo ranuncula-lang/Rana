@@ -22,10 +22,10 @@ Colors: {
 },
 
 Geo: {
-  type Three-d: | Three-d (x Num) (y Num) (z Num)
+  type ThreeD: | ThreeD (x Num) (y Num) (z Num)
     derive = inspect,
 
-  len2: \(Three-d x y z). + (_sq x) (+ (_sq y) (_sq z)),
+  len2: \(ThreeD x y z). + (_sq x) (+ (_sq y) (_sq z)),
 
   _sq: \(n Num). * n n,                 ; private name
 },

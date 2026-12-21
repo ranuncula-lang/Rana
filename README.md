@@ -74,7 +74,7 @@ rana -e '[1 ..= 3] |> map (\x. * x x) |> fold + 0'
 
 ### Names (A74-d)
 
-A lower-case name may have `_` after its first character (`tag_name`, `published_at`, `_tag_name`); `_` in front keeps its meanings (`_` alone, private names, holes such as `_a`). An upper-case name (a type, constructor, namespace or effect) with `_` after its first letter is E0128. The names of the standard library are written with `-`.
+A lower-case name may have `_` after its first character (`tag_name`, `published_at`, `_tag_name`); `_` in front keeps its meanings (`_` alone, private names, holes such as `_a`). An upper-case name (a type, constructor, namespace or effect) with `_` after its first letter is E0128. The other characters are checked as the reference says (N153): a lower-case name has letters, digits, `-`, `?`, `_` and characters outside ASCII; an upper-case name ASCII letters and digits; a symbol name (`+`, `|>`, `<+>`) only the symbol characters `! $ % & * + - / < = > ? ^ | ~`; anything else (`a$b`, `?a`, `-x`, `b!c`, `Three-d`) is E0129. The names of the standard library are written with `-`.
 
 ### Sources to load (A14-4, A14-5, N92)
 
@@ -471,7 +471,7 @@ It is built from the same sources as the JVM version; only the environment-depen
 - `tools/test-programs.sh` — `tests/programs/*.rncl` on the JVM and on Node.js; the expected
   output was made with the OCaml rana 0.11.0.
 - `tools/test-cases.sh [PREFIX]` — the cases of the OCaml rana 0.11.1 (`tests/cases`) and this
-  implementation's own (`tests/scala-cases`, 39). The exit code is 0 when every failing case is listed in
+  implementation's own (`tests/scala-cases`, 41). The exit code is 0 when every failing case is listed in
   `tests/known-failures.txt` (suite, name, reason; checked by `tools/known-failures.sh`, also for cli, lsp,
   adversarial and browser); none is listed now. No expected result holds a version: the tests write
   `{VERSION}` (rana's version, 0.14.0) and `{LANGUAGE_VERSION}` (Major.Minor, 0.14), which `rana.CaseRunner`,
@@ -485,7 +485,7 @@ It is built from the same sources as the JVM version; only the environment-depen
   `web/rana.js`: the cases through run, check and test (974 of 974, 13 skipped as in the OCaml
   build), large inputs, tokenize, exit codes, the diagnostics contract and the appendix sample.
 - `tools/test-ocaml-lib.sh [fmt|large|tokenize|random|internal]` — ports of the OCaml tests that call its library
-  directly: `tests/fmt_test.ml` (`rana.FmtTest`, 1864 of 1864, the same count as the OCaml rana),
+  directly: `tests/fmt_test.ml` (`rana.FmtTest`, 1856 of 1856; the OCaml rana had 1864, before the cases of N153 became errors),
   `tests/large_test.ml`, `tests/tokenize_test.ml` and `tests/random_test.ml` (`rana.LibTests`). `internal` checks the
   prelude snapshot and that `tests/programs` give the same output with and without the snapshot and
   the simplifier.

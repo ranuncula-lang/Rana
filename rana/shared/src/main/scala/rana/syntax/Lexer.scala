@@ -85,8 +85,10 @@ object Lexer:
       k
     else b
 
-  def tokenize(src: Source, internal: Boolean = false): Vector[Token] =
-    new Lexer(src, internal).lex(interp = false, startOffset(src.cps))._1
+  /** checkNames = false: names are not checked against the characters the reference allows (the bracket rule of
+    * inspect only asks whether a text reads as one word) */
+  def tokenize(src: Source, internal: Boolean = false, checkNames: Boolean = true): Vector[Token] =
+    new Lexer(src, internal, checkNames).lex(interp = false, startOffset(src.cps))._1
 
   /** the end (after the closing `"`) of the string literal starting at start */
   def stringEnd(src: Source, start: Int): Int = new Lexer(src, false).stringEnd(start)
@@ -111,7 +113,28 @@ object Lexer:
     case Tok.Comma => ","
     case Tok.Eof => "end of input"
 
-private final class Lexer(src: Source, internal: Boolean):
+private final class Lexer(src: Source, internal: Boolean, checkNames: Boolean = true):
+  /** the first character (code point index) of a name segment that the reference does not allow there; `_` inside
+    * an upper-case name is left to E0128 */
+  private def badNameChar(seg: String): Option[Int] =
+    val cps = Cp.array(seg)
+    val n = cps.length
+    def sym(c: Int) = "!$%&*+-/<=>?^|~".indexOf(c) >= 0
+    def letter(c: Int) = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+    def digit(c: Int) = c >= '0' && c <= '9'
+    if n == 0 then None
+    else
+      val b = if cps(0) == '_' then 1 else 0
+      if b == n then None
+      else
+        val c0 = cps(b)
+        def first(ok: Int => Boolean): Option[Int] = (b + 1 until n).find(k => !ok(cps(k)))
+        if b == 0 && sym(c0) then (0 until n).find(k => !sym(cps(k)))
+        else if c0 >= 'A' && c0 <= 'Z' then first(c => letter(c) || digit(c) || c == '_')
+        else if (c0 >= 'a' && c0 <= 'z') || c0 >= 0x80 then
+          first(c => letter(c) || digit(c) || c == '-' || c == '?' || c == '_' || c >= 0x80)
+        else Some(b)
+
   import Lexer.*
   private val t = src.cps
   private val n = t.length
@@ -191,6 +214,18 @@ private final class Lexer(src: Source, internal: Boolean):
             case None => err(p, "E0111", s"`$s`: `#` can only start `#record(`, `#copy(` and `#re(`")
         if dotIdx >= 0 && ch(0) != '#' && s.split("\\.", -1).exists(_.isEmpty) then
           err(p, "E0112", s"malformed full name `$s` (write names joined by single `.`)")
+        // the characters of names (reference "Names", N153): a lower-case name has letters, digits, `-`, `?`, `_`
+        // and characters outside ASCII; an upper-case name ASCII letters and digits; a symbol name symbol characters
+        if checkNames && ch(0) != '#' && ch(0) != '%' then
+          var segOff = 0
+          s.split("\\.", -1).foreach { seg =>
+            badNameChar(seg).foreach { k =>
+              val c = Cp.array(seg)(k)
+              err(at(off + segOff + k), "E0129",
+                s"`$seg`: the character `${Cp.str(c)}` cannot be used in this name (a lower-case name has letters, digits, `-`, `?` and `_`; an upper-case name letters and digits; a symbol name only symbol characters)")
+            }
+            segOff += Cp.array(seg).length + 1
+          }
         // A74-d: `_` may be inside a lower-case name (tag_name), not inside an upper-case one
         if ch(0) != '#' then
           var segOff = 0
@@ -255,7 +290,7 @@ private final class Lexer(src: Source, internal: Boolean):
         case '\\' if i + 1 < n && t(i + 1) == '(' =>
           flush()
           val (toks, close) =
-            try new Lexer(src, internal).lex(interp = true, i + 2)
+            try new Lexer(src, internal, checkNames).lex(interp = true, i + 2)
             catch case e: Diag.Error if e.code == "E0102" => err(at(i), "E0122", "unclosed `\\(` in a string (write a literal `\\(` as `\\\\(`)")
           parts += Part.PCode(toks, i)
           i = close + 1

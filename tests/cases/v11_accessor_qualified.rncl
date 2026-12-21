@@ -1,4 +1,5 @@
-;; expect: 2
+;; error: E0129
+;; 0.14 (N153): `Three-d` is not a name of the reference (an upper-case name has letters and digits): E0129
 project {
   entry: Main.main,
 },

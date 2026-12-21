@@ -1,0 +1,6 @@
+;; error: E0129
+;; N153: a name with a character the reference does not allow there is an error
+project { entry: Main.main, },
+
+a$b: 1,
+main: a$b,

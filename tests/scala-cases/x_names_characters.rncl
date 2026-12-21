@@ -1,0 +1,13 @@
+;; expect: ["True" "3" "6" "2" "5" "7"]
+;; N153: the names the reference allows: lower-case names with letters, digits, `-`, `?`, `_` and characters outside
+;; ASCII, private names, symbol names
+project { entry: Main.main, },
+
+even?: \n. = n 2,
+fold-left2: 3,
+全部: 6,
+x_2: 2,
+_hidden1: 5,
+<+>: \a b. + a b,
+
+main: [(inspect (even? 2)) (display fold-left2) (display 全部) (display x_2) (display _hidden1) (display (<+> 3 4))],

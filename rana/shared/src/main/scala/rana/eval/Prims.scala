@@ -90,7 +90,7 @@ object Prims:
   /** whether the text reads as one atom (the bracket rule of reference "inspect format") */
   def isOneAtom(s: String): Boolean =
     import rana.syntax.{Lexer, Tok}
-    val toks = try Some(Lexer.tokenize(new rana.Source("inspect", s)).toArray) catch case _: Exception => None
+    val toks = try Some(Lexer.tokenize(new rana.Source("inspect", s), checkNames = false).toArray) catch case _: Exception => None
     toks match
       case None => false
       case Some(ts) =>

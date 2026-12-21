@@ -1,4 +1,5 @@
-;; expect: [1 2 9]
+;; error: E0129
+;; 0.14 (N153): `-x` is not a name of the reference (a symbol name has only symbol characters): E0129
 ;; D45 / spec "Numeric literals": tokens where - is not directly followed by a digit (-, ->, -x) stay identifiers
 project {
   entry: Main.main,

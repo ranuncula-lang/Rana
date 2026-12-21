@@ -12,8 +12,8 @@ Main: {
     | n -> * n (fact (- n 1)),
 
   xs: [1 2 3 4],
-  p: #record(Geo.Three-d (x 1) (y 2) (z 3)),
-  q: #copy(Geo.Three-d p (z 0)),          ; x 1, y 2, z 0
+  p: #record(Geo.ThreeD (x 1) (y 2) (z 3)),
+  q: #copy(Geo.ThreeD p (z 0)),          ; x 1, y 2, z 0
 
   twice: Text -> Result Error Num,
   twice: \s. do {
@@ -23,8 +23,8 @@ Main: {
 
   fact-5: Test.eq "fact 5" (fact 5) 120,
   red-eq: Test.eq "color" Colors.Red Colors.Red,
-  p-x: Test.eq "x" (Geo.Three-d.x p) 1,
-  q-eq: Test.eq "copy" q (Geo.Three-d 1 2 0),
+  p-x: Test.eq "x" (Geo.ThreeD.x p) 1,
+  q-eq: Test.eq "copy" q (Geo.ThreeD 1 2 0),
   twice-ok: Test.eq "twice" (twice "21") (Ok 42),
   twice-err: Test.eq "twice err" (twice "a") (Err InvalidNumber),
 

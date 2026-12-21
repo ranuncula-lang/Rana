@@ -29,3 +29,7 @@ s2_project_spec, v21_project_spec_same and v21_project_spec_patch (`{LANGUAGE_VE
 and the warning text of b01_project_spec_draft; and the `spec` that must differ from the running Rana is 0.1 in
 b01_project_spec_draft (was 0.48), v13_project_spec_warn (was 0.12) and v13_project_single_file (was 0.13).
 browser/test/run_tests.mjs fills in the markers (browser/test/version.mjs).
+
+Changed in 0.14 (N153: the characters of names are checked as the reference says, E0129): v16_question_bang_anywhere
+(`?a`, `b!c`), v20_d45_minus_names (`-x`), v11_destructure and v11_accessor_qualified (the type `Three-d`) expected
+these names to be read; they now expect E0129.

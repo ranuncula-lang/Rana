@@ -1,4 +1,5 @@
-;; expect: [1 2]
+;; error: E0129
+;; 0.14 (N153): `?a` and `b!c` are not names of the reference (a lower-case name starts with a letter; `!` is not part of one): E0129
 ;; spec 0.16.0 "? in names": lexically, ! and ? may appear in an identifier (since 0.10, `!` at the start of a word before a letter is the mark of a strict field, A62)
 project {
   entry: Main.main,

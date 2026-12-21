@@ -30,6 +30,7 @@ E0125	this `(` is not closed: expected `)`, but found `%s` on line %d	syntax
 E0126	`if` only starts the guard of a `case` arm (`| p if condition -> e`); to choose between two values, write `case condition | True -> a | False -> b`	syntax
 E0127	`>>` is not part of Ranuncula 0.14: write `|>` or a lambda (`f >> g` is `\\x. x |> f |> g`)	lexical
 E0128	`%s`: `_` can be used inside lower-case names only (write upper-case names in CamelCase)	lexical
+E0129	`%s`: the character `%s` cannot be used in this name (a lower-case name has letters, digits, `-`, `?` and `_`; an upper-case name letters and digits; a symbol name only symbol characters)	lexical
 E0201	an expression that is not a binding appears to the left of `,`	retired (0.2.0; was: syntax)
 E0202	the `(` of the %s has no matching `)`	retired (0.2.0; was: syntax)
 E0203	`)` expected	retired (0.2.0; was: syntax)
