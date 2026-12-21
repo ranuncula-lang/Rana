@@ -1,0 +1,50 @@
+;; out: ["items" "42"]
+;; out: []
+;; out: []
+;; out: ["a" "b"]
+;; out: ["a" "b"]
+;; out: ["café" "a/b" " " "+"]
+;; out: ["bad%zz" "%FF"]
+;; out: home
+;; out: items, page None
+;; out: items, page Some "2"
+;; out: item 42
+;; out: item café
+;; out: posts of ann, sorted by Some "new"
+;; out: not found
+;; out: bad: InvalidUrl "the character U+0020 cannot be in the path"
+;; out: Ok None
+;; out: Ok (Some "")
+;; A76-4, A76-5: Url.segments splits a path into decoded parts without the empty ones; Url.query-get gives the first
+;; value of a key; together they route requests
+project { entry: Main.main, },
+
+route: Text -> Text,
+route: \s. case Url.parse s
+  | Err e -> "bad: \(inspect e)"
+  | Ok u -> case Url.segments (Url.Url.path u)
+    | [] -> "home"
+    | ["items"] -> "items, page \(inspect (Url.query-get "page" u))"
+    | ["items" id] -> "item \(id)"
+    | ["users" name "posts"] -> "posts of \(name), sorted by \(inspect (Url.query-get "sort" u))"
+    | _ -> "not found",
+
+main: do {
+  Io.println (inspect (Url.segments "/items/42")),
+  Io.println (inspect (Url.segments "/")),
+  Io.println (inspect (Url.segments "")),
+  Io.println (inspect (Url.segments "//a///b/")),
+  Io.println (inspect (Url.segments "a/b")),
+  Io.println (inspect (Url.segments "/caf%C3%A9/a%2Fb/%20/+")),
+  Io.println (inspect (Url.segments "/bad%zz/%FF")),
+  Io.println (route "/"),
+  Io.println (route "/items"),
+  Io.println (route "/items?page=2&page=3"),
+  Io.println (route "/items/42/"),
+  Io.println (route "/items/caf%C3%A9"),
+  Io.println (route "/users/ann/posts?sort=new&sort=old"),
+  Io.println (route "/users/ann"),
+  Io.println (route "/a b"),
+  Io.println (inspect (map (Url.query-get "x") (Url.parse "/?a=1"))),
+  Io.println (inspect (map (Url.query-get "a") (Url.parse "/?a&a=2"))),
+},

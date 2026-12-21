@@ -1,0 +1,7 @@
+; A77-8: the offset of the environment (tools/test-node-cases.sh runs it with TZ set)
+project { entry: Main.main, },
+
+main: do {
+  o <- Io.utc-offset,
+  Io.println "\(o)",
+},

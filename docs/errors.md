@@ -22,11 +22,11 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | E0107 | implementation limit: the exponent of the number literal `%s` is too large (the exponent of a Num literal must be at most %d in absolute value) | lexical |
 | E0108 | malformed number literal `%s` | lexical |
 | E0109 | `%s`: a token starting with `%` must have the form `%n` (a decimal number without a leading 0) | retired (0.2.0; was: lexical) |
-| E0110 | `%s` is not part of Ranuncula 0.15 (use %s) | lexical |
+| E0110 | `%s` is not part of Ranuncula 0.16 (use %s) | lexical |
 | E0111 | `%s`: `#` can only start `#record(`, `#copy(` and `#re(` | lexical |
 | E0112 | malformed full name `%s` (write names joined by single `.`) | lexical |
 | E0113 | unclosed `{` in a string (write a literal `{` as `\{`) | retired (0.5.0; was: lexical) |
-| E0114 | `%s`: positional references `%n` are not part of Ranuncula 0.15 (name the parameters) | lexical |
+| E0114 | `%s`: positional references `%n` are not part of Ranuncula 0.16 (name the parameters) | lexical |
 | E0115 | `%s`: the version form can only be the value of `spec` in `project { }` | lexical |
 | E0116 | a tab cannot be used to indent a line (indent with spaces) | retired (0.5.0; was: lexical) |
 | E0117 | `,` cannot be used inside brackets (separate elements with spaces, and wrap applications in parentheses) | lexical |
@@ -39,7 +39,7 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | E0124 | this `,` ends no item (write `,` once after each item) | syntax |
 | E0125 | this `(` is not closed: expected `)`, but found `%s` on line %d | syntax |
 | E0126 | `if` only starts the guard of a `case` arm (`\| p if condition -> e`); to choose between two values, write `case condition \| True -> a \| False -> b` | syntax |
-| E0127 | `>>` is not part of Ranuncula 0.15: write `\|>` or a lambda (`f >> g` is `\x. x \|> f \|> g`) | lexical |
+| E0127 | `>>` is not part of Ranuncula 0.16: write `\|>` or a lambda (`f >> g` is `\x. x \|> f \|> g`) | lexical |
 | E0128 | `%s`: `_` can be used inside lower-case names only (write upper-case names in CamelCase) | lexical |
 | E0129 | `%s`: the character `%s` cannot be used in this name (a lower-case name has letters, digits, `-`, `?` and `_`; an upper-case name letters and digits; a symbol name only symbol characters) | lexical |
 | E0201 | an expression that is not a binding appears to the left of `,` | retired (0.2.0; was: syntax) |
@@ -142,7 +142,7 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | E0296.note | `%s: %s` is read as a type annotation, because its right side starts with a type name; if it is meant as a value, wrap the right side in parentheses: `%s: (%s)` | note |
 | E0297 | `%s` is a reserved word and cannot be a name | syntax |
 | E0298 | write `\|` before every constructor of a type, also the first one (`type %s: \| %s ...`) | syntax |
-| E0299 | `ns` is not part of Ranuncula 0.15 (bind a namespace with `%s: { ... },`) | syntax |
+| E0299 | `ns` is not part of Ranuncula 0.16 (bind a namespace with `%s: { ... },`) | syntax |
 | E0301 | invalid namespace name in `#as` | retired (0.2.0; was: sugar) |
 | E0302 | the target of the namespace alias, `%s`, is not a namespace (write its full name from the root) | sugar |
 | E0303 | the alias `%s` must start with a lowercase ASCII letter and must not contain `.` | retired (0.2.0; was: sugar) |
@@ -383,7 +383,7 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | E0559 | a value of the type `%s` cannot be used as `%s`: it has no `%s` | type |
 | E0560 | `%s` has no implementation of `%s`, so it cannot be packed as `%s` | instance |
 | E0561 | `%s` has no implementation of `%s`, which `%s` needs to be packed as `%s` | instance |
-| E0562 | `%s` is not part of Ranuncula 0.15 (%s) | name |
+| E0562 | `%s` is not part of Ranuncula 0.16 (%s) | name |
 | E0563 | the declaration of `%s` has %d kinds of holes, so its implementation is written with %d types after `@` (`%s %s: ...`) | type |
 | E0564 | `%s` has %d kinds of holes, so write a type after `@` for each of them, or none (`%s %s`) | type |
 | E0565 | `%s`: the types of its holes are not all decided here (the type is `%s`); write them with `@`, such as `%s %s`, or write the type of the argument (`(x Num)` in the parameters of the lambda) | instance |
@@ -405,7 +405,7 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | E0607 | the source contains an unpaired surrogate (U+%04X) | project and loading |
 | E0608 | `%s` is written twice in `project { }` | project and loading |
 | E0609 | `entry` is the full name of a definition, such as `Main.main` | project and loading |
-| E0610 | `spec` is a version such as `0.15` or `0.15.1` | project and loading |
+| E0610 | `spec` is a version such as `0.16` or `0.16.1` | project and loading |
 | E0611 | the namespace `%s` is written in two files (write each namespace `Name: { }` in one file) | project and loading |
 | E0612 | in a program of several files, a file holds only `ns Name { }` and `project { }` | retired (0.4.0; was: project and loading) |
 | E0613 | the namespace `%s` is written twice in this file (bindings outside a namespace are the namespace `Main`) | project and loading |

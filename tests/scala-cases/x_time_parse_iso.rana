@@ -1,0 +1,67 @@
+;; out: 2026-12-21T09:30:00Z: Ok 1797845400000
+;; out: 2026-12-21T18:30:00+09:00: Ok 1797845400000
+;; out: 2026-12-21T04:30:00-05:00: Ok 1797845400000
+;; out: 2026-12-21T09:30:00: Ok 1797845400000
+;; out: 2026-12-21: Ok 1797811200000
+;; out: 2026-12-21T09:30:00.1Z: Ok 1797845400100
+;; out: 2026-12-21T09:30:00.12Z: Ok 1797845400120
+;; out: 2026-12-21T09:30:00.123Z: Ok 1797845400123
+;; out: 2026-12-21T09:30:00.123456789Z: Ok 1797845400123
+;; out: 2026-12-21T09:30:00.999999+09:00: Ok 1797813000999
+;; out: 1969-12-31T23:59:59.999Z: Ok -1
+;; out: 0000-01-01T00:00:00Z: Ok -62167219200000
+;; out: 2024-02-29: Ok 1709164800000
+;; out: 1970-01-01T00:00:00-00:00: Ok 0
+;; out: 2026-12-21 09:30:00Z: Err (InvalidTime "\"2026-12-21 09:30:00Z\" is not a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDThh:mm:ss) of ISO 8601")
+;; out: 2026-12-21t09:30:00z: Err (InvalidTime "\"2026-12-21t09:30:00z\" is not a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDThh:mm:ss) of ISO 8601")
+;; out: 26-12-21: Err (InvalidTime "\"26-12-21\" is not a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDThh:mm:ss) of ISO 8601")
+;; out: +002026-12-21: Err (InvalidTime "\"+002026-12-21\" is not a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDThh:mm:ss) of ISO 8601")
+;; out: 2026-12-21T09:30Z: Err (InvalidTime "\"2026-12-21T09:30Z\" is not a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDThh:mm:ss) of ISO 8601")
+;; out: 2026-12-21T09:30:00.Z: Err (InvalidTime "\"2026-12-21T09:30:00.Z\" is not a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDThh:mm:ss) of ISO 8601")
+;; out: 2026-12-21T09:30:00.1234567890Z: Err (InvalidTime "\"2026-12-21T09:30:00.1234567890Z\" is not a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDThh:mm:ss) of ISO 8601")
+;; out: 2026-12-21T09:30:00+0900: Err (InvalidTime "\"2026-12-21T09:30:00+0900\" is not a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDThh:mm:ss) of ISO 8601")
+;; out: 2026-12-21T09:30:00+24:00: Err (InvalidTime "the offset +24:00 is out of range")
+;; out: 2026-12-21Z: Err (InvalidTime "\"2026-12-21Z\" is not a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDThh:mm:ss) of ISO 8601")
+;; out: 2026-02-29: Err (InvalidTime "the day 29 is not in 2026-02, which has 28 days")
+;; out: 2026-12-21T24:00:00Z: Err (InvalidTime "the hour 24 is out of range")
+;; out: 2026-12-21T23:59:60Z: Err (InvalidTime "the second 60 is out of range")
+;; out: 2026-13-01: Err (InvalidTime "the month 13 is out of range")
+;; out: : Err (InvalidTime "\"\" is not a date (YYYY-MM-DD) or a date and time (YYYY-MM-DDThh:mm:ss) of ISO 8601")
+;; A77-6: Time.parse-iso reads ISO 8601 into UNIX milliseconds: Z, +hh:mm, a fraction of 1 to 9 digits (cut to
+;; milliseconds); without an offset, and a date alone, are UTC
+project { entry: Main.main, },
+
+show: \s. Io.println "\(s): \(inspect (Time.parse-iso s))",
+
+main: do {
+  show "2026-12-21T09:30:00Z",
+  show "2026-12-21T18:30:00+09:00",
+  show "2026-12-21T04:30:00-05:00",
+  show "2026-12-21T09:30:00",
+  show "2026-12-21",
+  show "2026-12-21T09:30:00.1Z",
+  show "2026-12-21T09:30:00.12Z",
+  show "2026-12-21T09:30:00.123Z",
+  show "2026-12-21T09:30:00.123456789Z",
+  show "2026-12-21T09:30:00.999999+09:00",
+  show "1969-12-31T23:59:59.999Z",
+  show "0000-01-01T00:00:00Z",
+  show "2024-02-29",
+  show "1970-01-01T00:00:00-00:00",
+  ; failures
+  show "2026-12-21 09:30:00Z",
+  show "2026-12-21t09:30:00z",
+  show "26-12-21",
+  show "+002026-12-21",
+  show "2026-12-21T09:30Z",
+  show "2026-12-21T09:30:00.Z",
+  show "2026-12-21T09:30:00.1234567890Z",
+  show "2026-12-21T09:30:00+0900",
+  show "2026-12-21T09:30:00+24:00",
+  show "2026-12-21Z",
+  show "2026-02-29",
+  show "2026-12-21T24:00:00Z",
+  show "2026-12-21T23:59:60Z",
+  show "2026-13-01",
+  show "",
+},

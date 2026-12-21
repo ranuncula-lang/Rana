@@ -1,0 +1,36 @@
+;; out: abc-XYZ_0.9~
+;; out: a%20b%2Bc%2Fd%3Fe%3Df%26g%23h%25
+;; out: %E3%81%82%20%C3%A9%20%F0%9F%98%80
+;; out: ""
+;; out: Ok "あ é"
+;; out: Ok "a+b+"
+;; out: Ok "あ "
+;; out: Ok "a b+c/d?e=f&g#h% あ😀"
+;; out: Err (InvalidUrl "invalid percent-encoding \"%\"")
+;; out: Err (InvalidUrl "invalid percent-encoding \"%4\"")
+;; out: Err (InvalidUrl "invalid percent-encoding \"%g0\"")
+;; out: Err (InvalidUrl "the decoded bytes of \"%FF\" are not UTF-8")
+;; out: Err (InvalidUrl "the decoded bytes of \"%E3%81\" are not UTF-8")
+;; out: Err (InvalidUrl "the decoded bytes of \"%C0%AF\" are not UTF-8")
+;; out: Err (InvalidUrl "the decoded bytes of \"%ED%A0%80\" are not UTF-8")
+;; A76-6: Url.encode leaves only the unreserved characters (letters, digits, - . _ ~) and writes the UTF-8 bytes of
+;; the others as %XX in upper case; Url.decode fails with InvalidUrl on a bad % sequence or bytes that are not UTF-8
+project { entry: Main.main, },
+
+main: do {
+  Io.println (Url.encode "abc-XYZ_0.9~"),
+  Io.println (Url.encode "a b+c/d?e=f&g#h%"),
+  Io.println (Url.encode "あ é 😀"),
+  Io.println (inspect (Url.encode "")),
+  Io.println (inspect (Url.decode "%E3%81%82%20%c3%a9")),
+  Io.println (inspect (Url.decode "a+b%2B")),
+  Io.println (inspect (Url.decode "あ%20")),
+  Io.println (inspect (Url.decode (Url.encode "a b+c/d?e=f&g#h% あ😀"))),
+  Io.println (inspect (Url.decode "%")),
+  Io.println (inspect (Url.decode "%4")),
+  Io.println (inspect (Url.decode "%g0")),
+  Io.println (inspect (Url.decode "%FF")),
+  Io.println (inspect (Url.decode "%E3%81")),
+  Io.println (inspect (Url.decode "%C0%AF")),
+  Io.println (inspect (Url.decode "%ED%A0%80")),
+},

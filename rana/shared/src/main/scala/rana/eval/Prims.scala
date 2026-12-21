@@ -395,6 +395,58 @@ object Prims:
         p("#Json.write-pretty", 1)((m, a) => t(JsonFns.write(m, m.force(a(0)), true)))
       case "#Json.of-float" =>
         p("#Json.of-float", 1)((m, a) => JsonFns.ofFloat(rt, m.force(a(0)).asInstanceOf[FloatV].v))
+      // ---- Url (A76) and Time (A77) ----
+      case "#Url.parse" =>
+        tu("#Url.parse") { s =>
+          try
+            val u = UrlFns.parse(s)
+            rt.ok(new Con(rt.ctors.getOrElse("Url.Url", rt.ctor("Url")), Array(t(u.scheme), t(u.host), u.port.fold(rt.none)(p => rt.someV(Num.parse(p))),
+              t(u.path), rt.list(u.query.map((k, v) => rt.pair(Thunk.done(t(k)), Thunk.done(t(v))))),
+              rt.maybeText(u.fragment)).map(Thunk.done)))
+          catch case e: UrlFns.Bad => err("InvalidUrl", t(e.msg))
+        }
+      case "#Url.write" =>
+        p("#Url.write", 1) { (m, a) =>
+          val f = m.force(a(0)).asInstanceOf[Con].fields
+          def maybe(x: Thunk): Option[Value] = m.force(x).asInstanceOf[Con] match
+            case k if k.fields.length == 1 => Some(m.force(k.fields(0)))
+            case _ => None
+          val query = Coll.items(m, f(4)).toList.map { x =>
+            val pr = m.force(x).asInstanceOf[Con]
+            (txt(m, pr.fields(0)), txt(m, pr.fields(1)))
+          }
+          t(UrlFns.write(txt(m, f(0)), txt(m, f(1)), maybe(f(2)).map(n => Num.show(n.asInstanceOf[Num])), txt(m, f(3)), query,
+            maybe(f(5)).map(_.asInstanceOf[Text].s)))
+        }
+      case "#Url.segments" =>
+        tu("#Url.segments")(s => rt.texts(UrlFns.segments(s)))
+      case "#Url.encode" =>
+        tu("#Url.encode")(s => t(UrlFns.encode(s)))
+      case "#Url.decode" =>
+        tu("#Url.decode")(s => try rt.ok(t(UrlFns.decode(s, false))) catch case e: UrlFns.Bad => err("InvalidUrl", t(e.msg)))
+      case "#Time.of-ms" =>
+        nb("#Time.of-ms") { (off, ms) =>
+          val f = TimeFns.ofMs(off, ms)
+          new Con(rt.ctors.getOrElse("Time.DateTime", rt.ctor("DateTime")), Array[Value](Num.ofBig(f.year), Num.small(f.month), Num.small(f.day), Num.small(f.hour),
+            Num.small(f.minute), Num.small(f.second), Num.small(f.ms)).map(Thunk.done))
+        }
+      case "#Time.to-ms" =>
+        p("#Time.to-ms", 2) { (m, a) =>
+          val f = m.force(a(1)).asInstanceOf[Con].fields.map(num(m, _))
+          try rt.ok(TimeFns.toMs(num(m, a(0)), TimeFns.fields(f(0), f(1), f(2), f(3), f(4), f(5), f(6))))
+          catch case e: TimeFns.Bad => err("InvalidTime", t(e.msg))
+        }
+      case "#Time.weekday" =>
+        p("#Time.weekday", 1) { (m, a) =>
+          val f = m.force(a(0)).asInstanceOf[Con].fields
+          Num.small(TimeFns.weekday(num(m, f(0)), num(m, f(1)), num(m, f(2))))
+        }
+      case "#Time.parse-iso" =>
+        tu("#Time.parse-iso")(s => try rt.ok(TimeFns.parseIso(s)) catch case e: TimeFns.Bad => err("InvalidTime", t(e.msg)))
+      case "#Time.write-iso" =>
+        nb("#Time.write-iso")((off, ms) => t(TimeFns.writeIso(off, ms)))
+      case "Io.utc-offset" =>
+        action("Io.utc-offset", 0)((_, _) => Num.small(Platform.utcOffsetMinutes()))
       case "Text.to-num" =>
         tu("Text.to-num") { s =>
           rana.syntax.NumLit.parse(s) match

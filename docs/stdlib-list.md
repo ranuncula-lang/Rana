@@ -1,10 +1,10 @@
-# The standard library of Ranuncula 0.15 (Rana 0.15.0)
+# The standard library of Ranuncula 0.16 (Rana 0.16.0)
 
 The names that a program can use without importing anything, by namespace, with their types. Internal names (starting with `#`) and private names (starting with `_`) are not listed.
 
 Made from `rana doc --prelude` and the implementations in `rana/shared/src/main/rana/prelude.rana`. A name marked *built-in* is implemented in Rana (`rana/shared/src/main/scala/rana/eval/Prims.scala` and `Coll.scala`, with the declared types in `check/PrimSigs.scala`); the others are written in Ranuncula in the prelude. A type variable starting with `_` is a hole: such a name has implementations, listed after its type. The implementations made by `derive` are listed with the types in section 1.
 
-Counts: 10 types, 261 names (109 built-in), 147 implementations.
+Counts: 12 types, 273 names (120 built-in), 147 implementations.
 
 ## 1. Types and constructors
 
@@ -24,7 +24,7 @@ Defined in the prelude (constructors and their types; `derive` lists the impleme
   - derive: `=` `inspect` `<`
 - `Unit`: `Unit: Unit`
   - derive: `=` `inspect` `<`
-- `Error`: `InvalidNumber: Error`, `OutOfRange: Error`, `DivisionByZero: Error`, `FileNotFound: Text -> Error`, `PermissionDenied: Text -> Error`, `IoError: Text -> Error`, `InvalidRegex: Text -> Error`, `InvalidUtf8: Error`, `NetworkError: Text -> Error`, `HttpStatus: Num -> Error`, `InvalidJson: Text -> Error`
+- `Error`: `InvalidNumber: Error`, `OutOfRange: Error`, `DivisionByZero: Error`, `FileNotFound: Text -> Error`, `PermissionDenied: Text -> Error`, `IoError: Text -> Error`, `InvalidRegex: Text -> Error`, `InvalidUtf8: Error`, `NetworkError: Text -> Error`, `HttpStatus: Num -> Error`, `InvalidJson: Text -> Error`, `InvalidUrl: Text -> Error`, `InvalidTime: Text -> Error`
   - derive: `inspect` `=`
 - `Run`: `Run: Num -> Text -> Text -> Run`
   - derive: `=` `inspect`
@@ -38,6 +38,10 @@ Defined in the prelude (constructors and their types; `derive` lists the impleme
   - derive: `=` `inspect`
 - `Json.Json` (in the namespace `Json`; the alias `Json` names it): `Json.Null: Json`, `Json.Bool: Bool -> Json`, `Json.Number: Num -> Json`, `Json.String: Text -> Json`, `Json.Array: List Json -> Json`, `Json.Object: Map Text Json -> Json`
   - derive: `=` `inspect`
+- `Url.Url` (in the namespace `Url`; the alias `Url` names it): `Url.Url: Text -> Text -> Maybe Num -> Text -> List (Pair Text Text) -> Maybe Text -> Url` (fields `scheme`, `host`, `port`, `path`, `query`, `fragment`)
+  - derive: `inspect` `=`
+- `Time.DateTime` (in the namespace `Time`): `Time.DateTime: Num -> Num -> Num -> Num -> Num -> Num -> Num -> Time.DateTime` (fields `year`, `month`, `day`, `hour`, `minute`, `second`, `ms`)
+  - derive: `inspect` `=` `<`
 
 Effects defined in the prelude (operations and their types):
 
@@ -236,6 +240,7 @@ Effects defined in the prelude (operations and their types):
 - `Io.real-path: Text -> Eff {Io (Fail Error)} Text` *built-in*
 - `Io.remove-file: Text -> Eff {Io (Fail Error)} Unit` *built-in*
 - `Io.run: Text -> List Text -> Text -> Eff {Io (Fail Error)} Run` *built-in*
+- `Io.utc-offset: Io Num` *built-in*
 - `Io.write-bytes: Text -> Bytes -> Eff {Io (Fail Error)} Unit` *built-in*
 - `Io.write-file: Text -> Text -> Eff {Io (Fail Error)} Unit` *built-in*
 
@@ -461,3 +466,20 @@ Effects defined in the prelude (operations and their types):
 - `Text.trim-start: Text -> Text` *built-in*
 - `Text.upper: Text -> Text` *built-in*
 - `Text.words: Text -> List Text` *built-in*
+
+## 24. Namespace `Time`
+
+- `Time.of-ms: Num -> Num -> Time.DateTime` *built-in*
+- `Time.parse-iso: Text -> Result Error Num` *built-in*
+- `Time.to-ms: Num -> Time.DateTime -> Result Error Num` *built-in*
+- `Time.weekday: Time.DateTime -> Num` *built-in*
+- `Time.write-iso: Num -> Num -> Text` *built-in*
+
+## 25. Namespace `Url`
+
+- `Url.decode: Text -> Result Error Text` *built-in*
+- `Url.encode: Text -> Text` *built-in*
+- `Url.parse: Text -> Result Error Url` *built-in*
+- `Url.query-get: Text -> Url -> Maybe Text`
+- `Url.segments: Text -> List Text` *built-in*
+- `Url.write: Url -> Text` *built-in*

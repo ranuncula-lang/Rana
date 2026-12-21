@@ -1,5 +1,5 @@
 ; A server whose extension imports WASI: rana bundle --target workers refuses it (E0814)
-project { entry: Main.handler, spec: 0.15, },
+project { entry: Main.handler, spec: 0.16, },
 
 count: Unit -> Io Num,
 count: extern "ext_wasi.wasm" "count",

@@ -206,11 +206,11 @@ private final class Lexer(src: Source, internal: Boolean, checkNames: Boolean = 
       else
         val p = at(off)
         invisibleIn(w, 0, len).foreach { (k, c) => err(at(off + k), "E0101", f"the invisible character U+$c%04X cannot be used in an identifier") }
-        if s == ">>" then err(p, "E0127", "`>>` is not part of Ranuncula 0.15: write `|>` or a lambda (`f >> g` is `\\x. x |> f |> g`)")
-        if ch(0) == '%' && !internal then err(p, "E0114", s"`$s`: positional references `%n` are not part of Ranuncula 0.15 (name the parameters)")
+        if s == ">>" then err(p, "E0127", "`>>` is not part of Ranuncula 0.16: write `|>` or a lambda (`f >> g` is `\\x. x |> f |> g`)")
+        if ch(0) == '%' && !internal then err(p, "E0114", s"`$s`: positional references `%n` are not part of Ranuncula 0.16 (name the parameters)")
         if ch(0) == '#' && !internal then
           removedSugars.get(s) match
-            case Some(repl) => err(p, "E0110", s"`$s` is not part of Ranuncula 0.15 (use $repl)")
+            case Some(repl) => err(p, "E0110", s"`$s` is not part of Ranuncula 0.16 (use $repl)")
             case None => err(p, "E0111", s"`$s`: `#` can only start `#record(`, `#copy(` and `#re(`")
         if dotIdx >= 0 && ch(0) != '#' && s.split("\\.", -1).exists(_.isEmpty) then
           err(p, "E0112", s"malformed full name `$s` (write names joined by single `.`)")

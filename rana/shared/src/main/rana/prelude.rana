@@ -1,4 +1,4 @@
-; Ranuncula 0.15 standard prelude (Rana)
+; Ranuncula 0.16 standard prelude (Rana)
 ; Contents of the reference sections "Built-in types and operations", "Standard types", "inspect format" and "Tests".
 ; The prelude is not in a namespace a user writes; its names are visible everywhere.
 ; It is checked in order: a definition can only use the names defined above it.
@@ -332,6 +332,8 @@ type Error:
   | NetworkError Text
   | HttpStatus Num
   | InvalidJson Text
+  | InvalidUrl Text
+  | InvalidTime Text
   derive inspect =,
 
 type Run: | Run (code Num) (out Text) (err Text)
@@ -1032,6 +1034,63 @@ Json: {
   ;;; The value of the key of an object, as the type of the result (a missing key reads as null).
   get: Text -> Json.Json -> Result Error a where a has of-json,
   get: \k j. Json.get-in [k] j,
+},
+
+; ---- URLs (A76) ----
+Url: {
+  ;;; A URL or a relative reference (RFC 3986). The scheme and the host are lower case ("" in a relative reference);
+  ;;; an IPv6 host keeps its brackets. The path and the fragment are percent-encoded; the query is decoded (+ is a
+  ;;; space), its pairs in order, a key given twice kept twice.
+  type Url: | Url (scheme Text) (host Text) (port (Maybe Num)) (path Text) (query (List (Pair Text Text))) (fragment (Maybe Text))
+    derive inspect =,
+  ;;; Reads a URL (https://example.com:8080/a?b=1#c) or a relative reference (/items?page=2). Nothing is normalized
+  ;;; beyond the case of the scheme and the host. User information (user@) is InvalidUrl.
+  parse: Text -> Result Error Url.Url,
+  parse: #Url.parse,
+  ;;; The URL as text; the query is encoded as Url.encode encodes, characters that cannot be in the path or the
+  ;;; fragment are percent-encoded. Url.parse reads it back as a URL of the same meaning.
+  write: Url.Url -> Text,
+  write: #Url.write,
+  ;;; The parts of a path between '/', without the empty ones, each decoded ("/items/42" is ["items" "42"]); a part
+  ;;; that cannot be decoded stays as it is.
+  segments: Text -> List Text,
+  segments: #Url.segments,
+  ;;; The first value of the key in the query.
+  query-get: Text -> Url.Url -> Maybe Text,
+  query-get: \k u. map Pair.second (List.find (\p. = (Pair.first p) k) (Url.Url.query u)),
+  ;;; Every character but the unreserved ones (letters, digits, - . _ ~) as %XX for each of its UTF-8 bytes.
+  encode: Text -> Text,
+  encode: #Url.encode,
+  ;;; The text of %XX bytes (+ stays +); an invalid % sequence or bytes that are not UTF-8 are InvalidUrl.
+  decode: Text -> Result Error Text,
+  decode: #Url.decode,
+},
+alias Url: Url.Url,
+
+; ---- dates and times (A77): a time is UNIX milliseconds (Num), an offset minutes from UTC (540 in Japan) ----
+Time: {
+  ;;; A date and time as a calendar shows it (the proleptic Gregorian calendar, without leap seconds).
+  type DateTime: | DateTime (year Num) (month Num) (day Num) (hour Num) (minute Num) (second Num) (ms Num)
+    derive inspect = <,
+  ;;; The date and time of the milliseconds seen at the offset. A fraction of a millisecond or of a minute of
+  ;;; the offset is cut toward negative infinity.
+  of-ms: Num -> Num -> Time.DateTime,
+  of-ms: #Time.of-ms,
+  ;;; The milliseconds of the date and time seen at the offset; a date that does not exist or a field out of range
+  ;;; (February 30, hour 25) is InvalidTime.
+  to-ms: Num -> Time.DateTime -> Result Error Num,
+  to-ms: #Time.to-ms,
+  ;;; The day of the week of the date: 1 for Monday to 7 for Sunday (ISO 8601).
+  weekday: Time.DateTime -> Num,
+  weekday: #Time.weekday,
+  ;;; Reads 2026-12-21T09:30:00Z, 2026-12-21T18:30:00+09:00 or 2026-12-21 (UTC without an offset), with a fraction
+  ;;; of the second of 1 to 9 digits (cut to milliseconds), into milliseconds.
+  parse-iso: Text -> Result Error Num,
+  parse-iso: #Time.parse-iso,
+  ;;; The milliseconds as ISO 8601 seen at the offset: ...Z for 0, otherwise ...+09:00; always three digits of
+  ;;; milliseconds; a year outside 0 to 9999 as +YYYYYY or -YYYYYY.
+  write-iso: Num -> Num -> Text,
+  write-iso: #Time.write-iso,
 },
 
 ;  ---- what an entry leaves (A78): a Fail ends the run with its inspect form ----

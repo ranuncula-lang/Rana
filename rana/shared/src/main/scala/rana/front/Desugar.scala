@@ -734,4 +734,4 @@ final class Desugar:
 object Desugar:
   val initialNamespaces: List[String] =
     List("Num", "Float", "Text", "Bytes", "Array", "List", "Map", "Set", "Maybe", "Result", "Math", "Io", "Path", "Random", "Regex", "Debug",
-      "Test", "Run", "Pair", "Rana", "Http", "Request", "Response", "Json")
+      "Test", "Run", "Pair", "Rana", "Http", "Request", "Response", "Json", "Url", "Time")

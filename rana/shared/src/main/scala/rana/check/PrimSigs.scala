@@ -15,7 +15,19 @@ object PrimSigs:
     "#Json.write-pretty" -> ("Json.Json -> Text", 1),
     "#Json.of-float" -> ("Float -> Json.Json", 1),
     // 0.15 (A78): a Fail left at the entry ends the run (Runtime.entryFailed)
-    "#entry-failed" -> ("Text -> Io a", 1)
+    "#entry-failed" -> ("Text -> Io a", 1),
+    // 0.16 (A76, A77)
+    "#Url.parse" -> ("Text -> Result Error Url.Url", 1),
+    "#Url.write" -> ("Url.Url -> Text", 1),
+    "#Url.segments" -> ("Text -> List Text", 1),
+    "#Url.encode" -> ("Text -> Text", 1),
+    "#Url.decode" -> ("Text -> Result Error Text", 1),
+    "#Time.of-ms" -> ("Num -> Num -> Time.DateTime", 2),
+    "#Time.to-ms" -> ("Num -> Time.DateTime -> Result Error Num", 2),
+    "#Time.weekday" -> ("Time.DateTime -> Num", 1),
+    "#Time.parse-iso" -> ("Text -> Result Error Num", 1),
+    "#Time.write-iso" -> ("Num -> Num -> Text", 2),
+    "Io.utc-offset" -> ("Io Num", 0)
   )
 
   lazy val table: Map[String, (String, Int)] = generated ++ added
@@ -247,6 +259,6 @@ object PrimSigs:
     "strict-deep" -> ("a -> a", 1),
   )
   /** the operations of Io that a handler can handle */
-  val ioActions: Set[String] = Set("#entry-failed", "#Io.fetch", "#Io.sleep", "#Io.seed", "Io.args", "Io.current-dir", "Io.dir?", "Io.env", "Io.eprint", "Io.eprintln", "Io.exists?", "Io.exit", "Io.file?", "Io.glob", "Io.list-dir", "Io.make-dir", "Io.monotonic", "Io.now", "Io.print", "Io.println", "Io.read-all", "Io.read-all-bytes", "Io.read-bytes", "Io.read-file", "Io.read-line", "Io.real-path", "Io.remove-file", "Io.run", "Io.write-bytes", "Io.write-file")
+  val ioActions: Set[String] = Set("#entry-failed", "#Io.fetch", "#Io.sleep", "#Io.seed", "Io.args", "Io.current-dir", "Io.dir?", "Io.env", "Io.eprint", "Io.eprintln", "Io.exists?", "Io.exit", "Io.file?", "Io.glob", "Io.list-dir", "Io.make-dir", "Io.monotonic", "Io.now", "Io.utc-offset", "Io.print", "Io.println", "Io.read-all", "Io.read-all-bytes", "Io.read-bytes", "Io.read-file", "Io.read-line", "Io.real-path", "Io.remove-file", "Io.run", "Io.write-bytes", "Io.write-file")
   /** arguments that are not evaluated before the call */
   val lazyArgs: Map[String, List[Int]] = Map("Array.push" -> List(0), "Array.set" -> List(1), "strict" -> List(1), "#strict" -> List(1), "Debug.trace" -> List(1))

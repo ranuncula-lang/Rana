@@ -4,4 +4,4 @@ Main: {
     | "/" -> pure (Response 200 [] (Bytes.of-text "hello from rana"))
     | _ -> pure (Response 404 [] (Bytes.of-text "not found")),
 },
-project { entry: Main.handler, spec: 0.15, },
+project { entry: Main.handler, spec: 0.16, },

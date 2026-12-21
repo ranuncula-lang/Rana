@@ -1,0 +1,51 @@
+;; out: https://example.com:8080/a?b=1#c -> https://example.com:8080/a?b=1#c True
+;; out: /items?page=2 -> /items?page=2 True
+;; out: HTTP://Example.COM -> http://example.com True
+;; out: http://[::1]:80/x -> http://[::1]:80/x True
+;; out: /?q=a+b&q=%20c&e= -> /?q=a%20b&q=%20c&e= True
+;; out: /? -> / True
+;; out: /?k -> /?k= True
+;; out: //cdn.example.com/x.js?v=1 -> //cdn.example.com/x.js?v=1 True
+;; out: mailto:someone@example.com -> mailto:someone@example.com True
+;; out: file:///etc/hosts -> file:/etc/hosts True
+;; out: /a#frag%20x -> /a#frag%20x True
+;; out: https://example.com/a%20b/c?a%20b=c%26d%3De&%E3%81%82=#f%20g
+;; out: http://example.com:8080/x
+;; out: ./a:b
+;; out: ////x
+;; out: ?q=1
+;; out: Ok "[::1]"
+;; A76-3: Url.write writes the query encoded; Url.parse reads it back as a URL of the same meaning
+project { entry: Main.main, },
+
+; the prelude's alias Url names Url.Url
+host-of: Url -> Text,
+host-of: \u. Url.Url.host u,
+
+again: \s. case Url.parse s
+  | Err e -> Io.println (inspect e)
+  | Ok u -> do {
+    w <- pure (Url.write u),
+    Io.println "\(s) -> \(w) \(inspect (= (Url.parse w) (Ok u)))",
+  },
+
+main: do {
+  again "https://example.com:8080/a?b=1#c",
+  again "/items?page=2",
+  again "HTTP://Example.COM",
+  again "http://[::1]:80/x",
+  again "/?q=a+b&q=%20c&e=",
+  again "/?",
+  again "/?k",
+  again "//cdn.example.com/x.js?v=1",
+  again "mailto:someone@example.com",
+  again "file:///etc/hosts",
+  again "/a#frag%20x",
+  ; written from the fields: what cannot be in a part is percent-encoded
+  Io.println (Url.write (Url.Url "https" "example.com" None "/a b/c" [(Pair "a b" "c&d=e") (Pair "あ" "")] (Some "f g"))),
+  Io.println (Url.write (Url.Url "http" "example.com" (Some 8080) "x" [] None)),
+  Io.println (Url.write (Url.Url "" "" None "a:b" [] None)),
+  Io.println (Url.write (Url.Url "" "" None "//x" [] None)),
+  Io.println (Url.write (Url.Url "" "" None "" [(Pair "q" "1")] None)),
+  Io.println (inspect (map host-of (Url.parse "http://[::1]/"))),
+},

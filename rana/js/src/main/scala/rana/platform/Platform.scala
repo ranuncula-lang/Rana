@@ -199,6 +199,10 @@ object Platform:
   def collect(): Unit = ()
   def defaultMaxMemory(): Long = 0L
   def nowMs(): Double = js.Date.now()
+  /** Io.utc-offset (A77-8): the browser's offset now, in minutes; Workers sets it to 0 */
+  var fixedUtcOffset: Option[Int] = None
+  def utcOffsetMinutes(): Int =
+    fixedUtcOffset.getOrElse(Math.floor(-new js.Date().getTimezoneOffset()).toInt)
   def monotonicNs(): Long = (js.Dynamic.global.performance.now().asInstanceOf[Double] * 1e6).toLong
   /** crypto.getRandomValues (browsers, Node.js), as the OCaml browser build */
   def randomBytes(n: Int): Array[Byte] =

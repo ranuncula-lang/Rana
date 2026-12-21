@@ -1,5 +1,5 @@
 // The version markers of the tests, read from Driver.version (rana/shared/src/main/scala/rana/Driver.scala) so that no
-// expected result holds a version: {VERSION} is rana's version (0.15.1), {LANGUAGE_VERSION} the language
+// expected result holds a version: {VERSION} is rana's version (0.16.0), {LANGUAGE_VERSION} the language
 // version (Major.Minor, 0.12).
 import { readFileSync } from "node:fs";
 

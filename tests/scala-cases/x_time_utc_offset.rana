@@ -1,0 +1,9 @@
+;; out: Pair True (Pair True True)
+;; A77-8: Io.utc-offset is the offset of this environment in minutes (tools/test-serve.sh and tools/test-node-cases.sh
+;; check it in Asia/Tokyo)
+project { entry: Main.main, },
+
+main: do {
+  o <- Io.utc-offset,
+  Io.println (inspect (Pair (= o (Math.floor o)) (Pair (> o -1440) (< o 1440)))),
+},

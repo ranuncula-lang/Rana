@@ -268,6 +268,7 @@ object WebMain:
   @JSExportTopLevel("workerLoad")
   def workerLoad(bytes: Uint8Array, outFn: js.Function1[String, Unit], errFn: js.Function1[String, Unit]): Unit =
     Platform.hostName = "Workers"
+    Platform.fixedUtcOffset = Some(0)
     val prog = Server.read(Array.tabulate(bytes.length)(k => bytes(k).toByte))
     final class Lines(f: js.Function1[String, Unit]):
       private val buf = new StringBuilder

@@ -1,6 +1,6 @@
 ; A78 in a server (tools/test-serve.sh, tools/test-workers.sh): the entry leaves Fail Text and Random. Each request
 ; gets a new seed; a Fail answers 500 with `failed: "boom"` on standard error (the log).
-project { entry: Main.handler, spec: 0.15, },
+project { entry: Main.handler, spec: 0.16, },
 
 handler: Request -> Eff {Io (Fail Text) Random} Response,
 handler: \req. do {

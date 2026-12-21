@@ -300,6 +300,9 @@ object Platform:
       l.map(x => x.substring(9).trim.split("\\s+")(0).toLong * 1024 / 2).getOrElse(4L << 30)
     catch case _: Exception => 4L << 30
   def nowMs(): Double = System.currentTimeMillis().toDouble
+  /** Io.utc-offset (A77-8): the offset of the default time zone now, in minutes */
+  def utcOffsetMinutes(): Int =
+    Math.floorDiv(java.time.ZoneId.systemDefault().getRules.getOffset(java.time.Instant.now()).getTotalSeconds, 60)
   def monotonicNs(): Long = System.nanoTime()
   def randomBytes(n: Int): Array[Byte] = { val b = new Array[Byte](n); new java.security.SecureRandom().nextBytes(b); b }
   def globSupported: Boolean = true

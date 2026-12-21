@@ -10,4 +10,8 @@ GET /re -> 200 True
 GET /no-content -> 204 
 GET /created -> 201 [rana,a test] made
 GET /missing -> 404 not found: /missing
+GET /items?page=2&page=3 -> 200 items, page Some "2"
+GET /items/caf%C3%A9/ -> 200 item café
+GET /items/1/2 -> 404 not found: /items/1/2
+GET /offset -> 200 utc-offset 0
 HEAD / -> 200 

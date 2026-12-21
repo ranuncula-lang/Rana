@@ -21,5 +21,9 @@ req GET /re
 req GET /no-content
 req GET /created
 req GET /missing
+req GET "/items?page=2&page=3"
+req GET /items/caf%C3%A9/
+req GET /items/1/2
+req GET /offset
 req HEAD /
 rm -rf "$tmp"

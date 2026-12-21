@@ -22,7 +22,7 @@ node "$root/tests/http/server.mjs" 18788 "$work/key.pem" "$work/cert.pem" & pids
 wait_for http://127.0.0.1:18788/data.txt || { echo "the test server did not start"; exit 1; }
 
 dev() { # DIR: start wrangler dev there
-  (cd "$1" && exec $wrangler dev --port $port --ip 127.0.0.1 > "$work/log" 2>&1) & pids="$pids $!"
+  (cd "$1" && TZ=Asia/Tokyo exec $wrangler dev --port $port --ip 127.0.0.1 > "$work/log" 2>&1) & pids="$pids $!"
   wait_for http://127.0.0.1:$port/ || { echo "wrangler dev did not start"; cat "$work/log"; exit 1; }
 }
 stop() { kill $pids 2>/dev/null; pkill -f "workerd serve" 2>/dev/null; sleep 1

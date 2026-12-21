@@ -1,0 +1,37 @@
+;; out: Err (InvalidTime "the day 30 is not in 2026-02, which has 28 days")
+;; out: Err (InvalidTime "the day 29 is not in 2026-02, which has 28 days")
+;; out: Err (InvalidTime "the day 29 is not in 1900-02, which has 28 days")
+;; out: Err (InvalidTime "the day 31 is not in 2026-04, which has 30 days")
+;; out: Err (InvalidTime "the month 0 is out of range")
+;; out: Err (InvalidTime "the month 13 is out of range")
+;; out: Err (InvalidTime "the day 0 is not in 2026-01, which has 31 days")
+;; out: Err (InvalidTime "the hour 25 is out of range")
+;; out: Err (InvalidTime "the hour 24 is out of range")
+;; out: Err (InvalidTime "the minute 60 is out of range")
+;; out: Err (InvalidTime "the second 60 is out of range")
+;; out: Err (InvalidTime "the ms 1000 is out of range")
+;; out: Err (InvalidTime "the ms -1 is out of range")
+;; out: Err (InvalidTime "the year 2026.5 is not a whole number")
+;; out: Err (InvalidTime "the day 1.5 is not a whole number")
+;; A77-3: a date that does not exist or a field out of range is InvalidTime
+project { entry: Main.main, },
+
+show: \d. Io.println (inspect (Time.to-ms 0 d)),
+
+main: do {
+  show (Time.DateTime 2026 2 30 0 0 0 0),
+  show (Time.DateTime 2026 2 29 0 0 0 0),
+  show (Time.DateTime 1900 2 29 0 0 0 0),
+  show (Time.DateTime 2026 4 31 0 0 0 0),
+  show (Time.DateTime 2026 0 1 0 0 0 0),
+  show (Time.DateTime 2026 13 1 0 0 0 0),
+  show (Time.DateTime 2026 1 0 0 0 0 0),
+  show (Time.DateTime 2026 1 1 25 0 0 0),
+  show (Time.DateTime 2026 1 1 24 0 0 0),
+  show (Time.DateTime 2026 1 1 0 60 0 0),
+  show (Time.DateTime 2026 1 1 0 0 60 0),
+  show (Time.DateTime 2026 1 1 0 0 0 1000),
+  show (Time.DateTime 2026 1 1 0 0 0 -1),
+  show (Time.DateTime 2026.5 1 1 0 0 0 0),
+  show (Time.DateTime 2026 1 1.5 0 0 0 0),
+},

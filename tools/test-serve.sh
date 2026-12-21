@@ -17,7 +17,7 @@ wait_for() { i=0; until curl -s -o /dev/null "$1"; do i=$((i + 1)); [ $i -gt 300
 openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=127.0.0.1 -days 1 -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
 node "$root/tests/http/server.mjs" 18788 "$work/key.pem" "$work/cert.pem" & pids="$pids $!"
 wait_for http://127.0.0.1:18788/data.txt || { echo "the test server did not start"; exit 1; }
-"$rana" serve --port $port "$root/tests/serve/app.rana" >> "$work/out" 2>> "$work/err" & pids="$pids $!"
+TZ=Asia/Tokyo "$rana" serve --port $port "$root/tests/serve/app.rana" >> "$work/out" 2>> "$work/err" & pids="$pids $!"
 wait_for http://127.0.0.1:$port/ || { echo "rana serve did not start"; cat "$work/err"; exit 1; }
 
 sh "$root/tests/serve/requests.sh" http://127.0.0.1:$port > "$work/answers"

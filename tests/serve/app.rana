@@ -1,6 +1,6 @@
 ; The server of tools/test-serve.sh (rana serve) and tools/test-workers.sh (wrangler dev): A72-6 and A70-3.
 ; tests/http/server.mjs answers on ORIGIN.
-project { entry: Main.handler, spec: 0.15, },
+project { entry: Main.handler, spec: 0.16, },
 
 origin: "http://127.0.0.1:18788",
 
@@ -19,6 +19,15 @@ lines: \who n. case < n 1
     Io.println "\(who) line \(n) of a request that prints many lines",
     lines who (- n 1),
   },
+
+; A76: routing by the segments of the path and the query
+route: Text -> Response,
+route: \u. case Url.parse u
+  | Err e -> text 400 (inspect e)
+  | Ok url -> case Url.segments (Url.Url.path url)
+    | ["items"] -> text 200 "items, page \(inspect (Url.query-get "page" url))"
+    | ["items" id] -> text 200 "item \(id)"
+    | _ -> text 404 "not found: \(u)",
 
 handler: Request -> Eff {Http Io (Fail Error)} Response,
 handler: \req. case Request.url req
@@ -58,9 +67,13 @@ handler: \req. case Request.url req
   | "/re" -> pure (text 200 (display (Regex.matches? #re("^[0-9]+$") "12345")))
   | "/no-content" -> pure (Response 204 [] (Bytes.of-text "dropped"))
   | "/created" -> pure (Response 201 [(Pair "x-made-by" "rana") (Pair "x-made-by" "a test")] (Bytes.of-text "made"))
+  | "/offset" -> do {
+    o <- Io.utc-offset,
+    pure (text 200 "utc-offset \(o)"),
+  }
   | u -> case Text.starts-with? "/lines/" u
     | True -> do {
       lines u 40,
       pure (text 200 "printed"),
     }
-    | False -> pure (text 404 "not found: \(u)"),
+    | False -> pure (route u),

@@ -1,0 +1,44 @@
+;; out: Ok (Url.Url "https" "example.com" (Some 8080) "/a" [(Pair "b" "1")] (Some "c"))
+;; out: Ok (Url.Url "https" "example.com" None "/a%2Fb/c%20d" [] None)
+;; out: Ok (Url.Url "" "" None "/items" [(Pair "page" "2")] None)
+;; out: Ok (Url.Url "" "" None "items/42" [] None)
+;; out: Ok (Url.Url "" "cdn.example.com" None "/x.js" [] None)
+;; out: Ok (Url.Url "" "" None "" [] None)
+;; out: Ok (Url.Url "http" "[::1]" (Some 8080) "/" [] None)
+;; out: Ok (Url.Url "http" "[2001:db8::a]" None "/" [] None)
+;; out: Ok (Url.Url "http" "[::ffff:192.0.2.1]" None "/" [] None)
+;; out: Ok (Url.Url "http" "example.com" None "/" [] None)
+;; out: Ok (Url.Url "http" "example.com" None "/" [] None)
+;; out: Ok (Url.Url "" "" None "/" [(Pair "a" "") (Pair "b" "") (Pair "" "c")] None)
+;; out: Ok (Url.Url "" "" None "/" [(Pair "tag" "a") (Pair "tag" "b") (Pair "x" "1") (Pair "tag" "c")] None)
+;; out: Ok (Url.Url "" "" None "/" [(Pair "q" "a b c+d") (Pair "あ" "い")] None)
+;; out: Ok (Url.Url "mailto" "" None "someone@example.com" [] None)
+;; out: Ok (Url.Url "file" "" None "/etc/hosts" [] None)
+;; out: Ok (Url.Url "" "" None "/a" [] (Some ""))
+;; out: Ok (Url.Url "" "" None "/a" [] (Some "x%20y?z"))
+;; A76-2: Url.parse reads full URLs and relative references (RFC 3986); the scheme and the host are lower case,
+;; the path stays encoded, the query is decoded (+ is a space) with its pairs in order and a key given twice kept
+project { entry: Main.main, },
+
+show: \s. Io.println (inspect (Url.parse s)),
+
+main: do {
+  show "https://example.com:8080/a?b=1#c",
+  show "HTTPS://Example.COM/a%2Fb/c%20d",
+  show "/items?page=2",
+  show "items/42",
+  show "//cdn.example.com/x.js",
+  show "",
+  show "http://[::1]:8080/",
+  show "http://[2001:DB8::A]/",
+  show "http://[::ffff:192.0.2.1]/",
+  show "http://example.com:/",
+  show "http://example.com/?",
+  show "/?a&&b=&=c",
+  show "/?tag=a&tag=b&x=1&tag=c",
+  show "/?q=a+b%20c%2Bd&%E3%81%82=%E3%81%84",
+  show "mailto:someone@example.com",
+  show "file:///etc/hosts",
+  show "/a#",
+  show "/a#x%20y?z",
+},
