@@ -11,6 +11,9 @@
 ;; out: Err (InvalidUrl "the character 'x' cannot follow an IP literal")
 ;; out: Err (InvalidUrl "the character '<' cannot be in the query")
 ;; out: Err (InvalidUrl "the character '#' cannot be in the fragment")
+;; out: Err (InvalidUrl "the host \"例え.jp\" has characters outside ASCII: write it in punycode (xn--...)")
+;; out: Err (InvalidUrl "the host \"ドメイン.example\" has characters outside ASCII: write it in punycode (xn--...)")
+;; out: Err (InvalidUrl "the port \"８０\" is not a number")
 ;; A76-2: what Url.parse does not read is InvalidUrl, with what is wrong (a space and other ASCII characters
 ;; RFC 3986 does not allow; characters outside ASCII are read, N163)
 project { entry: Main.main, },
@@ -31,4 +34,8 @@ main: do {
   show "http://[::1]x/",
   show "/?q=<",
   show "/#a#b",
+  ; N165: Rana does not convert names to punycode, so a host outside ASCII is refused (the path may have them)
+  show "http://例え.jp/日記",
+  show "//ドメイン.example:8080",
+  show "https://example.com:８０/",
 },

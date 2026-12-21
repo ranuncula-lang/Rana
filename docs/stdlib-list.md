@@ -1,4 +1,4 @@
-# The standard library of Ranuncula 0.16 (Rana 0.16.0)
+# The standard library of Ranuncula 0.16 (Rana 0.16.1)
 
 The names that a program can use without importing anything, by namespace, with their types. Internal names (starting with `#`) and private names (starting with `_`) are not listed.
 

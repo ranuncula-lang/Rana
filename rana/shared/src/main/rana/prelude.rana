@@ -1045,8 +1045,8 @@ Url: {
     derive inspect =,
   ;;; Reads a URL (https://example.com:8080/a?b=1#c) or a relative reference (/items?page=2). Nothing is normalized
   ;;; beyond the case of the scheme and the host. A character outside ASCII is read as its UTF-8 bytes in %XX
-  ;;; ("/日記" is "/%E6%97%A5%E8%A8%98"); another character RFC 3986 does not allow there, or user information
-  ;;; (user@), is InvalidUrl.
+  ;;; ("/日記" is "/%E6%97%A5%E8%A8%98"), except in the host (write it in punycode, xn--...), where it is InvalidUrl,
+  ;;; as is another character RFC 3986 does not allow there, or user information (user@).
   parse: Text -> Result Error Url.Url,
   parse: #Url.parse,
   ;;; The URL as text; the query is encoded as Url.encode encodes, characters that cannot be in the path or the

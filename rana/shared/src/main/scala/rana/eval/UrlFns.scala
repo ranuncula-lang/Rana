@@ -5,7 +5,7 @@ import rana.text.TextFns
 /** URLs (A76): reading a URI reference of RFC 3986 into `Url.Url` and writing it back, and percent-encoding.
   * Nothing is normalized beyond what A76 asks: the scheme and the host are lower-cased, the path and the fragment
   * stay encoded, the query is decoded (+ is a space; bytes that are not UTF-8 become U+FFFD). Characters outside
-  * ASCII are read as their UTF-8 bytes percent-encoded (N163). */
+  * ASCII are read as their UTF-8 bytes percent-encoded (N163), except in the host, where they are InvalidUrl (N165). */
 object UrlFns:
   final class Bad(val msg: String) extends Exception(msg, null, false, false)
   private def bad(msg: String): Nothing = throw new Bad(msg)
@@ -71,6 +71,20 @@ object UrlFns:
   /** the characters outside ASCII as %XX of their UTF-8 bytes (Url.parse accepts them so, N163) */
   private def encodeNonAscii(s: String): String =
     if s.forall(_ < 0x80) then s else encodeWith(s, _ => true)
+
+  /** the part after the scheme with the characters outside ASCII percent-encoded; such a character in the
+    * authority is InvalidUrl, since Rana does not convert names to punycode (N165) */
+  private def asciiOutsideHost(rest: String): String =
+    if rest.startsWith("//") then
+      val end = rest.indexWhere(c => c == '/' || c == '?' || c == '#', 2) match { case -1 => rest.length; case k => k }
+      val auth = rest.substring(2, end)
+      if auth.exists(_ >= 0x80) then
+        val c = auth.lastIndexOf(':')
+        val (host, port) = if c > auth.lastIndexOf(']') then (auth.substring(0, c), Some(auth.substring(c + 1))) else (auth, None)
+        if host.exists(_ >= 0x80) then
+          bad(s"the host ${Prims.quoteText(host)} has characters outside ASCII: write it in punycode (xn--...)")
+        port.foreach(p => bad(s"the port ${Prims.quoteText(p)} is not a number"))
+    encodeNonAscii(rest)
 
   /** Url.encode: all but the unreserved characters */
   def encode(s: String): String = encodeWith(s, isUnreserved)
@@ -139,8 +153,8 @@ object UrlFns:
         if sc.isEmpty then bad("a URL cannot start with ':'")
         if !isAlpha(sc(0)) || !sc.forall(c => isAlpha(c) || isDigit(c) || c == '+' || c == '-' || c == '.') then
           bad(s"invalid scheme ${Prims.quoteText(sc)}")
-        (sc.toLowerCase, encodeNonAscii(s.substring(colon + 1)))
-      else ("", encodeNonAscii(s))
+        (sc.toLowerCase, asciiOutsideHost(s.substring(colon + 1)))
+      else ("", asciiOutsideHost(s))
     val hash = rest.indexOf('#')
     val (beforeHash, fragment) = if hash < 0 then (rest, None) else (rest.substring(0, hash), Some(rest.substring(hash + 1)))
     val qm = beforeHash.indexOf('?')
