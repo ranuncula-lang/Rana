@@ -232,6 +232,9 @@ let () =
     (Some
        "rana> ....> ....> ;; f\nrana> 42\nrana> Num -> Num\nrana> ....> [1 3 3]\nrana> hi\nrana> ;; f\nrana> 40\nrana> <repl>:1:1: type error [E0447]: the name `g` is not defined\n  g 1\n  ^\nrana> [exit 3]\nrana>");
   (* S2: an indented line is a new input; only an open bracket, string or interpolation continues an input *)
+  (* A78 (N159, 0.15.1): the interactive REPL shows a Fail left in an input and waits for the next one *)
+  check "repl: a Fail left in an input is shown and the REPL goes on" (repl_cmd [ "Fail.fail InvalidNumber"; "+ 1 2" ]) 0
+    (Some "rana> failed: InvalidNumber\nrana> 3\nrana>");
   check "repl: an indented line does not continue the previous input" (repl_cmd [ "type Color: | Red | Green"; "  derive inspect"; "[1 2 3]"; "  |> List.sum" ]) 0
     (Some "rana> ;; Color Green Red\nrana> <repl>:1:3: syntax error [E0262]: expected an expression, but found `derive`\n    derive inspect\n    ^\nrana> [1 2 3]\nrana> <repl>:1:3: type error [E0459]: type variables remain in the entry `Main.repl-input`, so implementations cannot be selected (required: List.sum: List _a -> _a)\n    |> List.sum\n    ^\nrana>");
   (* rana doc (tool): prints ;;; docs, names and types as Markdown. Also for the prelude *)

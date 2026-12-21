@@ -187,13 +187,22 @@ final class ReplSession(out: Output, baseDir: String = ".", args: List[String] =
       if !shown(r) then { shown += r; eprintln(r) }
     }
 
+  /** a Fail left in an input of the interactive REPL (A78, N159): `failed: ...`, and the REPL goes on */
+  private final class InputFailed(val msg: String) extends Exception(msg, null, false, false)
+
   private def run(mode: Driver.Mode, prog: (String, List[(Int, String)])): Either[String, Driver.RunOut] =
     val (src, segs) = prog
+    // rana -e ends with exit code 1 as `rana run` does; the interactive REPL shows the failure and waits
+    val setup: rana.eval.Runtime => Unit =
+      if once then _ => () else rt => rt.entryFailed = msg => throw new InputFailed(msg)
     try
-      val r = Driver.runSources(List(("<repl>", src)), out, baseDir, mode, args, maxMemory)
+      val r = Driver.runSources(List(("<repl>", src)), out, baseDir, mode, args, maxMemory, setup)
       warn(segs, r.warnings)
       Right(r)
     catch
+      case e: InputFailed =>
+        rana.platform.Platform.flush()
+        Left("failed: " + e.msg)
       case e: ExitCode =>
         if once then throw e
         Right(Driver.RunOut(s"[exit ${e.code}]", false, Nil))

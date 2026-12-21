@@ -37,4 +37,5 @@ these names to be read; they now expect E0129.
 Changed in 0.15 (A78: an entry may leave Fail e and Random; a Fail left there writes `failed: ` and its inspect form
 on standard error and ends with exit code 1): f04_eff_entry_unhandled expected E0540 for the Fail it leaves; it now
 expects that output and exit code. v30_e0540_at_definition keeps E0540 (it leaves an effect of its own). cli_test.ml and browser/test/exit_codes.mjs check
-the exit code 1 of a Fail left at the entry, with what goes to standard error.
+the exit code 1 of a Fail left at the entry, with what goes to standard error. In 0.15.1, cli_test.ml also checks that the
+interactive REPL shows such a failure and goes on (N159).

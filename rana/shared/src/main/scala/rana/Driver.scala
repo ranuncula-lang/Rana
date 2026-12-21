@@ -12,7 +12,7 @@ import scala.collection.mutable
 /** The stages: lexing and parsing (syntax), desugaring (front), name resolution (core; the type checker will take its
   * place), intermediate code (ir), evaluation (eval). Shared by the JVM command line and the browser build. */
 object Driver:
-  val version = "0.15.0"
+  val version = "0.15.1"
   /** Major.Patch.Fix of the version, without a pre-release part such as `-rc.1` */
   val versionCore: String = version.takeWhile(_ != '-')
   /** Major.Patch of the running Rana; the `spec` item of `project { }` is compared with it */
