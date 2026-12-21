@@ -9,6 +9,8 @@ n=0
 for f in "$root"/tests/scala-cases/*.rncl; do
   grep -q '^;; out: ' "$f" || continue
   grep -q '^;; mode: \|^;; stdin\|^;; args: ' "$f" && continue
+  # standard error and exit codes are CaseRunner's form ([stderr], [exit N]); browser/test/exit_codes.mjs checks them
+  grep -q '^;; out: \[stderr\]\|^;; out: \[exit ' "$f" && continue
   n=$((n + 1))
   want=$(grep '^;; out: ' "$f" | sed 's/^;; out: //')
   got=$(cd "$root/tests/scala-cases" && node "$root/tools/rana-node.mjs" "$(basename "$f")" 2>&1)

@@ -80,6 +80,8 @@ let () =
   check "runtime failure (value needing its own result) is 3" (r ("-e " ^ src loop_expr)) 3 None;
   check "out of memory is 3" (r ("--max-memory 64M -e " ^ src "length (reverse (List.range 1 100000000))")) 3 None;
   check "Io.exit 5 is 5" (r ("-e " ^ src "Io.exit 5")) 5 None;
+  (* A78-1 (0.15): a Fail left at the entry writes failed: and its inspect form on standard error; the exit code is 1 *)
+  check_err "A78: a Fail left at the entry is 1" (r ("run " ^ file (prog "main: do {\n  Io.println \"x\",\n  s <- Io.read-file \"no-such-file-a78.txt\",\n  Io.println s,\n},"))) 1 "x" "failed: FileNotFound \"no-such-file-a78.txt\"";
   check "Io.exit 300 is 1" (r ("-e " ^ src "Io.exit 300")) 1 None;
   check "bindings with -e are defined" (r ("-e " ^ src "x: 20,\ny: 1,")) 0 (Some ";; x y");
   check "bindings and a namespace in one -e" (r ("-e " ^ src "x: 20,\nA: {\n  y: 1,\n},")) 0 (Some ";; A x");

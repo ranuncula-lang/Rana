@@ -635,6 +635,8 @@ object Prims:
           { val path = txt(m, a(0)); result(path, Platform.writeFileBytes(path, TextFns.utf8(txt(m, a(1)))))(_ => rt.unit) })
       case "Io.args" =>
         action("Io.args", 0)((_, _) => rt.texts(rt.args))
+      case "#entry-failed" =>
+        action("#entry-failed", 1)((m, a) => rt.entryFailed(txt(m, a(0))))
       case "Io.exit" =>
         action("Io.exit", 1)((m, a) => throw new ExitCode(exitCode(m.force(a(0)))))
       case "Io.run" =>

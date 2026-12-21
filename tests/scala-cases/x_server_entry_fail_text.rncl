@@ -1,5 +1,5 @@
-;; error: E0572
-;; A72-6: Fail of another type than Error cannot be left to the host
+;; error: E0573
+;; A78 (was E0572 in 0.13): a server's entry may leave Fail of any type with inspect, here Text
 project { entry: Main.handler, },
 
 handler: Request -> Eff {(Fail Text)} Response,

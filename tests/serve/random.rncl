@@ -1,0 +1,15 @@
+; A78 in a server (tools/test-serve.sh, tools/test-workers.sh): the entry leaves Fail Text and Random. Each request
+; gets a new seed; a Fail answers 500 with `failed: "boom"` on standard error (the log).
+project { entry: Main.handler, spec: 0.15, },
+
+handler: Request -> Eff {Io (Fail Text) Random} Response,
+handler: \req. do {
+  n <- Random.int 1 1000000000000,
+  case Request.url req
+    | "/fail" -> Fail.fail "boom"
+    | "/range" -> do {
+      d <- Random.int 1 6,
+      pure (Response 200 [] (Bytes.of-text (display (and (>= d 1) (<= d 6))))),
+    }
+    | _ -> pure (Response 200 [] (Bytes.of-text (display n))),
+},

@@ -53,6 +53,16 @@ got=$(curl -s http://127.0.0.1:$port/x)
 [ "$got" = "echo from the extension /x" ] && echo "ok   extern in a Worker" || fail "extern: $got"
 stop
 
+# A78: Fail Text and Random left at a server's entry
+"$rana" bundle --target workers --out "$work/random" "$root/tests/serve/random.rncl" || exit 1
+dev "$work/random"
+r=$(curl -s http://127.0.0.1:$port/range); a=$(curl -s http://127.0.0.1:$port/); b=$(curl -s http://127.0.0.1:$port/)
+f=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:$port/fail)
+sleep 0.5
+[ "$r" = True ] && [ -n "$a" ] && [ "$a" != "$b" ] && echo "ok   Random at a server's entry, a new seed for each request ($a, $b)" || fail "Random: $r $a $b"
+[ "$f" = 500 ] && grep -qF 'GET /fail: failed: "boom"' "$work/log" && echo "ok   Fail Text at a server's entry: 500, failed: \"boom\" in the log" || fail "Fail Text: $f"
+stop
+
 "$rana" bundle --target workers --out "$work/wasi" "$root/tests/serve/wasi.rncl" 2> "$work/e"; c=$?
 [ $c = 2 ] && grep -q E0814 "$work/e" && echo "ok   E0814 for a module with WASI imports (exit 2)" || fail "E0814: exit $c $(cat "$work/e")"
 

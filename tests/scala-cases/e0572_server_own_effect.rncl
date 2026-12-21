@@ -1,0 +1,10 @@
+;; error: E0572
+;; A78: a server's entry may leave Io, Http, Fail e and Random; an effect of the program's own is an error
+project { entry: Main.handler, },
+
+effect Log { log: Text -> Unit, },
+
+handler: \req. do {
+  Log.log "request",
+  pure (Response 200 [] (Bytes.of-text "x")),
+},

@@ -48,6 +48,15 @@ for want in "rana serve: GET /fail: failed: HttpStatus 404" "rana serve: GET /ex
   grep -qF "$want" "$work/err" && echo "ok   standard error: $want" || fail "standard error lacks: $want"
 done
 
+# A78: Fail Text and Random left at a server's entry
+"$rana" serve --port 18792 "$root/tests/serve/random.rncl" >> "$work/out2" 2>> "$work/err2" & pids="$pids $!"
+wait_for http://127.0.0.1:18792/range || { echo "rana serve of random.rncl did not start"; cat "$work/err2"; exit 1; }
+r=$(curl -s http://127.0.0.1:18792/range); a=$(curl -s http://127.0.0.1:18792/); b=$(curl -s http://127.0.0.1:18792/)
+f=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18792/fail)
+sleep 0.2
+[ "$r" = True ] && [ -n "$a" ] && [ "$a" != "$b" ] && echo "ok   Random at a server's entry, a new seed for each request ($a, $b)" || fail "Random: $r $a $b"
+[ "$f" = 500 ] && grep -qF 'rana serve: GET /fail: failed: "boom"' "$work/err2" && echo "ok   Fail Text at a server's entry: 500, failed: \"boom\"" || fail "Fail Text: $f $(cat "$work/err2")"
+
 "$rana" serve --port 18791 "$root/tests/programs/01-numbers.rncl" > /dev/null 2> "$work/e1"; c=$?
 [ $c = 2 ] && grep -q E0574 "$work/e1" && echo "ok   E0574 (exit 2)" || fail "E0574: exit $c $(cat "$work/e1")"
 "$rana" serve --port $port "$root/tests/serve/hello.rncl" > /dev/null 2> "$work/e2"; c=$?

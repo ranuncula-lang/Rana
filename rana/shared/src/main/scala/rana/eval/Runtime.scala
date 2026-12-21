@@ -24,6 +24,9 @@ final class ExitCode(val code: Int) extends Exception(null, null, false, false)
 /** State shared by the built-ins of one program: the prelude's constructors, the output, standard input and the
   * program's arguments. */
 final class Runtime(val ctors: Map[String, CtorInfo], var output: Output):
+  /** A78-1: a Fail left at the entry (its inspect form): `failed: ...` on standard error and exit code 1; a server
+    * answers 500 instead (Server.Instance) */
+  var entryFailed: String => Nothing = msg => { output.err("failed: " + msg + "\n"); throw new ExitCode(1) }
   /** the constructors of Json, looked up once (JsonFns) */
   var jsonCtors: AnyRef = null
   var steps: Long = 0

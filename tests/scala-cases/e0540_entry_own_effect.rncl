@@ -1,0 +1,10 @@
+;; error: E0540
+;; A78: an effect of the program's own left at the entry is still an error; the message says to handle it
+project { entry: Main.main, },
+
+effect Log { log: Text -> Unit, },
+
+main: do {
+  Log.log "a",
+  Io.println "b",
+},

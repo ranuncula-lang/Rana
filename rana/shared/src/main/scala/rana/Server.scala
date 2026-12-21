@@ -77,6 +77,7 @@ object Server:
   final class Instance(prog: Program, output: Output):
     val session = new Driver.Session(prog, output, optimized = true)
     val runtime: Runtime = session.runtime
+    runtime.entryFailed = msg => throw new Failed(msg)
     private val entryKey = prog.entry.getOrElse(Diag.internal("no entry"))._1
     private val failAct = new Action("Fail.fail", false, (m, a) => throw new Failed(Show.display(m, m.force(a(0)))))
     private val hostOps: String => Action = k => if k == "Fail.fail" then failAct else session.hostOps(k)

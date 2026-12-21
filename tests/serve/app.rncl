@@ -1,6 +1,6 @@
 ; The server of tools/test-serve.sh (rana serve) and tools/test-workers.sh (wrangler dev): A72-6 and A70-3.
 ; tests/http/server.mjs answers on ORIGIN.
-project { entry: Main.handler, spec: 0.14, },
+project { entry: Main.handler, spec: 0.15, },
 
 origin: "http://127.0.0.1:18788",
 

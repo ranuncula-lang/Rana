@@ -520,26 +520,50 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
         lazy val dHttp = preludeDecl("Http")
         lazy val dFail = preludeDecl("Fail")
         lazy val dError = preludeDecl("Error")
-        /** the effects an entry may leave to the host: Io and Http (A72-5); a server's entry also Fail Error (A72-6) */
-        def hostEffects(row: Ty, server: Boolean): Unit =
+        lazy val dRandom = preludeDecl("Random")
+        /** the effects an entry may leave to the host (A78): Io, Http, Fail e (e with inspect) and Random. Gives the
+          * failure types and whether Random is there */
+        def hostEffects(row: Ty, server: Boolean): (List[Ty], Boolean) =
           val (labels, tail) = rowItems(row)
           prune(tail) match
             case _: TVar => try unify(tail, TEmpty) catch case _: UnifyFail => ()
             case _ => ()
+          val fails = scala.collection.mutable.ListBuffer[Ty]()
+          var random = false
           labels.foreach { l =>
-            val ok = prune(l) match
-              case c: TCon if (c.d eq dIoEff) || (c.d eq dHttp) => true
-              case TCon(d, List(e)) if server && (d eq dFail) =>
-                try { unify(e, new TCon(dError, Nil)); true } catch case _: UnifyFail => false
-              case _ => false
-            if !ok then
-              if server then
-                tErr(dpos, "E0572", s"the entry `$name` of a server can raise the effect `${show(l)}`; a server's entry may leave only `Http`, `Io` and `Fail Error` (handle the others with `handle`)")
-              else
-                tErr(dpos, "E0540", s"the entry `$name` can raise the effect `${show(l)}`, which is not handled (handle it with `handle`, such as `Fail.catch`)")
+            prune(l) match
+              case c: TCon if (c.d eq dIoEff) || (c.d eq dHttp) => ()
+              case c: TCon if c.d eq dRandom => random = true
+              case TCon(d, List(e)) if d eq dFail => fails += e
+              case _ =>
+                if server then
+                  tErr(dpos, "E0572", s"the entry `$name` of a server can raise the effect `${show(l)}`; an entry may leave only `Io`, `Http`, `Fail e` and `Random` (handle the others with `handle`)")
+                else
+                  tErr(dpos, "E0540", s"the entry `$name` can raise the effect `${show(l)}`, which is not handled; an entry may leave only `Io`, `Http`, `Fail e` and `Random` (handle the others with `handle`)")
           }
           if !(prune(tail) eq TEmpty) then
             tErr(dpos, "E0541", s"the effects of the entry `$name` are not known (write its type, like `$name: Io Unit`)")
+          (fails.toList, random)
+        /** A78: the code of the entry with what is left of Fail and Random handled: Random with a seed from the
+          * system (Random.with-io), Fail by ending the run with `failed: ` and the inspect form (#entry-fail) */
+        def leftHandled(comp: E => E, fails: List[Ty], random: Boolean, wrapLam: Boolean, slotName: String): String =
+          val p = epos
+          def wrap(e: E): E =
+            val r = if random then E.App(E.Var("#prelude.Random.with-io", p), List(e), p) else e
+            if fails.nonEmpty then E.App(E.Var("#prelude.#entry-fail", p), List(r), p) else r
+          val expr = if wrapLam then E.Lam(List(E.Var("_", p)), wrap(comp(E.Var("%1", p))), p) else wrap(comp(E.Var("_", p)))
+          beginDef()
+          curNs = root
+          try
+            val (_, code) = infer(expr)
+            resolveApps()
+            solve(pending, _ => false, null)
+            endDef()
+            val slot = newSlot(slotName)
+            codes(slot) = code
+            slot
+          catch case e: Diag.Error if e.code.startsWith("E046") && fails.nonEmpty =>
+            tErr(dpos, "E0575", s"the entry `$name` can leave the effect `Fail ${fails.map(f => show(f)).mkString(" ")}`, but `${fails.map(f => show(f)).mkString(" ")}` has no `inspect`, which shows the failure (derive it with `derive inspect`, or handle the failure with `handle`, such as `Fail.catch`)")
         val (t0, _, _) = instantiate(0, g.gsch)
         // a function entry is taken as a server's when it looks like one: it takes a Request, or it gives a
         // computation of Response; other functions keep the errors of other entries (E0459, E0545)
@@ -565,18 +589,23 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
               tErr(epos, "E0571", s"the entry `$name` has the type `${show(ty)}`; the handler of a server has the type `Request -> Eff {..} Response`")
             resolveApps()
             solve(pending, _ => false, null)
-            hostEffects(row, true)
+            val (fails, random) = hostEffects(row, true)
             endDef()
-            val slot = newSlot("#server-entry")
-            codes(slot) = code
+            val slot =
+              if fails.isEmpty && !random then
+                val sl = newSlot("#server-entry")
+                codes(sl) = code
+                sl
+              else leftHandled(req => E.App(E.Var("#root." + name, epos), List(req), epos), fails, random, true, "#server-entry")
             Result(Some((slot, epos)), None, server = true)
           case _ =>
             if g.gsch.cons.nonEmpty then
               tErr(epos, "E0459", s"type variables remain in the entry `$name`, so implementations cannot be selected (required: ${consText(g.gsch)})")
             val t = t0
+            var left: (List[Ty], Boolean) = (Nil, false)
             val isIo = prune(t) match
               case TCon(d, List(row, _)) if d eq dEff =>
-                hostEffects(row, false)
+                left = hostEffects(row, false)
                 true
               case _ => false
             val inspectSlot =
@@ -613,7 +642,9 @@ final class Checker(val ds: Desugar) extends CheckBase with Infer with Solve wit
                 case _ if undecided(t) =>
                   tErr(epos, "E0460", s"the type `${show(t)}` of the entry `$name` is not decided, so it cannot be printed (write a type annotation or `@`)")
                 case _ => tErr(epos, "E0545", s"the entry `$name` has the type `${show(t)}`, which is neither `Eff {Io} a` nor a type with `inspect`")
-            Result(Some((g.slot, epos)), inspectSlot)
+            if left._1.nonEmpty || left._2 then
+              Result(Some((leftHandled(_ => E.Var("#root." + name, epos), left._1, left._2, false, "#main-entry"), epos)), None)
+            else Result(Some((g.slot, epos)), inspectSlot)
     curNs = null
     val ws = warnings.toList.distinct.sortBy(w => (w.pos.src.name, w.pos.off, w.code, w.msg))
     warnings.clear()

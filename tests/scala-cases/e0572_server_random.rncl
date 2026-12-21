@@ -1,8 +1,0 @@
-;; error: E0572
-;; A72-6: an effect other than Http, Io and Fail Error cannot be left to the host
-project { entry: Main.handler, },
-
-handler: \req. do {
-  n <- Random.int 1 6,
-  pure (Response 200 [] (Bytes.of-text (display n))),
-},

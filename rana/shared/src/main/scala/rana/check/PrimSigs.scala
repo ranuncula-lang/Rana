@@ -13,7 +13,9 @@ object PrimSigs:
     "#Json.parse" -> ("Text -> Result Error Json.Json", 1),
     "#Json.write" -> ("Json.Json -> Text", 1),
     "#Json.write-pretty" -> ("Json.Json -> Text", 1),
-    "#Json.of-float" -> ("Float -> Json.Json", 1)
+    "#Json.of-float" -> ("Float -> Json.Json", 1),
+    // 0.15 (A78): a Fail left at the entry ends the run (Runtime.entryFailed)
+    "#entry-failed" -> ("Text -> Io a", 1)
   )
 
   lazy val table: Map[String, (String, Int)] = generated ++ added
@@ -245,6 +247,6 @@ object PrimSigs:
     "strict-deep" -> ("a -> a", 1),
   )
   /** the operations of Io that a handler can handle */
-  val ioActions: Set[String] = Set("#Io.fetch", "#Io.sleep", "#Io.seed", "Io.args", "Io.current-dir", "Io.dir?", "Io.env", "Io.eprint", "Io.eprintln", "Io.exists?", "Io.exit", "Io.file?", "Io.glob", "Io.list-dir", "Io.make-dir", "Io.monotonic", "Io.now", "Io.print", "Io.println", "Io.read-all", "Io.read-all-bytes", "Io.read-bytes", "Io.read-file", "Io.read-line", "Io.real-path", "Io.remove-file", "Io.run", "Io.write-bytes", "Io.write-file")
+  val ioActions: Set[String] = Set("#entry-failed", "#Io.fetch", "#Io.sleep", "#Io.seed", "Io.args", "Io.current-dir", "Io.dir?", "Io.env", "Io.eprint", "Io.eprintln", "Io.exists?", "Io.exit", "Io.file?", "Io.glob", "Io.list-dir", "Io.make-dir", "Io.monotonic", "Io.now", "Io.print", "Io.println", "Io.read-all", "Io.read-all-bytes", "Io.read-bytes", "Io.read-file", "Io.read-line", "Io.real-path", "Io.remove-file", "Io.run", "Io.write-bytes", "Io.write-file")
   /** arguments that are not evaluated before the call */
   val lazyArgs: Map[String, List[Int]] = Map("Array.push" -> List(0), "Array.set" -> List(1), "strict" -> List(1), "#strict" -> List(1), "Debug.trace" -> List(1))

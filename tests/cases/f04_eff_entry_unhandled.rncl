@@ -1,4 +1,7 @@
-;; error: E0540
+;; out: x
+;; out: [stderr] failed: InvalidNumber
+;; out: [exit 1]
+;; 0.15 (A78-1): a Fail left at the entry is shown with inspect on standard error and ends the run with 1
 ;; spec "The entry value" (A43-13): an effect other than Io left at the entry is a check error
 project { entry: Main.main, },
 

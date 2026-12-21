@@ -33,3 +33,8 @@ browser/test/run_tests.mjs fills in the markers (browser/test/version.mjs).
 Changed in 0.14 (N153: the characters of names are checked as the reference says, E0129): v16_question_bang_anywhere
 (`?a`, `b!c`), v20_d45_minus_names (`-x`), v11_destructure and v11_accessor_qualified (the type `Three-d`) expected
 these names to be read; they now expect E0129.
+
+Changed in 0.15 (A78: an entry may leave Fail e and Random; a Fail left there writes `failed: ` and its inspect form
+on standard error and ends with exit code 1): f04_eff_entry_unhandled expected E0540 for the Fail it leaves; it now
+expects that output and exit code. v30_e0540_at_definition keeps E0540 (it leaves an effect of its own). cli_test.ml and browser/test/exit_codes.mjs check
+the exit code 1 of a Fail left at the entry, with what goes to standard error.

@@ -1,0 +1,9 @@
+;; out: [stderr] failed: "drew 7"
+;; out: [exit 1]
+;; A78: Random and Fail Text together at the entry (the failure comes after the numbers, from a range of one value)
+project { entry: Main.main, },
+
+main: do {
+  n <- Random.int 7 7,
+  Fail.fail "drew \(n)",
+},

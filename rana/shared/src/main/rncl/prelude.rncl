@@ -1,4 +1,4 @@
-; Ranuncula 0.14 standard prelude (Rana)
+; Ranuncula 0.15 standard prelude (Rana)
 ; Contents of the reference sections "Built-in types and operations", "Standard types", "inspect format" and "Tests".
 ; The prelude is not in a namespace a user writes; its names are visible everywhere.
 ; It is checked in order: a definition can only use the names defined above it.
@@ -1032,6 +1032,15 @@ Json: {
   ;;; The value of the key of an object, as the type of the result (a missing key reads as null).
   get: Text -> Json.Json -> Result Error a where a has of-json,
   get: \k j. Json.get-in [k] j,
+},
+
+;  ---- what an entry leaves (A78): a Fail ends the run with its inspect form ----
+#entry-fail: Eff {(Fail e) ..r} a -> Eff {Io ..r} a where e has inspect,
+#entry-fail: \c. do {
+  r <- #Eff.add-io (Fail.to-result c),
+  case r
+    | Ok v -> pure v
+    | Err e -> #entry-failed (inspect e),
 },
 
 ; ---- tests ----

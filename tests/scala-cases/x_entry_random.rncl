@@ -1,0 +1,11 @@
+;; out: True True True
+;; A78-2: Random may stay to the entry; Rana handles it with a seed from the system, as Random.with-io (the
+;; numbers differ from run to run, so only their range and type are checked)
+project { entry: Main.main, },
+
+main: do {
+  n <- Random.int 1 6,
+  f <- Random.float Unit,
+  m <- Random.int 10 10,
+  Io.println "\(and (>= n 1) (<= n 6)) \(and (>= f (Num.to-float 0)) (< f (Num.to-float 1))) \(= m 10)",
+},

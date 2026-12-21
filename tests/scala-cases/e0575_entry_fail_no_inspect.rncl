@@ -1,0 +1,9 @@
+;; error: E0575
+;; A78-1: Fail e may stay to the entry only when e has inspect
+project { entry: Main.main, },
+
+type Secret: | Secret Num,
+main: do {
+  Io.println "a",
+  Fail.fail (Secret 1),
+},

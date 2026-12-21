@@ -6,7 +6,7 @@ import scala.collection.mutable.ListBuffer
 import Tok.*
 import Syntax.*
 
-/** The parser of Ranuncula 0.14 (a port of Rana's syntax.ml). Every item of a block ends with a Comma token. The right side
+/** The parser of Ranuncula 0.15 (a port of Rana's syntax.ml). Every item of a block ends with a Comma token. The right side
   * of a binding is classified as a type annotation or a value (A13-2); for rule 4 the parser needs the names of the
   * types defined anywhere in the program, collected before parsing (typeNames). */
 final class TypeNames:
@@ -596,7 +596,7 @@ final class Parser(toks: Vector[Token], types: TypeNames, internal: Boolean):
     val t = peek
     (t.tok, peekAt(1).tok) match
       case (Name("ns"), Name(n)) if isUpperName(n) =>
-        err(t.pos, "E0299", s"`ns` is not part of Ranuncula 0.14 (bind a namespace with `$n: { ... },`)")
+        err(t.pos, "E0299", s"`ns` is not part of Ranuncula 0.15 (bind a namespace with `$n: { ... },`)")
       case (Name(name), Sym(":")) if isUpperName(name) && !name.contains('.') =>
         advance(); advance()
         peek.tok match

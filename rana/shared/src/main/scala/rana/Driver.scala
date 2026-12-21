@@ -12,7 +12,7 @@ import scala.collection.mutable
 /** The stages: lexing and parsing (syntax), desugaring (front), name resolution (core; the type checker will take its
   * place), intermediate code (ir), evaluation (eval). Shared by the JVM command line and the browser build. */
 object Driver:
-  val version = "0.14.0"
+  val version = "0.15.0"
   /** Major.Patch.Fix of the version, without a pre-release part such as `-rc.1` */
   val versionCore: String = version.takeWhile(_ != '-')
   /** Major.Patch of the running Rana; the `spec` item of `project { }` is compared with it */
@@ -87,7 +87,7 @@ object Driver:
       if e.key == "spec" then
         val parts = e.value.split("\\.", -1).toList
         val ok = e.list.isEmpty && (parts.length == 2 || parts.length == 3) && parts.forall(x => x.nonEmpty && x.forall(_.isDigit))
-        if !ok then err(e.vpos, "E0610", "`spec` is a version such as `0.14` or `0.14.1`")
+        if !ok then err(e.vpos, "E0610", "`spec` is a version such as `0.15` or `0.15.1`")
     }
     p.entries.filter(_.key == "spec").flatMap { e =>
       val v = e.value.split('.').map(_.toInt)

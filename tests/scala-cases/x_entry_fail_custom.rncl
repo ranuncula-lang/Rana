@@ -1,0 +1,21 @@
+;; out: checking 3
+;; out: [stderr] failed: Main.TooSmall 3 #record(Main.Limit (low 5))
+;; out: [exit 1]
+;; A78-1: a failure type of the program's own (with derive inspect) may stay to the entry
+project { entry: Main.main, },
+
+type Limit: | Limit (low Num)
+  derive inspect,
+type Problem: | TooSmall Num Limit | TooLarge Num
+  derive inspect,
+
+check: Num -> Eff {(Fail Problem)} Num,
+check: \n. case < n 5
+  | True -> Fail.fail (TooSmall n (Limit 5))
+  | False -> pure n,
+
+main: do {
+  Io.println "checking 3",
+  n <- check 3,
+  Io.println (display n),
+},

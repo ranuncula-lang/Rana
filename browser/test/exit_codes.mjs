@@ -1,4 +1,5 @@
-// exitCode of run in the browser version (D49): success 0, check-stage error 2, runtime failure 3, Io.exit n gives n (1 outside 0-255).
+// exitCode of run in the browser version (D49): success 0, check-stage error 2, runtime failure 3, Io.exit n gives n (1 outside 0-255),
+// a Fail left at the entry 1 (A78).
 // The same tests for the native version are in tests/cli_test.ml
 //   node browser/test/exit_codes.mjs DIST
 import { resolve } from "node:path";
@@ -18,7 +19,7 @@ const TEST_CASES = [
   ["a runtime failure during evaluation gives 3", loop + 't: Test.eq "d" xs [1],', 3],
   ["both a failure and a runtime failure give 3", loop + 'a: Test.eq "b" 1 2,\nt: Test.eq "d" xs [1],', 3],
 ];
-for (const [name, src, want] of [
+for (const [name, src, want, events] of [
   ["normal exit", prog("main: 1,"), 0],
   ["no entry gives 2 (A14-5)", "main: 1,", 2],
   ["a syntax error gives 2", prog("main: (1,"), 2],
@@ -29,10 +30,13 @@ for (const [name, src, want] of [
   ["a runtime failure (a value that needs its own result) gives 3", prog(loop + "main: xs,"), 3],
   ["Io.exit 5 gives 5", prog("main: Io.exit 5,"), 5],
   ["Io.exit 300 gives 1", prog("main: Io.exit 300,"), 1],
+  // A78-1 (0.15): a Fail left at the entry gives 1, with failed: and its inspect form on the stream err
+  ["a Fail left at the entry gives 1", prog('main: do {\n  Io.println "x",\n  Fail.fail (IoError "gone"),\n},'), 1,
+    [{ stream: "out", text: "x\n" }, { stream: "err", text: 'failed: IoError "gone"\n' }]],
 ]) {
   total++;
   const r = rana.run(src);
-  const ok = r.exitCode === want;
+  const ok = r.exitCode === want && (events === undefined || JSON.stringify(r.events) === JSON.stringify(events));
   if (!ok) fails++;
   console.log(`${ok ? "ok  " : "FAIL"} ${name} (exitCode ${r.exitCode})`);
 }

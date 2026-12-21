@@ -1,5 +1,5 @@
 ; A server with an extern function (A70-1): rana bundle --target workers takes ext_pure.wasm into the Worker.
-project { entry: Main.handler, spec: 0.14, },
+project { entry: Main.handler, spec: 0.15, },
 
 echo: Text -> Text,
 echo: extern "ext_pure.wasm" "echo",

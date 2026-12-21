@@ -1,0 +1,12 @@
+;; error: E0573
+;; A78: a server's entry may leave Fail Text and Random too (rana run of a server's entry is E0573; the answers are
+;; checked by tools/test-serve.sh and tools/test-workers.sh)
+project { entry: Main.handler, },
+
+handler: Request -> Eff {Io (Fail Text) Random} Response,
+handler: \req. do {
+  n <- Random.int 1 6,
+  case Request.url req
+    | "/fail" -> Fail.fail "boom"
+    | _ -> pure (Response 200 [] (Bytes.of-text (display n))),
+},

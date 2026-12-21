@@ -1,0 +1,11 @@
+;; out: start
+;; out: [stderr] failed: FileNotFound "no-such-file-for-a78.txt"
+;; out: [exit 1]
+;; A78-1: Fail Error may stay to the entry; a failure that nothing handles is shown with inspect and the exit code is 1
+project { entry: Main.main, },
+
+main: do {
+  Io.println "start",
+  s <- Io.read-file "no-such-file-for-a78.txt",
+  Io.println s,
+},
