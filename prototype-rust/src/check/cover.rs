@@ -6,6 +6,7 @@
 use super::core::Literal;
 use super::state::*;
 use super::tree::{ExprKind, ExprRef, Pos};
+use crate::nest;
 use crate::num::{float_text, Q};
 use crate::text::quote;
 
@@ -68,6 +69,7 @@ impl Coverage {
 
     /// Whether some values match the patterns `q` and none of the rows.
     fn is_useful(&mut self, rows: &[Row], mut q: Row) -> Checked<bool> {
+        let _level = nest::level()?;
         self.step()?;
         if q.is_empty() {
             return Ok(rows.is_empty());
@@ -97,6 +99,7 @@ impl Coverage {
 
     /// Patterns for `columns` values that no row matches.
     fn missing(&mut self, rows: &[Row], columns: usize) -> Checked<Option<Row>> {
+        let _level = nest::level()?;
         self.step()?;
         if columns == 0 {
             return Ok(rows.is_empty().then(Vec::new));
@@ -188,6 +191,7 @@ fn is_same_literal(a: &ExprRef, b: &ExprRef) -> bool {
 
 /// A pattern as a program writes it. `is_whole`: it is not a field of another.
 fn text(c: &Cover, is_whole: bool) -> String {
+    let Some(_level) = nest::enter() else { return "...".into() };
     match c {
         Cover::Any => "_".into(),
         Cover::Literal(l) => match &l.kind {

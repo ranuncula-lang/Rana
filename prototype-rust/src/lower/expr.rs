@@ -108,8 +108,25 @@ impl Lowering {
         Ok(Pattern { kind, pos: p.pos })
     }
 
+    #[inline(never)]
     fn exprs(&mut self, aliases: &Aliases, es: Vec<ast::Expr>) -> Lowered<Vec<ExprRef>> {
-        es.into_iter().map(|e| self.expr(aliases, e)).collect()
+        let mut out = Vec::with_capacity(es.len());
+        for e in es {
+            out.push(self.expr(aliases, e)?);
+        }
+        Ok(out)
+    }
+
+    #[inline(never)]
+    fn arms(&mut self, aliases: &Aliases, arms: Vec<ast::Arm>) -> Lowered<Vec<tree::Arm>> {
+        let _level = nest::level()?;
+        let mut lowered = Vec::with_capacity(arms.len());
+        for a in arms {
+            let patterns = a.patterns.iter().map(|p| self.pattern(aliases, p)).collect::<Lowered<_>>()?;
+            let guard = a.guard.map(|g| self.expr(aliases, g)).transpose()?;
+            lowered.push(tree::Arm { patterns, guard, body: self.expr(aliases, a.body)?, pos: a.pos });
+        }
+        Ok(lowered)
     }
 
     /// Elements of a list literal. An element stands below all that are before it in the same part of the list.
@@ -142,13 +159,7 @@ impl Lowering {
             }
             ast::ExprKind::Block(items, last) => return self.block(aliases, items, *last, pos),
             ast::ExprKind::Case(value, arms) => {
-                let value = self.expr(aliases, *value)?;
-                let arm = |a: ast::Arm| {
-                    let patterns = a.patterns.iter().map(|p| self.pattern(aliases, p)).collect::<Lowered<_>>()?;
-                    let guard = a.guard.map(|g| self.expr(aliases, g)).transpose()?;
-                    Ok(tree::Arm { patterns, guard, body: self.expr(aliases, a.body)?, pos: a.pos })
-                };
-                ExprKind::Case(value, arms.into_iter().map(arm).collect::<Lowered<_>>()?)
+                ExprKind::Case(self.expr(aliases, *value)?, self.arms(aliases, arms)?)
             }
             ast::ExprKind::Do(stmts) => {
                 return self.statements(aliases, stmts.into_iter(), &mut Annotations::default(), pos)
@@ -183,8 +194,11 @@ impl Lowering {
             }
             ast::ExprKind::Handle(computation, arms) => {
                 let mut seen = HashSet::new();
-                let arms = arms.into_iter().map(|a| self.handle_arm(aliases, a, &mut seen)).collect::<Lowered<_>>()?;
-                ExprKind::Handle(self.expr(aliases, *computation)?, arms)
+                let mut lowered = Vec::with_capacity(arms.len());
+                for a in arms {
+                    lowered.push(self.handle_arm(aliases, a, &mut seen)?);
+                }
+                ExprKind::Handle(self.expr(aliases, *computation)?, lowered)
             }
             ast::ExprKind::Extern { .. } => {
                 return fail("E0346", pos, "`extern` can only be the whole right side of a binding directly inside a namespace (with a type annotation)")
@@ -232,6 +246,7 @@ impl Lowering {
     }
 
     fn fields(&mut self, aliases: &Aliases, fields: Vec<ast::FieldValue>, args: &mut Vec<(ExprRef, bool)>) -> Lowered<()> {
+        let _level = nest::level()?;
         for f in fields {
             let pos = f.field.pos;
             let value = self.expr(aliases, f.value)?;
@@ -303,6 +318,7 @@ impl Lowering {
 
     /// `{ }`: bindings that see each other, and the last expression.
     fn block(&mut self, outer: &Aliases, items: Vec<Item>, last: ast::Expr, pos: Pos) -> Lowered<ExprRef> {
+        let _level = nest::level()?;
         let aliases = &self.aliases(outer, &items)?;
         let mut annotations: HashMap<Name, (Pos, ExprRef)> = HashMap::new();
         let mut defs = Definitions::default();

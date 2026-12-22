@@ -6,6 +6,7 @@ use super::names::*;
 use super::state::*;
 use super::tree::*;
 use super::types::*;
+use crate::nest;
 
 /// An operation that a handler takes.
 struct Operation {
@@ -20,7 +21,9 @@ struct Operation {
 impl Checker {
     /// With the effects E of the arms, `c` is `Eff {E ..r} a` and the result is `Eff {..r} b`. An effect stays in the
     /// row of the result if not all of its operations are handled.
+    #[inline(never)]
     pub fn infer_handle(&mut self, computation: &Expr, arms: &[HandleArm], pos: Pos) -> Checked<Typed> {
+        let _levels = nest::levels(2)?;
         let (computation_type, computation_code) = self.infer(computation)?;
         let (pure_arms, arms): (Vec<_>, Vec<_>) = arms.iter().partition(|a| &*a.op == "pure");
         let operations = arms.iter().map(|a| self.operation(a)).collect::<Checked<Vec<_>>>()?;
@@ -50,7 +53,7 @@ impl Checker {
         let what = "the value given to `handle` is not a computation with the effects of its arms";
         self.unify_at(expected, computation_type, computation.pos, what)?;
         if pure_arms.is_empty() {
-            self.types.unify(answer, value).expect("a new variable");
+            self.unify_fitting(answer, value)?;
         }
         let row = self.types.row(&after, rest);
         let result = self.types.con(self.builtin.eff, &[row, answer]);

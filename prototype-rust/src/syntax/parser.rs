@@ -30,6 +30,7 @@ impl Default for TypeNames {
 impl TypeNames {
     /// Adds the names after `type`, `alias` and `effect`.
     pub fn collect(&mut self, tokens: &[Token]) {
+        let Some(_level) = nest::enter() else { return };
         for (i, t) in tokens.iter().enumerate() {
             match &t.tok {
                 Tok::Keyword("type" | "alias" | "effect") => {
@@ -326,11 +327,11 @@ impl<'a> Parser<'a> {
     // ---- types ----
 
     fn ty(&mut self) -> Parsed<Type> {
-        let _level = nest::level()?;
         let left = self.type_application()?;
         if !self.sees("->") {
             return Ok(left);
         }
+        let _level = nest::level()?;
         let pos = self.advance().pos;
         Ok(Type::Arrow(left.into(), self.ty()?.into(), pos))
     }
@@ -433,6 +434,7 @@ impl<'a> Parser<'a> {
     // ---- patterns ----
 
     fn pattern(&mut self) -> Parsed<Pattern> {
+        let _level = nest::level()?;
         let t = self.peek();
         match &t.tok {
             Tok::Name(n) if is_upper_name(n) => {
@@ -551,8 +553,16 @@ impl<'a> Parser<'a> {
         matches!(&self.peek().tok, Tok::Name(n) if &**n == "|>")
     }
 
+    // The functions that call each other for nested expressions are kept small, and the parts that not every expression
+    // needs are functions that are not inlined: a browser has little space for calls (see `nest.rs`).
+
     fn expr(&mut self) -> Parsed<Expr> {
-        let mut left = self.application()?;
+        let first = self.application()?;
+        if self.sees_pipe() { self.pipes(first) } else { Ok(first) }
+    }
+
+    #[inline(never)]
+    fn pipes(&mut self, mut left: Expr) -> Parsed<Expr> {
         // each `|>` puts what is before it one level deeper
         let mut levels = Vec::new();
         while self.sees_pipe() {
@@ -569,38 +579,45 @@ impl<'a> Parser<'a> {
         Expr { kind: ExprKind::Var("|>".into()), pos: self.advance().pos }
     }
 
+    #[inline(always)]
     fn application(&mut self) -> Parsed<Expr> {
         if self.sees_prefix() {
             return self.prefix();
         }
-        let mut head = if self.sees_pipe() {
+        let head = if self.sees_pipe() {
             self.pipe()
         } else if self.sees_keyword("resume") {
-            let pos = self.advance().pos;
-            if !self.sees_atom() {
-                return fail("E0374", pos, "write the value to resume with after `resume` (`resume v`)");
-            }
-            Expr { kind: ExprKind::Resume(self.atom()?.into()), pos }
+            self.resume()?
         } else if self.sees_atom() {
             self.atom()?
         } else {
             return self.expected("an expression");
         };
+        if self.sees_atom() || self.sees_prefix() || self.sees("@") { self.arguments(head) } else { Ok(head) }
+    }
+
+    #[inline(never)]
+    fn resume(&mut self) -> Parsed<Expr> {
+        let _level = nest::level()?;
+        let pos = self.advance().pos;
+        if !self.sees_atom() {
+            return fail("E0374", pos, "write the value to resume with after `resume` (`resume v`)");
+        }
+        Ok(Expr { kind: ExprKind::Resume(self.atom()?.into()), pos })
+    }
+
+    /// The arguments of `head`, and the types after `@`.
+    #[inline(never)]
+    fn arguments(&mut self, mut head: Expr) -> Parsed<Expr> {
+        let _level = nest::level()?;
         let mut args = Vec::new();
         loop {
             if self.sees_atom() {
                 args.push(self.atom()?);
             } else if self.sees("@") {
-                let pos = self.advance().pos;
-                let ty = self.type_atom()?;
-                let last = args.pop();
-                let is_head = last.is_none();
-                let _level = nest::level()?;
-                let typed = |e: Expr| Expr { kind: ExprKind::At(e.into(), ty), pos };
-                if let Some(last) = last {
-                    args.push(typed(last));
-                } else if is_head {
-                    head = typed(head);
+                match args.pop() {
+                    Some(last) => args.push(self.type_after_at(last)?),
+                    None => head = self.type_after_at(head)?,
                 }
             } else {
                 if self.sees_prefix() {
@@ -612,59 +629,83 @@ impl<'a> Parser<'a> {
         }
     }
 
+    #[inline(never)]
+    fn type_after_at(&mut self, e: Expr) -> Parsed<Expr> {
+        let pos = self.advance().pos;
+        let ty = self.type_atom()?;
+        let _level = nest::level()?;
+        Ok(Expr { kind: ExprKind::At(e.into(), ty), pos })
+    }
+
     fn prefix(&mut self) -> Parsed<Expr> {
         let _level = nest::level()?;
         let t = self.advance();
         let pos = t.pos;
         let kind = match t.tok {
-            Tok::Sym("\\") => {
-                let params = self.params()?;
-                if params.is_empty() {
-                    return fail("E0270", pos, "a lambda needs at least one parameter");
-                }
-                ExprKind::Lambda(params, self.expr()?.into())
-            }
-            Tok::Keyword("case") => {
-                let value = self.expr()?;
-                let mut arms = Vec::new();
-                while self.sees("|") {
-                    arms.push(self.arm()?);
-                }
-                if arms.is_empty() {
-                    return fail("E0271", pos, "`case` needs at least one arm `| pattern -> expression`");
-                }
-                ExprKind::Case(value.into(), arms)
-            }
-            Tok::Keyword("do") => {
-                self.expect("{", "`{` after `do`")?;
-                let stmts = self.lines(Self::stmt)?;
-                if stmts.is_empty() {
-                    return fail("E0272", pos, "`do { }` is empty");
-                }
-                ExprKind::Do(stmts)
-            }
-            Tok::Keyword("handle") => {
-                let computation = self.expr()?;
-                let mut arms = Vec::new();
-                while self.sees("|") {
-                    arms.push(self.handle_arm()?);
-                }
-                if arms.is_empty() {
-                    return fail("E0376", pos, "`handle` needs at least one arm `| Effect.op patterns -> expression`");
-                }
-                ExprKind::Handle(computation.into(), arms)
-            }
+            Tok::Sym("\\") => self.lambda(pos),
+            Tok::Keyword("case") => self.case(pos),
+            Tok::Keyword("do") => self.do_block(pos),
+            Tok::Keyword("handle") => self.handle(pos),
             _ => match (&self.advance().tok, &self.advance().tok) {
                 (Tok::Str(module), Tok::Str(function)) => {
-                    ExprKind::Extern { module: module.clone(), function: function.clone() }
+                    Ok(ExprKind::Extern { module: module.clone(), function: function.clone() })
                 }
-                _ => return fail("E0273", pos, "write `extern \"module.wasm\" \"function\"`"),
+                _ => fail("E0273", pos, "write `extern \"module.wasm\" \"function\"`"),
             },
         };
-        Ok(Expr { kind, pos })
+        Ok(Expr { kind: kind?, pos })
+    }
+
+    #[inline(never)]
+    fn lambda(&mut self, pos: Pos) -> Parsed<ExprKind> {
+        let params = self.params()?;
+        if params.is_empty() {
+            return fail("E0270", pos, "a lambda needs at least one parameter");
+        }
+        Ok(ExprKind::Lambda(params, self.expr()?.into()))
+    }
+
+    #[inline(never)]
+    fn case(&mut self, pos: Pos) -> Parsed<ExprKind> {
+        let _level = nest::level()?;
+        let value = self.expr()?;
+        let mut arms = Vec::new();
+        while self.sees("|") {
+            arms.push(self.arm()?);
+        }
+        if arms.is_empty() {
+            return fail("E0271", pos, "`case` needs at least one arm `| pattern -> expression`");
+        }
+        Ok(ExprKind::Case(value.into(), arms))
+    }
+
+    #[inline(never)]
+    fn do_block(&mut self, pos: Pos) -> Parsed<ExprKind> {
+        let _level = nest::level()?;
+        self.expect("{", "`{` after `do`")?;
+        let stmts = self.lines(Self::stmt)?;
+        if stmts.is_empty() {
+            return fail("E0272", pos, "`do { }` is empty");
+        }
+        Ok(ExprKind::Do(stmts))
+    }
+
+    #[inline(never)]
+    fn handle(&mut self, pos: Pos) -> Parsed<ExprKind> {
+        let _level = nest::level()?;
+        let computation = self.expr()?;
+        let mut arms = Vec::new();
+        while self.sees("|") {
+            arms.push(self.handle_arm()?);
+        }
+        if arms.is_empty() {
+            return fail("E0376", pos, "`handle` needs at least one arm `| Effect.op patterns -> expression`");
+        }
+        Ok(ExprKind::Handle(computation.into(), arms))
     }
 
     /// The parameters after `\`, up to the `.`.
+    #[inline(never)]
     fn params(&mut self) -> Parsed<Vec<Param>> {
         let mut params = Vec::new();
         loop {
@@ -722,7 +763,9 @@ impl<'a> Parser<'a> {
         Ok(Arm { patterns, guard, body: self.expr()?, pos })
     }
 
+    #[inline(never)]
     fn handle_arm(&mut self) -> Parsed<HandleArm> {
+        let _level = nest::level()?;
         let pos = self.advance().pos;
         let t = self.peek();
         let op = match &t.tok {
@@ -740,7 +783,9 @@ impl<'a> Parser<'a> {
         Ok(HandleArm { op, patterns, body: self.expr()?, pos })
     }
 
+    #[inline(never)]
     fn stmt(&mut self) -> Parsed<Stmt> {
+        let _level = nest::level()?;
         let t = self.peek();
         match (&t.tok, &self.peek_at(1).tok) {
             (Tok::Name(n), Tok::Sym(sym @ ("<-" | ":"))) if is_lower_start(n) => {
@@ -773,86 +818,118 @@ impl<'a> Parser<'a> {
         let pos = t.pos;
         if let Tok::Name(n) = &t.tok {
             if n.starts_with(|c: char| c.is_ascii_digit()) {
-                return fail("E0115", pos, format!("`{n}`: the version form can only be the value of `spec` in `project {{ }}`"));
+                return version_form(n, pos);
             }
         }
         self.advance();
         let kind = match &t.tok {
-            Tok::Name(n) => ExprKind::Var(n.clone()),
-            Tok::Num(_) | Tok::Float(_) | Tok::Str(_) => ExprKind::Lit(literal(&t.tok).expect("a token of a literal")),
-            Tok::Interpolation(parts) => ExprKind::Interpolation(self.pieces(parts, pos)?),
-            Tok::Sym("(") => {
-                if self.sees(")") {
-                    return fail("E0274", pos, "`()` is not a value (the unit value is `Unit`)");
-                }
-                let e = self.expr()?;
-                let end = self.peek();
-                if end.tok != Tok::Sym(")") {
-                    let line = self.sources.line_number(end.pos);
-                    return fail("E0125", pos, format!("this `(` is not closed: expected `)`, but found `{}` on line {line}", end.tok.text()));
-                }
-                self.advance();
-                ExprKind::Paren(e.into())
-            }
+            Tok::Name(n) => Ok(ExprKind::Var(n.clone())),
+            Tok::Num(_) | Tok::Float(_) | Tok::Str(_) => Ok(ExprKind::Lit(literal(&t.tok).expect("a token of a literal"))),
+            Tok::Interpolation(parts) => self.pieces(parts, pos).map(ExprKind::Interpolation),
+            Tok::Sym("(") => self.parens(pos),
             Tok::Sym("[") => return self.list_or_range(pos),
-            Tok::Sym("%{") => {
-                let mut items = Vec::new();
-                while !self.sees("}") {
-                    items.push(self.element("}")?);
-                }
-                self.advance();
-                ExprKind::Map(items)
-            }
-            Tok::Sym("{") => {
-                let mut items = self.lines(|p| p.item(true))?;
-                match items.pop() {
-                    None => return fail("E0278", pos, "`{ }` is empty (it needs an expression as its last item)"),
-                    Some(Item::Expr(last)) => ExprKind::Block(items, last.into()),
-                    Some(_) => return fail("E0279", pos, "the last item of `{ }` must be an expression, not a binding"),
-                }
-            }
-            Tok::Sym("#record(") => {
-                let ctor = self.ctor_name("#record(")?;
-                ExprKind::Record { ctor, fields: self.field_values()? }
-            }
-            Tok::Sym("#copy(") => {
-                let ctor = self.ctor_name("#copy(")?;
-                if !self.sees_atom() {
-                    return self.expected("the value to copy");
-                }
-                let value = self.atom()?.into();
-                ExprKind::Copy { ctor, value, fields: self.field_values()? }
-            }
-            Tok::Sym("#re(") => {
-                let x = self.advance();
-                let Tok::Str(s) = &x.tok else {
-                    return fail("E0275", pos, "`#re( )` takes exactly one string literal without `\\( )`");
-                };
-                self.expect(")", "`)`")?;
-                ExprKind::Regex(Ident { name: s.clone(), pos: x.pos })
-            }
+            Tok::Sym("%{") => self.map(),
+            Tok::Sym("{") => self.block(pos),
+            Tok::Sym("#record(") => self.record(),
+            Tok::Sym("#copy(") => self.copy(),
+            Tok::Sym("#re(") => self.regex(pos),
             _ => return self.expected("an expression"),
         };
-        Ok(Expr { kind, pos })
+        Ok(Expr { kind: kind?, pos })
+    }
+
+    /// `( )`, after the `(` at `pos`.
+    #[inline(never)]
+    fn parens(&mut self, pos: Pos) -> Parsed<ExprKind> {
+        if self.sees(")") {
+            return fail("E0274", pos, "`()` is not a value (the unit value is `Unit`)");
+        }
+        let e = self.expr()?;
+        if !self.sees(")") {
+            return self.not_closed(pos);
+        }
+        self.advance();
+        Ok(ExprKind::Paren(e.into()))
+    }
+
+    #[inline(never)]
+    fn not_closed<T>(&self, pos: Pos) -> Parsed<T> {
+        let end = self.peek();
+        let line = self.sources.line_number(end.pos);
+        fail("E0125", pos, format!("this `(` is not closed: expected `)`, but found `{}` on line {line}", end.tok.text()))
+    }
+
+    /// The keys and values after `%{`.
+    #[inline(never)]
+    fn map(&mut self) -> Parsed<ExprKind> {
+        let mut items = Vec::new();
+        while !self.sees("}") {
+            items.push(self.element("}")?);
+        }
+        self.advance();
+        Ok(ExprKind::Map(items))
+    }
+
+    /// `{ }`, after the `{` at `pos`.
+    #[inline(never)]
+    fn block(&mut self, pos: Pos) -> Parsed<ExprKind> {
+        let mut items = self.lines(|p| p.item(true))?;
+        match items.pop() {
+            None => fail("E0278", pos, "`{ }` is empty (it needs an expression as its last item)"),
+            Some(Item::Expr(last)) => Ok(ExprKind::Block(items, last.into())),
+            Some(_) => fail("E0279", pos, "the last item of `{ }` must be an expression, not a binding"),
+        }
+    }
+
+    #[inline(never)]
+    fn record(&mut self) -> Parsed<ExprKind> {
+        let ctor = self.ctor_name("#record(")?;
+        Ok(ExprKind::Record { ctor, fields: self.field_values()? })
+    }
+
+    #[inline(never)]
+    fn copy(&mut self) -> Parsed<ExprKind> {
+        let ctor = self.ctor_name("#copy(")?;
+        if !self.sees_atom() {
+            return self.expected("the value to copy");
+        }
+        let value = self.atom()?.into();
+        Ok(ExprKind::Copy { ctor, value, fields: self.field_values()? })
+    }
+
+    #[inline(never)]
+    fn regex(&mut self, pos: Pos) -> Parsed<ExprKind> {
+        let x = self.advance();
+        let Tok::Str(s) = &x.tok else {
+            return fail("E0275", pos, "`#re( )` takes exactly one string literal without `\\( )`");
+        };
+        self.expect(")", "`)`")?;
+        Ok(ExprKind::Regex(Ident { name: s.clone(), pos: x.pos }))
     }
 
     /// The parts of a string at `pos`.
+    #[inline(never)]
     fn pieces(&self, parts: &'a [Part], pos: Pos) -> Parsed<Vec<Piece>> {
-        let piece = |part: &'a Part| match part {
-            Part::Text(s) => Ok(Piece::Text(s.clone())),
-            Part::Code(tokens, offset) => {
-                let mut inner = Parser { tokens, next: 0, ..*self };
-                let e = inner.expr()?;
-                if inner.peek().tok != Tok::End {
-                    return inner.expected("`)` (an interpolation `\\( )` holds one expression)");
+        let _level = nest::level()?;
+        let mut pieces = Vec::with_capacity(parts.len());
+        for part in parts {
+            pieces.push(match part {
+                Part::Text(s) => Piece::Text(s.clone()),
+                Part::Code(tokens, offset) => {
+                    let mut inner = Parser { tokens, next: 0, ..*self };
+                    let e = inner.expr()?;
+                    if inner.peek().tok != Tok::End {
+                        return inner.expected("`)` (an interpolation `\\( )` holds one expression)");
+                    }
+                    Piece::Code(e, Pos { offset: *offset, ..pos })
                 }
-                Ok(Piece::Code(e, Pos { offset: *offset, ..pos }))
-            }
-        };
-        parts.iter().map(piece).collect()
+            });
+        }
+        Ok(pieces)
     }
 
     /// `[a b c]`, `[a .. b]` or `[a ..= b]`, after the `[` at `pos`.
+    #[inline(never)]
     fn list_or_range(&mut self, pos: Pos) -> Parsed<Expr> {
         let mut items = Vec::new();
         loop {
@@ -905,6 +982,7 @@ impl<'a> Parser<'a> {
 
     /// The fields `(name value)` up to the `)`.
     fn field_values(&mut self) -> Parsed<Vec<FieldValue>> {
+        let _level = nest::level()?;
         let mut fields = Vec::new();
         loop {
             match self.peek().tok {
@@ -928,6 +1006,7 @@ impl<'a> Parser<'a> {
 
     /// An item of a file, a namespace or (`in_block`) a `{ }`.
     fn item(&mut self, in_block: bool) -> Parsed<Item> {
+        let _level = nest::level()?;
         let t = self.peek();
         let after = &self.peek_at(1).tok;
         match (&t.tok, after) {
@@ -945,37 +1024,13 @@ impl<'a> Parser<'a> {
             (Tok::Keyword("project"), _) => self.project(),
             (Tok::Keyword("type"), _) => self.type_def().map(Item::Type),
             (Tok::Keyword("effect"), _) => self.effect_def().map(Item::Effect),
-            (Tok::Keyword("alias"), _) => {
-                self.advance();
-                let name = self.ident(is_upper_name, "E0288", "a type name starts with an uppercase letter")?;
-                let params = self.type_params();
-                self.expect(":", "`:`")?;
-                Ok(Item::Alias { name, params, ty: self.ty()?, deprecated: self.deprecation()? })
-            }
+            (Tok::Keyword("alias"), _) => self.alias(),
             (Tok::Name(n), Tok::Sym("@")) => {
                 self.advance();
-                self.not_upper(n, t.pos)?;
-                self.advance();
-                let mut types = vec![self.type_atom()?];
-                while self.sees("@") {
-                    self.advance();
-                    types.push(self.type_atom()?);
-                }
-                let ty = if types.len() == 1 {
-                    types.remove(0)
-                } else {
-                    let several = Type::Name(Ident { name: "#ats".into(), pos: t.pos });
-                    Type::App(several.into(), types, t.pos)
-                };
-                self.expect(":", "`:` after the implementation's type")?;
-                Ok(Item::Implementation { name: Ident { name: n.clone(), pos: t.pos }, ty, value: self.expr()? })
+                self.implementation(Ident { name: n.clone(), pos: t.pos })
             }
             (Tok::Name(n), Tok::Sym(":")) => self.binding(Ident { name: n.clone(), pos: t.pos }),
-            (Tok::Sym("("), _) if self.sees_destructuring() => {
-                let pattern = self.pattern_atom()?;
-                self.expect(":", "`:`")?;
-                Ok(Item::Destructure { pattern, value: self.expr()?, pos: t.pos })
-            }
+            (Tok::Sym("("), _) if self.sees_destructuring() => self.destructuring(t.pos),
             _ if in_block => self.expr().map(Item::Expr),
             (Tok::Name(n), _) if is_upper_name(n) => {
                 fail("E0289", t.pos, format!("expected a binding; `{n}` starts with an uppercase letter (types are defined with `type`)"))
@@ -983,6 +1038,42 @@ impl<'a> Parser<'a> {
             (Tok::Keyword(k), Tok::Sym(":")) => fail("E0297", t.pos, format!("`{k}` is a reserved word and cannot be a name")),
             _ => fail("E0290", t.pos, "expected a binding `name: value` (an expression cannot stand alone here)"),
         }
+    }
+
+    #[inline(never)]
+    fn alias(&mut self) -> Parsed<Item> {
+        self.advance();
+        let name = self.ident(is_upper_name, "E0288", "a type name starts with an uppercase letter")?;
+        let params = self.type_params();
+        self.expect(":", "`:`")?;
+        Ok(Item::Alias { name, params, ty: self.ty()?, deprecated: self.deprecation()? })
+    }
+
+    #[inline(never)]
+    fn destructuring(&mut self, pos: Pos) -> Parsed<Item> {
+        let pattern = self.pattern_atom()?;
+        self.expect(":", "`:`")?;
+        Ok(Item::Destructure { pattern, value: self.expr()?, pos })
+    }
+
+    /// `name @Type: value`, from the `@`.
+    #[inline(never)]
+    fn implementation(&mut self, name: Ident) -> Parsed<Item> {
+        self.not_upper(&name.name, name.pos)?;
+        self.advance();
+        let mut types = vec![self.type_atom()?];
+        while self.sees("@") {
+            self.advance();
+            types.push(self.type_atom()?);
+        }
+        let ty = if types.len() == 1 {
+            types.remove(0)
+        } else {
+            let several = Type::Name(Ident { name: "#ats".into(), pos: name.pos });
+            Type::App(several.into(), types, name.pos)
+        };
+        self.expect(":", "`:` after the implementation's type")?;
+        Ok(Item::Implementation { name, ty, value: self.expr()? })
     }
 
     fn not_upper(&self, name: &str, pos: Pos) -> Parsed<()> {
@@ -993,6 +1084,7 @@ impl<'a> Parser<'a> {
     }
 
     /// What stands after `Name:`.
+    #[inline(never)]
     fn namespace(&mut self, name: Ident) -> Parsed<Item> {
         let t = self.peek();
         match &t.tok {
@@ -1016,6 +1108,16 @@ impl<'a> Parser<'a> {
 
     /// `name: Type` or `name: value`.
     fn binding(&mut self, name: Ident) -> Parsed<Item> {
+        self.check_bound_name(&name)?;
+        if !self.is_annotation()? {
+            return Ok(Item::Value { name, value: self.expr()?, deprecated: self.deprecation()? });
+        }
+        self.annotation(name)
+    }
+
+    /// Checks the name of a binding, and goes on after its `:`.
+    #[inline(never)]
+    fn check_bound_name(&mut self, name: &Ident) -> Parsed<()> {
         let has_dot = name.name.contains('.');
         self.advance();
         if !(has_dot && self.internal) {
@@ -1025,9 +1127,11 @@ impl<'a> Parser<'a> {
             return fail("E0283", name.pos, format!("the binding name `{0}` must not contain `.` (a full name can be written only on the left of an implementation, `{0} @Type: ...`)", name.name));
         }
         self.advance();
-        if !self.is_annotation()? {
-            return Ok(Item::Value { name, value: self.expr()?, deprecated: self.deprecation()? });
-        }
+        Ok(())
+    }
+
+    #[inline(never)]
+    fn annotation(&mut self, name: Ident) -> Parsed<Item> {
         let ty = self.ty()?;
         if matches!(
             self.peek().tok,
@@ -1105,6 +1209,7 @@ impl<'a> Parser<'a> {
         params
     }
 
+    #[inline(never)]
     fn project(&mut self) -> Parsed<Item> {
         let pos = self.advance().pos;
         self.expect("{", "`{` after `project`")?;
@@ -1143,6 +1248,7 @@ impl<'a> Parser<'a> {
         Ok(entry)
     }
 
+    #[inline(never)]
     fn effect_def(&mut self) -> Parsed<EffectDef> {
         self.advance();
         let is_name = |n: &str| is_upper_name(n) && !n.contains('.');
@@ -1163,6 +1269,7 @@ impl<'a> Parser<'a> {
         Ok(EffectDef { name, params, ops })
     }
 
+    #[inline(never)]
     fn type_def(&mut self) -> Parsed<TypeDef> {
         self.advance();
         let is_name = |n: &str| is_upper_name(n) && !n.contains('.');
@@ -1252,4 +1359,9 @@ fn literal(tok: &Tok) -> Option<Literal> {
         Tok::Str(s) => Some(Literal::Text(s.clone())),
         _ => None,
     }
+}
+
+#[inline(never)]
+fn version_form<T>(name: &str, pos: Pos) -> Parsed<T> {
+    fail("E0115", pos, format!("`{name}`: the version form can only be the value of `spec` in `project {{ }}`"))
 }

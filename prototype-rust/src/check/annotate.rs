@@ -5,6 +5,7 @@ use super::names::*;
 use super::state::*;
 use super::tree::*;
 use super::types::*;
+use crate::nest;
 
 /// A type name of a namespace of the program.
 #[derive(Clone, Copy)]
@@ -47,6 +48,7 @@ impl Checker {
 
     /// `partial`: a type name may have fewer arguments than its definition has parameters (after `@`).
     fn read_applied(&mut self, e: &Expr, cx: &mut Context, partial: bool) -> Checked<TypeId> {
+        let _level = nest::level()?;
         let (f, args) = match &e.kind {
             ExprKind::Var(name) => return self.read_name(name, e.pos, cx, partial),
             ExprKind::App(f, args) => (f, args),
@@ -118,6 +120,7 @@ impl Checker {
 
     /// `{(Fail e) Io ..r}`: the effects and the tail.
     fn read_row(&mut self, items: &[ExprRef], pos: Pos, cx: &mut Context) -> Checked<TypeId> {
+        let _level = nest::level()?;
         let Some((tail, effects)) = items.split_last() else { return invalid(pos) };
         let tail = match tail.as_var() {
             Some(n) if &**n == "#closed" => self.types.add(Type::EmptyRow),
@@ -155,6 +158,7 @@ impl Checker {
 
     /// What a type name refers to.
     pub fn type_named(&mut self, name: &str, pos: Pos) -> Checked<Option<TypeDef>> {
+        let _level = nest::level()?;
         if let Some(n) = after(PRELUDE, name) {
             return Ok(self.type_names.get(n).copied());
         }
@@ -170,6 +174,7 @@ impl Checker {
     }
 
     pub fn read_alias(&mut self, name: &str, id: AliasId, pos: Pos) -> Checked<TypeDef> {
+        let _level = nest::level()?;
         let alias = self.aliases[id].clone();
         match alias.state {
             AliasState::Read(d) => Ok(d),
@@ -364,6 +369,7 @@ impl Checker {
     }
 
     fn has_inside_of(&mut self, t: TypeId, seen: &mut std::collections::HashSet<TypeId>) -> bool {
+        let Some(_level) = nest::enter() else { return false };
         let t = self.types.prune(t);
         match self.types.view(t) {
             Type::Con(d, args) if args.is_empty() => self.is_has_type(d),

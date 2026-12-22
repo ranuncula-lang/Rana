@@ -10,6 +10,7 @@ use super::state::*;
 use super::tree::*;
 use super::types::*;
 use crate::diag::{Error, Kind, Warning};
+use crate::nest;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -105,6 +106,7 @@ impl Checker {
         ns: &'a Namespace,
         found: &mut Vec<(SpaceId, &'a [Item])>,
     ) -> Checked<()> {
+        let _level = nest::level()?;
         if CORE_TYPES.contains(&&*ns.name) {
             return fail("E0508", ns.pos, format!("`{}` is a core type of the language and cannot be the name of a namespace", ns.name));
         }
@@ -359,16 +361,16 @@ impl Checker {
         }
         let types = self.trial(|c| {
             let (declaration, implemented) = (c.instantiate_type(declared), c.instantiate_type(ty).ty);
-            c.types.unify(declaration.ty, implemented).expect("an implementation has the type of its declaration");
+            c.unify_fitting(declaration.ty, implemented)?;
             let mut shown = Vec::new();
             for (_, t) in declaration.vars.iter().filter(|(g, _)| c.types.is_hole(*g)).copied().collect::<Vec<_>>() {
                 match c.types.view(t) {
-                    Type::Con(d, _) if c.decl_spaces.get(&d).is_some_and(|s| is_inside(c, *s)) => return None,
+                    Type::Con(d, _) if c.decl_spaces.get(&d).is_some_and(|s| is_inside(c, *s)) => return Ok(None),
                     _ => shown.push(c.types.show(t)),
                 }
             }
-            Some(shown)
-        });
+            Ok(Some(shown))
+        })?;
         let Some(types) = types else { return Ok(()) };
         let written = types.iter().map(|t| match t.contains(' ') && !t.starts_with(['(', '[']) {
             true => format!("({t})"),
@@ -700,7 +702,7 @@ impl Checker {
         let (effects, tail) = self.types.split_row(row);
         if self.types.is_var(tail) {
             let empty = self.types.add(Type::EmptyRow);
-            self.types.unify(tail, empty).expect("a variable");
+            self.unify_fitting(tail, empty)?;
         }
         let mut left = EffectsLeft { fails: Vec::new(), random: false };
         for l in effects {

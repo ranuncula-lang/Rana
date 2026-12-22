@@ -10,6 +10,7 @@ use super::names::*;
 use super::state::*;
 use super::tree::*;
 use super::types::Name;
+use crate::nest;
 
 impl CtorRef {
     pub fn ctor(&self) -> &Ctor {
@@ -61,6 +62,7 @@ impl Pat {
     }
 
     fn vars(&self) -> Vec<(Name, Pos)> {
+        let Some(_level) = nest::enter() else { return Vec::new() };
         match self {
             Pat::Var(n, pos) => vec![(n.clone(), *pos)],
             Pat::Ctor(_, ps) => ps.iter().flat_map(Pat::vars).collect(),
@@ -72,6 +74,7 @@ impl Pat {
     /// What the pattern says about the values it matches, for the search for missing arms. None: it cannot be used
     /// there, because it can fail for reasons that the search does not know.
     fn cover(&self) -> Option<Cover> {
+        let Some(_level) = nest::enter() else { return None };
         match self {
             Pat::Wild | Pat::Var(..) => Some(Cover::Any),
             Pat::Lit(l) => Some(Cover::Literal(l.clone())),
@@ -99,6 +102,7 @@ impl Pat {
 
     /// The pattern with only the variable `name` left.
     fn only(&self, name: &str) -> Pat {
+        let Some(_level) = nest::enter() else { return Pat::Wild };
         match self {
             Pat::Var(n, _) if **n != *name => Pat::Wild,
             Pat::Ctor(c, ps) => Pat::Ctor(c.clone(), ps.iter().map(|p| p.only(name)).collect()),
@@ -190,6 +194,7 @@ impl Checker {
 
     /// `locals`: the names bound around `e`, which hide constructors.
     fn expand(&mut self, locals: &mut Locals, e: &ExprRef) -> Checked<ExprRef> {
+        let _level = nest::level()?;
         let pos = e.pos;
         let kind = match &e.kind {
             ExprKind::Var(_) | ExprKind::Lit(_) => return Ok(e.clone()),
@@ -245,7 +250,11 @@ impl Checker {
     }
 
     fn expand_all(&mut self, locals: &mut Locals, es: &[ExprRef]) -> Checked<Vec<ExprRef>> {
-        es.iter().map(|e| self.expand(locals, e)).collect()
+        let mut expanded = Vec::with_capacity(es.len());
+        for e in es {
+            expanded.push(self.expand(locals, e)?);
+        }
+        Ok(expanded)
     }
 
     fn with_locals<T>(
@@ -264,6 +273,7 @@ impl Checker {
     // ---- patterns ----
 
     fn resolve(&mut self, locals: &Locals, p: &Pattern, back: &mut BackPatterns) -> Checked<Pat> {
+        let _level = nest::level()?;
         Ok(match &p.kind {
             PatternKind::Wild => Pat::Wild,
             PatternKind::Var(n) => Pat::Var(n.clone(), p.pos),
@@ -292,6 +302,7 @@ impl Checker {
         rest: Option<&(Name, Pos)>,
         back: &mut BackPatterns,
     ) -> Checked<Pat> {
+        let _levels = nest::levels(items.len())?;
         let mut list = match rest {
             None => Pat::Ctor(self.prelude_ctor("Nil"), Vec::new()),
             Some((n, _)) if &**n == "_" => Pat::Wild,
@@ -336,7 +347,10 @@ impl Checker {
             }
             _ if is_named => fail("E0503", pos, format!("the constructor `{short}` has no named fields")),
             _ => {
-                let fields = args.iter().map(|a| self.resolve_argument(locals, a, back)).collect::<Checked<Vec<_>>>()?;
+                let mut fields = Vec::with_capacity(args.len());
+                for a in args {
+                    fields.push(self.resolve_argument(locals, a, back)?);
+                }
                 let (arity, given) = (c.ctor().arity, fields.len());
                 if given != arity {
                     return fail("E0481", pos, format!("the constructor `{short}` has {arity} fields (the pattern has {given})"));
@@ -357,6 +371,7 @@ impl Checker {
 
     /// Matches the value named `value` with a pattern: `success`, or the value named `failure`.
     fn match_code(&mut self, value: &Name, pattern: &Pat, success: ExprRef, failure: &Name, pos: Pos) -> ExprRef {
+        let Some(_level) = nest::enter() else { return success };
         let var = |n: &Name| Expr::var(n.clone(), pos);
         match pattern {
             Pat::Wild => success,
@@ -409,7 +424,9 @@ impl Checker {
 
     // ---- case ----
 
+    #[inline(never)]
     fn expand_case(&mut self, locals: &mut Locals, value: ExprRef, arms: &[Arm], pos: Pos) -> Checked<ExprRef> {
+        let _levels = nest::levels(2)?;
         let mut back = BackPatterns { info: self.new_name("bi"), max: 0 };
         let mut resolved = Vec::new();
         for arm in arms {
@@ -599,6 +616,7 @@ impl Checker {
     // ---- destructuring ----
 
     /// Each variable of the pattern gets its own match, so that the value is taken apart only when it is used.
+    #[inline(never)]
     fn expand_destructuring(
         &mut self,
         locals: &mut Locals,
@@ -607,6 +625,7 @@ impl Checker {
         body: &ExprRef,
         pos: Pos,
     ) -> Checked<ExprRef> {
+        let _level = nest::level()?;
         let mut back = BackPatterns { info: "".into(), max: 0 };
         let pattern = self.resolve(locals, pattern, &mut back)?;
         check_vars_once(&pattern)?;
@@ -673,7 +692,9 @@ impl Checker {
         Ok(fields)
     }
 
+    #[inline(never)]
     fn expand_record(&mut self, locals: &mut Locals, items: &[(ExprRef, bool)], pos: Pos) -> Checked<ExprRef> {
+        let _level = nest::level()?;
         let [(first, _), rest @ ..] = items else { return fail("E0516", pos, "`#record(` needs a constructor name") };
         let c = self.form_ctor(locals, "record", first)?;
         let fields = self.form_fields(locals, "record", &c, rest)?;
@@ -689,7 +710,9 @@ impl Checker {
         Ok(if args.is_empty() { make } else { Expr::app(make, args, pos) })
     }
 
+    #[inline(never)]
     fn expand_copy(&mut self, locals: &mut Locals, items: &[(ExprRef, bool)], pos: Pos) -> Checked<ExprRef> {
+        let _levels = nest::levels(2)?;
         let [(first, _), (value, _), rest @ ..] = items else {
             return fail("E0519", pos, "write `#copy(` as `#copy(Constructor value (field expression)...)`");
         };
@@ -725,6 +748,7 @@ impl Checker {
     /// Marks the places in an expression whose values meet the annotation of the expression, if the annotation has a
     /// type `(has ...)` inside: the values there are converted (see `late.rs`).
     pub fn mark_coercions(&self, e: &ExprRef) -> ExprRef {
+        let Some(_level) = nest::enter() else { return e.clone() };
         let pos = e.pos;
         let kind = match &e.kind {
             ExprKind::Lambda(types, body) => ExprKind::Lambda(types.clone(), self.mark_coercions(body)),
@@ -757,6 +781,7 @@ impl Checker {
 
     /// Marks the items of a list literal: a chain of `Cons`, or the concatenation of a list of them.
     fn mark_items(&self, e: &ExprRef) -> ExprRef {
+        let Some(_level) = nest::enter() else { return e.clone() };
         let ExprKind::App(f, args) = &e.kind else { return e.clone() };
         let args = if let Some([x, rest]) = e.args_of("#prelude.Cons") {
             let x = self.mark_coercions(x);
@@ -771,6 +796,7 @@ impl Checker {
     }
 
     fn mark_chunks(&self, e: &ExprRef) -> ExprRef {
+        let Some(_level) = nest::enter() else { return e.clone() };
         match (&e.kind, e.args_of("#prelude.Cons")) {
             (ExprKind::App(f, _), Some([x, rest])) => {
                 Expr::app(f.clone(), vec![self.mark_items(x), self.mark_chunks(rest)], e.pos)
@@ -795,6 +821,7 @@ fn is_list_literal(e: &Expr) -> bool {
 
 /// Whether a type expression has a `(has name...)` inside.
 fn names_has_type(e: &ExprRef) -> bool {
+    let Some(_level) = nest::enter() else { return false };
     match &e.kind {
         ExprKind::App(f, args) => e.args_of("#has").is_some() || names_has_type(f) || args.iter().any(names_has_type),
         _ => false,
@@ -861,6 +888,7 @@ fn check_vars_once(p: &Pat) -> Checked<()> {
 
 /// A destructuring cannot fail to match.
 fn check_always_matches(p: &Pat, pos: Pos) -> Checked<()> {
+    let _level = nest::level()?;
     match p {
         Pat::Lit(l) => fail("E0500", l.pos, "a destructuring pattern cannot contain literals (use `case` when the value might not match)"),
         Pat::Back { .. } => fail("E0504", pos, "a list pattern can fail to match, so it cannot destructure (use `case`)"),

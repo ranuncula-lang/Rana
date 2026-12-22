@@ -200,9 +200,13 @@ impl Compiler<'_> {
         })
     }
 
+    #[inline(never)]
     fn list(&mut self, items: &[CoreRef]) -> Result<List, Error> {
-        let items = items.iter().map(|c| self.code(c)).collect::<Result<Vec<_>, _>>()?;
-        Ok(self.program.list(&items))
+        let mut codes = Vec::with_capacity(items.len());
+        for item in items {
+            codes.push(self.code(item)?);
+        }
+        Ok(self.program.list(&codes))
     }
 
     /// Compiles what is inside a new frame with these variables.

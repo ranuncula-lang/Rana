@@ -131,6 +131,7 @@ impl Prelude {
     }
 
     fn load_once(&self, case: &Case, sources: &mut Sources, parsed: impl FnOnce()) -> Result<Loaded, Failed> {
+        nest::start();
         let Case { texts, base, mode } = case;
         let first = sources.len();
         let Project { namespaces, entry, mut warnings } = project::read(texts, base, sources)?;
@@ -142,7 +143,8 @@ impl Prelude {
         tree.base = base.as_str().into();
         parsed();
         let mut checker = self.checker.clone();
-        let result = checker.check_program(tree).and_then(|outcome| nest::check().map(|()| outcome));
+        let result = checker.check_program(tree);
+        let result = nest::check().and(result);
         warnings.extend(checker.warnings.iter().cloned());
         let outcome = match result {
             Ok(outcome) => outcome,
@@ -158,9 +160,8 @@ impl Prelude {
     /// The code of a checked program.
     pub fn compile(&self, loaded: &Loaded) -> Result<Program, Error> {
         let mut optimizer = Optimizer::new(&loaded.checker, &self.code);
-        let program = compile::compile(&loaded.checker, &loaded.outcome, &mut optimizer)?;
-        nest::check()?;
-        Ok(program)
+        let program = compile::compile(&loaded.checker, &loaded.outcome, &mut optimizer);
+        nest::check().and(program)
     }
 
     /// If the program checks once the right side of the binding `name: Type ...` at or before `error` is in

@@ -6,6 +6,7 @@ use super::names::PRELUDE;
 use super::state::*;
 use super::tree::*;
 use super::types::*;
+use crate::nest;
 use std::rc::Rc;
 
 const DIFFERENT_LINES: &str = "the lines of `do` have different types";
@@ -106,6 +107,7 @@ impl Checker {
 
     /// Whether `t` is a type variable, or one applied to types.
     fn head_is_unknown(&mut self, t: TypeId) -> bool {
+        let Some(_level) = nest::enter() else { return true };
         match self.types.view(t) {
             Type::App(f, _) => self.head_is_unknown(f),
             node => matches!(node, Type::Var(_)),
@@ -149,6 +151,7 @@ impl Checker {
 
     /// The code that turns a value of the type `from` into one of the type `to`.
     fn coerce(&mut self, from: TypeId, to: TypeId, code: CoreRef, site: Site) -> Checked<CoreRef> {
+        let _level = nest::level()?;
         if !self.has_inside(to) || self.types.is_var(from) {
             self.flow_at(to, from, site.pos, DOES_NOT_FIT)?;
             return Ok(code);
@@ -160,7 +163,7 @@ impl Checker {
             (Type::Con(d1, _), Type::Con(d2, _)) if self.is_has_type(d1) && self.is_has_type(d2) => {
                 self.narrow(d1, d2, code, site)
             }
-            (_, Type::Con(d, _)) if self.is_has_type(d) => Ok(self.pack(from, d, code, site)),
+            (_, Type::Con(d, _)) if self.is_has_type(d) => self.pack(from, d, code, site),
             (Type::Con(d1, _), Type::Con(d2, _)) if d1 == d2 => match self.conversion_inside(d1, from, to) {
                 Some((helper, ty)) => self.coerce_inside(&helper, ty, from, to, code, site),
                 None => self.flow_at(to, from, site.pos, DOES_NOT_FIT).map(|_| code),
@@ -187,21 +190,21 @@ impl Checker {
     }
 
     /// A value with its implementations.
-    fn pack(&mut self, from: TypeId, to: DeclId, code: CoreRef, site: Site) -> CoreRef {
+    fn pack(&mut self, from: TypeId, to: DeclId, code: CoreRef, site: Site) -> Checked<CoreRef> {
         let mut fields = vec![code];
         for g in self.has_groups(to) {
             let declared = self.groups[g].ty;
             let instance = self.instantiate_type(declared);
             for hole in self.types.holes(declared) {
                 let var = instance.var(hole).expect("a hole of the declaration");
-                self.types.unify(var, from).expect("a new variable");
+                self.unify_fitting(var, from)?;
             }
             let p = self.new_placeholder(Some(g), instance.ty, site.pos, site.depth);
             self.placeholders[p].packing = Some(Packing { has: to, value: from });
             self.current.pending.push(p);
             fields.push(self.hole_of(p));
         }
-        Core::prim(format!("#has-pack:{}", fields.len()), fields, site.pos)
+        Ok(Core::prim(format!("#has-pack:{}", fields.len()), fields, site.pos))
     }
 
     /// The function of the prelude that converts the values inside a type, with its type if the declared one does not

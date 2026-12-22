@@ -24,6 +24,8 @@ use std::rc::Rc;
 
 /// The largest code (in nodes) that is inlined or copied.
 const MAX_SIZE: usize = 40;
+/// What a call of `simplify` counts for `nest::work`: with this, the largest code takes about 3 GB.
+const SIMPLIFY_WORK: u64 = 25;
 /// How often code that comes from inlining is inlined into again.
 const MAX_DEPTH: usize = 4;
 const ROUNDS: usize = 3;
@@ -106,6 +108,7 @@ impl<'a> Optimizer<'a> {
 
     /// Replaces the holes. What fills one can be used in several places, so its variables are renamed.
     fn fill(&mut self, code: &CoreRef) -> CoreRef {
+        let Some(_level) = nest::enter() else { return code.clone() };
         match &**code {
             Core::Hole(h) => match self.checker.holes[*h].clone() {
                 Some(filling) => {
@@ -120,6 +123,7 @@ impl<'a> Optimizer<'a> {
 
     /// A copy with new variables.
     fn rename(&mut self, code: &CoreRef, names: &mut HashMap<LocalId, LocalId>) -> CoreRef {
+        let Some(_level) = nest::enter() else { return code.clone() };
         let new_name = |o: &mut Self, names: &mut HashMap<_, _>, id: LocalId| {
             let new = o.new_local();
             names.insert(id, new);
@@ -147,6 +151,7 @@ impl<'a> Optimizer<'a> {
     // ---- the simplifier ----
 
     fn simplify(&mut self, code: &CoreRef, subst: &Subst, depth: usize) -> CoreRef {
+        nest::work(SIMPLIFY_WORK);
         let Some(_level) = nest::enter() else { return code.clone() };
         match &**code {
             Core::Local(id, _) => subst.get(id).unwrap_or(code).clone(),
@@ -303,7 +308,6 @@ fn parts(code: &Core) -> impl Iterator<Item = &CoreRef> {
 
 /// The code with each part replaced. Code without parts stays the same object.
 fn map_parts(code: &CoreRef, mut f: impl FnMut(&CoreRef) -> CoreRef) -> CoreRef {
-    let Some(_level) = nest::enter() else { return code.clone() };
     let new = match &**code {
         Core::Lam(params, body) => Core::Lam(params.clone(), f(body)),
         Core::App(g, args, pos) => {
@@ -333,7 +337,7 @@ fn size(code: &Core) -> usize {
     fn count(code: &Core, n: &mut usize) {
         if *n <= MAX_SIZE {
             *n += 1;
-            parts(code).for_each(|p| count(p, n));
+            parts(code).for_each(|p| count(p, n)); // at most MAX_SIZE levels
         }
     }
     let mut n = 0;
@@ -403,6 +407,7 @@ fn uses_of(code: &Core, id: LocalId) -> usize {
 
 /// Replaces variables, without simplifying.
 fn replace(code: &CoreRef, subst: &HashMap<LocalId, CoreRef>) -> CoreRef {
+    let Some(_level) = nest::enter() else { return code.clone() };
     match &**code {
         Core::Local(id, _) => subst.get(id).unwrap_or(code).clone(),
         _ => map_parts(code, |c| replace(c, subst)),

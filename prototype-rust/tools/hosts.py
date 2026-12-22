@@ -15,6 +15,7 @@ names = sorted(n for n in os.listdir("cases") if n.endswith(".rana") or os.path.
 cases = {n: read_case(f"cases/{n}") for n in names}
 
 config = wasmtime.Config()
+config.max_wasm_stack = 2 << 20  # not less than a browser has: see src/nest.rs
 engine = wasmtime.Engine(config)
 module = wasmtime.Module.from_file(engine, wasm)
 assert not module.imports

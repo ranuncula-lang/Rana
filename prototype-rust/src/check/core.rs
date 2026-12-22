@@ -4,6 +4,7 @@
 use super::arena::ids;
 use super::types::Name;
 use crate::diag::Pos;
+use crate::nest::Drops;
 use std::rc::Rc;
 
 ids! {
@@ -54,7 +55,46 @@ pub struct HandlerArm {
     pub wrap: bool,
 }
 
+thread_local! {
+    static DROPS: Drops<Core> = const { Drops::new() };
+}
+
+impl Drop for Core {
+    fn drop(&mut self) {
+        self.each_part_mut(|part| {
+            // a part that is used elsewhere stays
+            if let Some(part) = Rc::get_mut(part).filter(|p| !p.is_leaf()) {
+                let part = std::mem::replace(part, Core::Lit(Literal::Float(0)));
+                DROPS.with(|drops| drops.add(part));
+            }
+        });
+    }
+}
+
 impl Core {
+    fn is_leaf(&self) -> bool {
+        !matches!(self, Core::Lam(..) | Core::App(..) | Core::Let(..) | Core::Match(..) | Core::Handle(..))
+    }
+
+    fn each_part_mut(&mut self, mut f: impl FnMut(&mut CoreRef)) {
+        match self {
+            Core::Lam(_, body) => f(body),
+            Core::App(head, args, _) | Core::Match(head, args, _) => {
+                f(head);
+                args.iter_mut().for_each(f);
+            }
+            Core::Let(bindings, body) => {
+                bindings.iter_mut().for_each(|(_, value)| f(value));
+                f(body);
+            }
+            Core::Handle(computation, arms, _) => {
+                f(computation);
+                arms.iter_mut().for_each(|a| f(&mut a.code));
+            }
+            _ => (),
+        }
+    }
+
     /// The application of a built-in.
     pub fn prim(name: impl Into<Name>, args: Vec<CoreRef>, pos: Pos) -> CoreRef {
         Core::App(Core::Prim(name.into(), pos).into(), args, pos).into()

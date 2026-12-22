@@ -6,7 +6,7 @@ use rana_machine::cases::Case;
 use rana_machine::diag::Error;
 use rana_machine::driver::{self, Mode};
 use rana_machine::run::{capture_sources, Answer};
-use rana_machine::{machine::Machine, programs, project};
+use rana_machine::{machine::Machine, nest, programs, project};
 use std::cell::RefCell;
 
 #[derive(Default)]
@@ -48,6 +48,13 @@ pub extern "C" fn run(letter: u32, n: i32, check: u32) -> i32 {
     }
     LAST.with(|l| *l.borrow_mut() = last);
     code
+}
+
+/// Change how deep the walks of `rana_machine::nest` may go. The limit that the module starts with is for a host with
+/// a stack of 1 MiB for calls, such as a browser. Wasmtime has 512 KiB, unless `max-wasm-stack` says otherwise.
+#[no_mangle]
+pub extern "C" fn set_nest_limit(steps: usize) {
+    nest::set_limit(steps);
 }
 
 /// Make room for `len` bytes of input, which the host then writes at the result.

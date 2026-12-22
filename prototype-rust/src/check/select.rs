@@ -8,6 +8,7 @@ use super::names::last_part;
 use super::state::*;
 use super::tree::Pos;
 use super::types::*;
+use crate::nest;
 
 /// An implementation can need others, which need others, up to this depth.
 const MAX_DEPTH: usize = 64;
@@ -58,6 +59,7 @@ impl Checker {
         inside: Option<ImplId>,
         arguments: &mut Vec<Need>,
     ) -> Checked<()> {
+        let _level = nest::level()?;
         let Placeholder { group, ty, pos, .. } = self.placeholders[p];
         let group = group.expect("a use of a name with implementations");
         if let Some(own) = inside {
@@ -231,6 +233,7 @@ impl Checker {
 
     /// Fills the placeholder with the implementation. Gives new placeholders for the implementations it needs.
     fn choose(&mut self, p: PlaceholderId, chosen: ImplId, inside: Option<ImplId>) -> Checked<Vec<PlaceholderId>> {
+        let _level = nest::level()?;
         if self.impls[chosen].state == ImplState::Pending {
             self.finish_implementation(chosen)?;
         }
@@ -242,7 +245,7 @@ impl Checker {
         let Placeholder { hole, ty, pos, dicts, depth, packing, .. } = self.placeholders[p];
         let scheme = self.impls[chosen].scheme.clone();
         let instance = self.instantiate(self.current.level, &scheme);
-        self.types.unify(instance.ty, ty).expect("an implementation that matches");
+        self.unify_fitting(instance.ty, ty)?;
         if is_known && !instance.needs.is_empty() && depth + 1 > MAX_DEPTH {
             let name = &self.groups[instance.needs[0].0].name;
             return fail("E0462", pos, format!("resolving the implementation of `{name}` does not terminate (the type required by the implementation is not smaller than the original type)"));
@@ -264,7 +267,7 @@ impl Checker {
         let Placeholder { ty, pos, group, .. } = self.placeholders[p];
         let Implementation { scheme, generics, rigids, .. } = self.impls[own].clone();
         let instance = self.instantiate_type(scheme.ty);
-        self.types.unify(instance.ty, ty).expect("an implementation that matches");
+        self.unify_fitting(instance.ty, ty)?;
         for (g, r) in generics.iter().zip(rigids) {
             if instance.var(*g).is_some_and(|v| self.types.prune(v) != r) {
                 let name = &self.groups[group.expect("a use of a name with implementations")].name;
@@ -277,6 +280,7 @@ impl Checker {
 
     /// Resolves the placeholders in the body of an implementation, which gives the implementations it needs.
     pub fn finish_implementation(&mut self, id: ImplId) -> Checked<()> {
+        let _levels = nest::levels(2)?;
         if self.impls[id].state != ImplState::Pending {
             return Ok(());
         }

@@ -4,6 +4,7 @@ use super::names::*;
 use super::state::*;
 use super::tree::*;
 use super::types::Name;
+use crate::nest;
 
 /// The names in an expression that are not bound inside it, the last one first.
 ///
@@ -22,6 +23,7 @@ struct Walk {
 
 impl Walk {
     fn expr(&mut self, e: &Expr) {
+        let Some(_level) = nest::enter() else { return };
         match &e.kind {
             ExprKind::Var(n) => {
                 let inserted = after(PRELUDE, n).or_else(|| after("#extern:", n)).is_some();
@@ -134,6 +136,7 @@ struct Search {
 
 impl Search {
     fn visit(&mut self, node: usize) {
+        let Some(_level) = nest::enter() else { return };
         let order = self.next;
         self.next += 1;
         self.order[node] = Some(order);

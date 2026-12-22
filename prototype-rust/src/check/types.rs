@@ -7,6 +7,7 @@
 //! unfolded one level into the function that takes an arm for each constructor: `arm1 -> arm2 -> ... -> r`.
 
 use super::arena::{ids, Arena, Id};
+use crate::nest;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -188,6 +189,10 @@ impl Types {
     /// The type that `t` stands for: links of bound variables are followed (and shortened), and an application of a
     /// variable that is bound to a type name becomes that named type.
     pub fn prune(&mut self, t: TypeId) -> TypeId {
+        if !matches!(self.nodes[t], Type::Var(Variable { link: Some(_), .. }) | Type::App(..)) {
+            return t;
+        }
+        let Some(_level) = nest::enter() else { return t };
         match self.nodes[t] {
             Type::Var(Variable { link: Some(next), .. }) => {
                 let end = self.prune(next);
@@ -328,6 +333,7 @@ impl Types {
 
     /// `seen`: the pairs that are already unified or being unified.
     fn unify_in(&mut self, seen: &mut Pairs, a: TypeId, b: TypeId) -> Unified {
+        let Some(_level) = nest::enter() else { return Err(Mismatch) };
         let (a, b) = (self.prune(a), self.prune(b));
         let (ta, tb) = (self.nodes[a].clone(), self.nodes[b].clone());
         if ta.is_composite() && tb.is_composite() && !seen.insert((a, b)) {
@@ -368,6 +374,7 @@ impl Types {
     }
 
     fn adjust(&mut self, v: TypeId, level: Level, t: TypeId, seen: &mut HashSet<TypeId>) -> Unified {
+        let Some(_level) = nest::enter() else { return Err(Mismatch) };
         let t = self.prune(t);
         if t == v {
             return Err(Mismatch);
@@ -409,6 +416,7 @@ impl Types {
 
     /// Splits a row into the given effect and the rest.
     fn take_effect(&mut self, effect: DeclId, row: TypeId) -> Result<(TypeId, TypeId), Mismatch> {
+        let Some(_level) = nest::enter() else { return Err(Mismatch) };
         let row = self.prune(row);
         match self.nodes[row].clone() {
             Type::Row(l, rest) => {
@@ -433,6 +441,7 @@ impl Types {
     /// Places a value of the type `actual` where `expected` is expected. A function cannot be placed at a sum type;
     /// a sum type value at a function type is checked by unfolding. The direction is reversed at arguments.
     pub fn unify_flow(&mut self, expected: TypeId, actual: TypeId) -> Unified {
+        let Some(_level) = nest::enter() else { return Err(Mismatch) };
         match (self.view(expected), self.view(actual)) {
             (Type::Con(d, _), Type::Fun(..)) if self.decls[d].is_sum => Err(Mismatch),
             (Type::Fun(a1, b1), Type::Fun(a2, b2)) => {
@@ -449,6 +458,7 @@ impl Types {
     /// Matches an annotation against the type of its definition. A sum type of the annotation can be defined by the
     /// function it unfolds to, whose result `r` is then rigid.
     pub fn unify_annotation(&mut self, expected: TypeId, actual: TypeId) -> Unified {
+        let Some(_level) = nest::enter() else { return Err(Mismatch) };
         match (self.view(expected), self.view(actual)) {
             (Type::Fun(a1, b1), Type::Fun(a2, b2)) => {
                 self.unify_flow(a2, a1)?;
@@ -487,6 +497,7 @@ impl Types {
 
     /// The body of a type definition with its parameters replaced.
     pub fn apply_params(&mut self, t: TypeId, args: &[TypeId]) -> TypeId {
+        let Some(_level) = nest::enter() else { return t };
         let t = self.prune(t);
         match self.nodes[t].clone() {
             Type::Param(i) => args[i],
@@ -518,6 +529,7 @@ impl Types {
     }
 
     fn each_leaf_in(&mut self, t: TypeId, seen: &mut HashSet<TypeId>, f: &mut impl FnMut(&Self, TypeId)) {
+        let Some(_level) = nest::enter() else { return };
         let t = self.prune(t);
         let node = &self.nodes[t];
         if node.is_composite() {
@@ -561,6 +573,7 @@ impl Types {
     }
 
     fn generic_vars_in(&mut self, t: TypeId, seen: &mut HashSet<TypeId>, vars: &mut Vec<TypeId>) {
+        let Some(_level) = nest::enter() else { return };
         let t = self.prune(t);
         if !seen.insert(t) {
             return;
@@ -608,6 +621,7 @@ impl Types {
         done: &mut HashMap<TypeId, TypeId>,
         f: &mut impl FnMut(&mut Self, TypeId) -> Option<TypeId>,
     ) -> TypeId {
+        let Some(_level) = nest::enter() else { return t };
         let t = self.prune(t);
         if let Some(other) = f(self, t) {
             return other;
@@ -664,6 +678,7 @@ impl Types {
         seen: &mut Pairs,
         same_var: &mut impl FnMut(TypeId, TypeId) -> bool,
     ) -> bool {
+        let Some(_level) = nest::enter() else { return false };
         let (a, b) = (self.prune(a), self.prune(b));
         let (ta, tb) = (self.nodes[a].clone(), self.nodes[b].clone());
         if ta.is_composite() && tb.is_composite() && !seen.insert((a, b)) {
@@ -694,6 +709,7 @@ impl Types {
     }
 
     fn shape_in(&mut self, t: TypeId, found: &mut Shapes) -> usize {
+        let Some(_level) = nest::enter() else { return 0 };
         let t = self.prune(t);
         if let Some(n) = found.seen.get(&t) {
             return *n;
@@ -751,6 +767,7 @@ struct Printer<'a> {
 impl Printer<'_> {
     fn show(&mut self, t: TypeId, place: Place) -> String {
         let t = self.types.prune(t);
+        let Some(_level) = nest::enter() else { return "...".to_string() };
         let node = self.types.nodes[t].clone();
         if self.budget == 0 && node.is_composite() {
             return "...".to_string();

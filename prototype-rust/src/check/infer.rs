@@ -10,6 +10,7 @@ use super::state::*;
 use super::tree::*;
 use super::types::*;
 use crate::diag::Error;
+use crate::nest;
 use crate::num::Q;
 
 /// The type and the code of an expression.
@@ -41,7 +42,10 @@ fn is_operator(name: &str) -> bool {
 }
 
 impl Checker {
+    // The functions that call `infer` are not inlined into it: a browser has little space for calls (see `nest.rs`).
+
     pub fn infer(&mut self, e: &Expr) -> Checked<Typed> {
+        let _level = nest::level()?;
         match &e.kind {
             ExprKind::Var(name) => self.infer_name(name, e.pos),
             ExprKind::Lit(l) => {
@@ -85,6 +89,7 @@ impl Checker {
 
     // ---- names ----
 
+    #[inline(never)]
     fn infer_name(&mut self, name: &Name, pos: Pos) -> Checked<Typed> {
         if name.starts_with("%0") {
             return fail("E0401", pos, format!("`{name}`: `%` must be followed by a decimal number without a leading 0"));
@@ -224,6 +229,7 @@ impl Checker {
 
     // ---- applications ----
 
+    #[inline(never)]
     fn infer_application(&mut self, f: &ExprRef, args: &[ExprRef], pos: Pos) -> Checked<Typed> {
         self.warn_exponent(f, args);
         let (head, f_code) = self.infer(f)?;
@@ -267,6 +273,7 @@ impl Checker {
     }
 
     /// Passes the arguments one by one, as long as the type of the head is known. True if all were passed.
+    #[inline(never)]
     fn pass_arguments(&mut self, app: &mut PendingApp) -> Checked<bool> {
         while let Some((arg, written)) = app.args.get(app.passed) {
             let (arg, pos) = (*arg, written.pos);
@@ -398,6 +405,7 @@ impl Checker {
 
     // ---- lambdas and bindings ----
 
+    #[inline(never)]
     fn infer_lambda(
         &mut self,
         params: &[TypeId],
@@ -412,6 +420,7 @@ impl Checker {
     }
 
     /// `x: value` in front of a body. Local bindings are not generalized.
+    #[inline(never)]
     fn infer_binding(&mut self, name: &Name, value: &Expr, body: &Expr, pos: Pos) -> Checked<Typed> {
         if self.space.is_some() && name.contains('.') && !name.starts_with('#') {
             return fail("E0449", pos, format!("the binding name `{name}` must not contain `.`"));
@@ -431,6 +440,7 @@ impl Checker {
     }
 
     /// `{ }`: bindings that see each other in any order.
+    #[inline(never)]
     fn infer_block(&mut self, defs: &[LocalDef], body: &Expr) -> Checked<Typed> {
         defs.iter().for_each(|d| self.warn_local_hides(&d.name, d.pos));
         let outer = self.current.level;
@@ -481,6 +491,7 @@ impl Checker {
     // ---- name @Type ----
 
     /// The holes of the declaration of the name are the types after `@`.
+    #[inline(never)]
     fn infer_at(&mut self, e: &Expr, ty: &ExprRef, pos: Pos) -> Checked<Typed> {
         let mut types = vec![ty];
         let mut e = e;
@@ -528,6 +539,7 @@ impl Checker {
     // ---- what is decided at the end of the definition ----
 
     /// `x <- e` in a `do`: a Result may have to become an operation of `Fail` (see `finish_do_binds`).
+    #[inline(never)]
     fn infer_do_bind(&mut self, x: &Expr) -> Checked<Typed> {
         let (ty, code) = self.infer(x)?;
         let undecided = match self.types.view(ty) {
@@ -544,6 +556,7 @@ impl Checker {
     }
 
     /// A value at a place whose type may be a `(has ...)` type (see `finish_coercions`).
+    #[inline(never)]
     fn infer_coercion(&mut self, x: &ExprRef, pos: Pos) -> Checked<Typed> {
         let (x, is_do_bind) = match x.args_of("#dobind") {
             Some([y]) => (y, true),

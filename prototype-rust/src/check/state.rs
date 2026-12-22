@@ -6,6 +6,7 @@ use super::names::Space;
 use super::tree::{ExprRef, Extern, Pos, SumType};
 use super::types::*;
 use crate::diag::{Error, Kind, Warning};
+use crate::nest;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
 use std::rc::Rc;
@@ -574,6 +575,7 @@ impl Checker {
     }
 
     fn open_rows_at(&mut self, is_result: bool, t: TypeId) -> TypeId {
+        let Some(_level) = nest::enter() else { return t };
         let t = self.types.prune(t);
         match self.types.view(t) {
             Type::Fun(a, b) => {
@@ -619,6 +621,7 @@ impl Checker {
         seen: &mut HashSet<TypeId>,
         seen_again: &mut HashSet<TypeId>,
     ) {
+        let Some(_level) = nest::enter() else { return };
         let t = self.types.prune(t);
         let node = self.types.view(t);
         if matches!(node, Type::Var(_)) {
@@ -631,6 +634,7 @@ impl Checker {
     }
 
     fn close_rows_at(&mut self, is_result: bool, t: TypeId, once: &HashMap<TypeId, bool>) {
+        let Some(_level) = nest::enter() else { return };
         match self.types.view(t) {
             Type::Fun(a, b) => {
                 self.close_rows_at(!is_result, a, once);
@@ -655,11 +659,20 @@ impl Checker {
 
     // ---- unification, with the error of a mismatch ----
 
+    /// `unify` for types that are known to fit: only the limit of the nesting is an error.
+    pub fn unify_fitting(&mut self, a: TypeId, b: TypeId) -> Checked<()> {
+        let unified = self.types.unify(a, b);
+        nest::check()?;
+        unified.expect("types that fit");
+        Ok(())
+    }
+
     /// `what` begins the message.
     pub fn unify_at(&mut self, a: TypeId, b: TypeId, pos: Pos, what: impl Display) -> Checked<()> {
         if self.types.unify(a, b).is_ok() {
             return Ok(());
         }
+        nest::check()?;
         let [a, b] = self.show_both(a, b);
         fail("E0402", pos, format!("{what}: `{a}` and `{b}` do not match"))
     }
@@ -668,6 +681,7 @@ impl Checker {
         if self.types.unify_flow(expected, actual).is_ok() {
             return Ok(());
         }
+        nest::check()?;
         let hint = match (self.types.view(expected), self.types.view(actual)) {
             (Type::Con(d, _), Type::Fun(..)) if self.types.decls[d].is_sum => {
                 " (a function value becomes a sum type value only when checked against a sum type annotation)"
@@ -685,6 +699,7 @@ impl Checker {
         if self.types.unify_annotation(annotation, actual).is_ok() {
             return Ok(());
         }
+        nest::check()?;
         let result = self.types.split_function(annotation).1;
         let hint = match self.types.view(result) {
             Type::Con(d, _) if self.types.decls[d].is_sum => {

@@ -7,6 +7,7 @@
 
 use super::core::Literal;
 use super::types::Name;
+use crate::nest::{self, Drops};
 use std::rc::Rc;
 
 pub use crate::diag::Pos;
@@ -88,6 +89,19 @@ pub enum PatternArg {
     Field(Name, Pos, Option<Pattern>),
 }
 
+thread_local! {
+    static DROPS: Drops<ExprKind> = const { Drops::new() };
+}
+
+impl Drop for Expr {
+    fn drop(&mut self) {
+        if !matches!(self.kind, ExprKind::Var(_) | ExprKind::Lit(_)) {
+            let kind = std::mem::replace(&mut self.kind, ExprKind::Lit(Literal::Float(0)));
+            DROPS.with(|drops| drops.add(kind));
+        }
+    }
+}
+
 impl Expr {
     pub fn new(kind: ExprKind, pos: Pos) -> ExprRef {
         Rc::new(Expr { kind, pos })
@@ -128,6 +142,7 @@ impl Expr {
 impl Pattern {
     /// Adds the names that the pattern binds.
     pub fn add_names(&self, names: &mut Vec<Name>) {
+        let Some(_level) = nest::enter() else { return };
         match &self.kind {
             PatternKind::Wild | PatternKind::Lit(_) => (),
             PatternKind::Var(n) => names.push(n.clone()),

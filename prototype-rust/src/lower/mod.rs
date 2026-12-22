@@ -198,7 +198,7 @@ impl Lowering {
 
     /// The items of a namespace, or of the prelude without a path.
     fn items(&mut self, outer: &Aliases, path: Option<&[Name]>, items: Vec<Item>) -> Lowered<Vec<tree::Item>> {
-        let _level = nest::level()?;
+        let _levels = nest::levels(2)?;
         let aliases = self.aliases(outer, &items)?;
         let mut out = Vec::new();
         // what types and effects put in the namespaces of their names
@@ -444,6 +444,7 @@ impl Lowering {
 }
 
 fn flatten(prefix: &str, item: tree::Item, out: &mut Vec<tree::Item>) {
+    let Some(_level) = nest::enter() else { return };
     match item.kind {
         ItemKind::Namespace(ns) => {
             let prefix = format!("{prefix}{}.", ns.name);
@@ -479,6 +480,7 @@ fn lift_types(item: Item) -> Vec<Item> {
 }
 
 fn rename(ty: &mut Type, from: &str, to: &Name) {
+    let Some(_level) = nest::enter() else { return };
     match ty {
         Type::Name(n) if &*n.name == from => n.name = to.clone(),
         Type::App(head, args, _) => {
