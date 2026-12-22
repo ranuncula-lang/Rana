@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Measure the prototype against the released Rana and check that all hosts give the same results.
 
-usage: measure.py RANA WASMTIME [REPEAT]
+usage: measure.py RANA WASMTIME [REPEAT] [PROGRAMS]
   RANA      bin/rana of the unpacked release (the JVM version)
   WASMTIME  the wasmtime command
+  PROGRAMS  letters: A to D (built in programs.rs), F and R (fib32 and resume100k as the Scala version compiled them)
 Needs GNU time (/usr/bin/time) for the peak memory, Node.js with Playwright for the browser, and these builds:
   cargo build --release
   cargo build --release -p rana-machine-wasm --target wasm32-unknown-unknown
@@ -14,6 +15,8 @@ import hashlib, json, os, statistics, subprocess, sys, tempfile, time
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 rana, wasmtime = sys.argv[1:3]
 repeat = int(sys.argv[3]) if len(sys.argv) > 3 else 5
+letters = sys.argv[4] if len(sys.argv) > 4 else "FRABCD"
+compiled = {"F": "fib32", "R": "resume100k"}
 native = f"{here}/target/release/rana-machine"
 wasm = f"{here}/target/wasm32-unknown-unknown/release/rana_machine_wasm.wasm"
 # the settings of this machine for Java would add messages and time
@@ -35,11 +38,20 @@ def once(cmd):
 
 def on_wasmtime(letter, n, check=0, module=None):
     pre = ["--allow-precompiled", cwasm] if module == cwasm else [wasm]
+    if letter in compiled:
+        return [wasmtime, "run", "--invoke", "run_compiled"] + pre + [str("FR".index(letter)), str(check)]
     return [wasmtime, "run", "--invoke", "run_int"] + pre + [str(ord(letter)), str(n), str(check)]
+
+
+def on_native(letter, n, check=0):
+    options = [f"--check-gc={check}"] if check else []
+    return [native] + options + ([f"{here}/programs/{compiled[letter]}.rir"] if letter in compiled else [letter, str(n)])
 
 
 def on_rana(letter, n):
     """the program of programs/ with this n"""
+    if letter in compiled:
+        return [rana, f"{here}/programs/{compiled[letter]}.rana"]
     name, full = {"A": ("fib32", 32), "B": ("sum", 1000000), "C": ("cycle", 1000000), "D": ("deep", 1000000)}[letter]
     text = open(f"{here}/programs/{name}.rana").read()
     path = f"{tmp}/{letter}{n}.rana"
@@ -51,19 +63,22 @@ def on_rana(letter, n):
 
 hosts = {
     "released Rana (JVM)": on_rana,
-    "native": lambda l, n: [native, l, str(n)],
+    "native": on_native,
     "Wasmtime": on_wasmtime,
     "Wasmtime, precompiled": lambda l, n: on_wasmtime(l, n, 0, cwasm),
 }
-programs = [("A", 1), ("A", 32), ("B", 1000000), ("C", 100000), ("C", 1000000), ("D", 1000000)]
-checked = [("A", 12), ("B", 500), ("C", 500), ("D", 500)]
+programs = [("F", 0), ("R", 0), ("A", 1), ("A", 32), ("B", 1000000), ("C", 100000), ("C", 1000000), ("D", 1000000)]
+programs = [p for p in programs if p[0] in letters]
+# the program, n and the interval of the checking mode
+checked = [("R", 0, 9973), ("A", 12, 1), ("B", 500, 1), ("C", 500, 1), ("D", 500, 1)]
+checked = [c for c in checked if c[0] in letters]
 
 runs = {}
 for _ in range(repeat):  # in turns, so that a slow phase of the machine meets all hosts
     for p in programs:
         for h, cmd in hosts.items():
             runs.setdefault((h, p), []).append(once(cmd(*p)))
-jobs = [[l, n, 0] for l, n in programs] + [[l, n, c] for l, n in checked for c in (0, 1)]
+jobs = [[l, n, 0] for l, n in programs] + [[l, n, c] for l, n, every in checked for c in (0, every)]
 browser = json.loads(subprocess.run(["node", f"{here}/tools/browser.cjs", wasm, str(repeat)], input=json.dumps(jobs),
                                     capture_output=True, text=True, check=True).stdout)
 name = f"Chromium {browser['version']}"
@@ -81,16 +96,16 @@ for p in programs:
 
 print("\nchecking mode of the garbage collector (results without / with)")
 ok = True
-for i, (l, n) in enumerate(checked):
+for i, (l, n, every) in enumerate(checked):
     in_browser = [{r["text"] for r in browser["runs"][len(programs) + 2 * i + c]} for c in (0, 1)]
-    others = [{once([native, l, str(n)] + ["--check-gc"] * c)[2], once(on_wasmtime(l, n, c))[2]} for c in (0, 1)]
+    others = [{once(on_native(l, n, c))[2], once(on_wasmtime(l, n, c))[2]} for c in (0, every)]
     same = len(set().union(*in_browser, *others)) == 1
     ok = ok and same
     print(f"  {l} {n}: {others[0]} {others[1]} {'same in all hosts' if same else 'DIFFERENT'}")
 sha = hashlib.sha256(open(wasm, "rb").read()).hexdigest()
 print(f"\nwasm {sha[:16]}, the same file in the browser: {sha == browser['sha256']}; "
       f"compile in the browser {statistics.median(browser['compileMs']):.1f} ms")
-for letter, n in programs[1:]:
-    r = subprocess.run([native, letter, str(n), "--stats"], capture_output=True, text=True)
+for letter, n in programs:
+    r = subprocess.run([native, "--stats"] + on_native(letter, n)[1:], capture_output=True, text=True)
     print(f"native {letter} {n}: {r.stderr.strip()}")
 sys.exit(not ok)

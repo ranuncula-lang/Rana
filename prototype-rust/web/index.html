@@ -1,7 +1,7 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Rana machine prototype</title>
-<p>Runs rana_machine.wasm (no imports) in this page. <button id="go">Run A to D</button></p>
+<p>Runs rana_machine.wasm (no imports) in this page. <button id="go">Run</button></p>
 <pre id="out"></pre>
 <script type="module">
 // Every run gets a fresh instance, so the size of its memory is the most that run used.
@@ -17,16 +17,17 @@ window.load = async () => {
 window.run = async (module, letter, n, check) => {
   const t = performance.now();
   const x = (await WebAssembly.instantiate(module, {})).exports;
-  const code = x.run(letter.charCodeAt(0), n, check);
+  // F and R: the programs that the Scala version compiled
+  const code = "FR".includes(letter) ? (x.run_compiled("FR".indexOf(letter), check), 0) : x.run(letter.charCodeAt(0), n, check);
   const ms = performance.now() - t;
-  const text = new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.text_ptr(), x.text_len()));
+  const text = new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.text_ptr(), x.text_len())).replace("output ", "");
   return { code, text, ms, memoryKiB: x.memory.buffer.byteLength / 1024, collections: Number(x.collections()) };
 };
 document.getElementById("go").onclick = async () => {
   const out = document.getElementById("out");
   const { module, compileMs, sha256 } = await load();
   out.textContent = `sha256 ${sha256}\ncompile ${compileMs.toFixed(1)} ms\n`;
-  for (const [letter, n] of [["A", 32], ["B", 1000000], ["C", 1000000], ["D", 1000000]]) {
+  for (const [letter, n] of [["F", 0], ["R", 0], ["A", 32], ["B", 1000000], ["C", 1000000], ["D", 1000000]]) {
     await new Promise(requestAnimationFrame);
     const r = await run(module, letter, n, 0);
     out.textContent += `${letter} ${n}: ${r.text}  ${r.ms.toFixed(1)} ms  ${r.memoryKiB} KiB\n`;

@@ -401,10 +401,16 @@ impl Machine {
 
     /// Run until the stack is empty.
     fn finish(&mut self) -> Result<(), Error> {
-        self.run_loop().map_err(|e| {
-            self.unwind();
-            *e
-        })
+        loop {
+            match self.run_steps() {
+                Ok(()) if self.stack.is_empty() && self.mode == Mode::Return => return Ok(()),
+                Ok(()) => {}
+                Err(e) => {
+                    self.unwind();
+                    return Err(*e);
+                }
+            }
+        }
     }
 
     /// Set the registers to call a built-in.
@@ -470,11 +476,22 @@ impl Machine {
         self.tmp.clear();
     }
 
-    fn run_loop(&mut self) -> Step {
+    /// Run until the stack is empty, or for some steps. A browser starts with quickly compiled code and takes the
+    /// optimized code only when a function is called again, so the loop must not run in one call. Counting only the
+    /// thunks keeps the other steps fast (in Wasmtime, counting all of them cost a third of the time of fib).
+    #[inline(never)]
+    fn run_steps(&mut self) -> Step {
+        let mut left = 1 << 14;
         loop {
             match self.mode {
                 Mode::Eval => self.eval_step()?,
-                Mode::Force => self.force_step()?,
+                Mode::Force => {
+                    self.force_step()?;
+                    left -= 1;
+                    if left == 0 {
+                        break;
+                    }
+                }
                 Mode::Return => match self.stack.pop() {
                     Some(f) => self.return_step(f)?,
                     None => return Ok(()),
@@ -483,6 +500,7 @@ impl Machine {
                 Mode::Finish => self.finish_step()?,
             }
         }
+        Ok(())
     }
 
     #[inline(always)]
