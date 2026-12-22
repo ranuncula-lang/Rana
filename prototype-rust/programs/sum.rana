@@ -1,0 +1,13 @@
+project { entry: Main.main, },
+
+range: \a b. case < b a
+  | True -> Nil
+  | False -> Cons a (range (+ a 1) b),
+
+sum: \acc xs. case xs
+  | Nil -> acc
+  | Cons x r -> case + acc x
+    | 0 -> sum 0 r
+    | s -> sum s r,
+
+main: Io.println (display (sum 0 (range 1 1000000))),

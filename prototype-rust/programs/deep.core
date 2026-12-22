@@ -1,0 +1,2 @@
+Main.count = (\v5000. (match (##Num.eq? v5000 rana.eval.) rana.eval. | (##Num.add rana.eval. (Main.count (##Num.sub v5000 rana.eval.)))))
+Main.main = (#Io.println (##Num.to-text (Main.count rana.eval.)))

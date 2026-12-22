@@ -1,0 +1,18 @@
+[workspace]
+members = []
+
+[package]
+name = "rana-machine"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Prototype: the abstract machine and garbage collector of Rana in Rust"
+
+[dependencies]
+num-bigint = { version = "0.4", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

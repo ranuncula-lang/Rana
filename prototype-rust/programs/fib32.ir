@@ -1,0 +1,2 @@
+Main.fib = (\1. (select (<PrimV> r0.0 <Small>) r0.0 | (<PrimV> (Main.fib (<PrimV> r0.0 <Small>)) (Main.fib (<PrimV> r0.0 <Small>))) | (<PrimV> (Main.fib (<PrimV> r0.0 <Small>)) (Main.fib (<PrimV> r0.0 <Small>)))))
+Main.main = (<PrimV> (<PrimV> (Main.fib <Small>)))

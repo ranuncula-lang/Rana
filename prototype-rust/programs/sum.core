@@ -1,0 +1,3 @@
+Main.range = (\v5013 v5014. (match (##Num.compare v5014 v5013) prelude:Nil | (Cons v5013 (Main.range (##Num.add v5013 rana.eval.) v5014)) | (Cons v5013 (Main.range (##Num.add v5013 rana.eval.) v5014))))
+Main.sum = (\v5018 v5019. (match v5019 v5018 | (\v5039 v5040. (let v5043 = (##Num.add v5018 v5039) in (match (##Num.eq? v5043 rana.eval.) (Main.sum rana.eval. v5040) | (Main.sum v5043 v5040))))))
+Main.main = (#Io.println (##Num.to-text (Main.sum rana.eval. (Main.range rana.eval. rana.eval.))))

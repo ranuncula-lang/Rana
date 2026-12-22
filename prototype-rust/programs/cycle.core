@@ -1,0 +1,2 @@
+Main.loop = (\v5014 v5015. (match (##Num.eq? v5014 rana.eval.) v5015 | (let v5021 = (let v5022 = (\v5023. (match (##Num.eq? v5023 rana.eval.) v5014 | (v5022 (##Num.sub v5023 rana.eval.)))) in (v5022 rana.eval.)) in (match (##Num.eq? v5021 rana.eval.) (Main.loop (##Num.sub v5014 rana.eval.) v5015) | (Main.loop (##Num.sub v5014 rana.eval.) v5021)))))
+Main.main = (#Io.println (##Num.to-text (Main.loop rana.eval. rana.eval.)))

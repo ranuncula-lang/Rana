@@ -1,0 +1,7 @@
+project { entry: Main.main, },
+
+count: \n. case n
+  | 0 -> 0
+  | _ -> + 1 (count (- n 1)),
+
+main: Io.println (display (count 1000000)),

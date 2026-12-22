@@ -1,0 +1,2 @@
+Main.fib = (\v4997. (match (##Num.compare v4997 rana.eval.) v4997 | (##Num.add (Main.fib (##Num.sub v4997 rana.eval.)) (Main.fib (##Num.sub v4997 rana.eval.))) | (##Num.add (Main.fib (##Num.sub v4997 rana.eval.)) (Main.fib (##Num.sub v4997 rana.eval.)))))
+Main.main = (#Io.println (##Num.to-text (Main.fib rana.eval.)))

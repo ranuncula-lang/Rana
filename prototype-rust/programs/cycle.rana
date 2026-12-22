@@ -1,0 +1,14 @@
+project { entry: Main.main, },
+
+loop: \n acc. case n
+  | 0 -> acc
+  | _ -> case {
+      go: \k. case k
+        | 0 -> n
+        | _ -> go (- k 1),
+      go 2,
+    }
+    | 0 -> loop (- n 1) acc
+    | r -> loop (- n 1) r,
+
+main: Io.println (display (loop 1000000 0)),
