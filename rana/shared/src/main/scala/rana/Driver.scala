@@ -92,7 +92,7 @@ object Driver:
       if e.key == "libs" && e.list.isEmpty then err(e.vpos, "E0617", "`libs` is a list of folders, such as `libs: [\"../geo-lib\"]`")
       if e.key == "spec" then
         val parts = e.value.split("\\.", -1).toList
-        val ok = e.list.isEmpty && (parts.length == 2 || parts.length == 3) && parts.forall(x => x.nonEmpty && x.forall(_.isDigit))
+        val ok = e.list.isEmpty && (parts.length == 2 || parts.length == 3) && parts.forall(x => x.nonEmpty && x.forall(c => c >= '0' && c <= '9'))
         if !ok then err(e.vpos, "E0610", "`spec` is a version such as `0.16` or `0.16.1`")
     }
     p.entries.filter(_.key == "spec").flatMap { e =>

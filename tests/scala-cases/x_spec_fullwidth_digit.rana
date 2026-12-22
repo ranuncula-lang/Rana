@@ -1,0 +1,3 @@
+;; error: E0610
+project { entry: Main.main, spec: ０, },
+main: 1,

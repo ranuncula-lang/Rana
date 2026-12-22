@@ -89,9 +89,9 @@ object NumLit:
           else
             val f = frac.getOrElse("")
             val mant = big.parse(intPart + f)
-            val e0 = exp.map(x => BigInt(x)).getOrElse(BigInt(0)) - f.length
+            val expVal = exp.map(x => BigInt(x)).getOrElse(BigInt(0))
             if big.isZero(mant) then N(Num.zero)
-            else if e0.abs > maxExponent then TooBig
+            else if expVal.abs > maxExponent then TooBig
             else
-              val e = e0.toInt
+              val e = (expVal - f.length).toInt
               N(sq(if e >= 0 then Num.ofBig(big.mul(mant, big.pow10(e))) else Num.make(mant, big.pow10(-e))))

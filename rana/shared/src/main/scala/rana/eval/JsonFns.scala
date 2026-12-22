@@ -146,7 +146,7 @@ object JsonFns:
       val e10 = exp - (fracEnd - fracStart)
       val neg = s.charAt(start) == '-'
       if mant.forall(_ == '0') then cs.of(cs.numberC, Num.zero)
-      else if math.abs(e10) > rana.syntax.NumLit.maxExponent then throw new TooBig
+      else if math.abs(exp) > rana.syntax.NumLit.maxExponent then throw new TooBig
       else if e10 == 0 && mant.length <= 18 then
         val v = java.lang.Long.parseLong(mant)
         cs.of(cs.numberC, Num.small(if neg then -v else v))

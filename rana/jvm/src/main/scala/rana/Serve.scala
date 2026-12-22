@@ -122,7 +122,7 @@ object Serve:
       (inst, o)
     }
     take() match { case x => pool.add(x) } // check that the code compiles before listening
-    // 30-second limit for receiving request headers (unless overridden by a system property)
+    // 30-second limit for receiving a request (headers and body), unless overridden by a system property
     if System.getProperty("sun.net.httpserver.maxReqTime") == null then
       System.setProperty("sun.net.httpserver.maxReqTime", "30")
     // computation runs on bounded daemon platform threads so heavy requests never starve virtual thread carriers

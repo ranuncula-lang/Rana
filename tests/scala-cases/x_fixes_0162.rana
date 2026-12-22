@@ -1,5 +1,9 @@
 ;; out: Err OutOfRange
 ;; out: Err OutOfRange
+;; out: True
+;; out: True
+;; out: True
+;; out: True
 ;; out: ok-lazy
 ;; out: ok-big
 ;; out: 50002
@@ -19,9 +23,15 @@ mk: Num -> Tree,
 mk: \n. case n | 0 -> L | n -> dup (mk (- n 1)),
 
 main: do {
-  ; #10: exponent limit 10000 and lazy expansion in Json.parse
+  ; #10: exponent limit 10000 (written exponent only) and lazy expansion in Json.parse
   Io.println (inspect (Json.parse "1e10001")),
   Io.println (inspect (Text.to-num "1e10001")),
+  lit: 1.5e-10000,
+  Io.println (inspect (= (Text.to-num "1.5e-10000") (Ok lit))),
+  Io.println (inspect (= (Json.parse "1.5e-10000") (Ok (Json.Number lit)))),
+  n: ^ 2 -10001,
+  Io.println (inspect (= (Text.to-num (display n)) (Ok n))),
+  Io.println (inspect (= (Json.parse (Json.write (Json.Number n))) (Ok (Json.Number n)))),
   Io.println (case Json.parse (cat "[" (cat (Text.join "," (List.repeat 200 "1e10000")) "]"))
     | Ok _ -> "ok-lazy"
     | Err _ -> "err"),

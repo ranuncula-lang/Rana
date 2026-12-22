@@ -308,7 +308,7 @@ private final class Lexer(src: Source, internal: Boolean, checkNames: Boolean = 
               while k < n && t(k) != '}' do k += 1
               if k >= n || k - (i + 3) < 1 || k - (i + 3) > 6 then bad()
               val hex = Cp.slice(t, i + 3, k)
-              if !hex.forall(c => Character.digit(c, 16) >= 0) then bad()
+              if !hex.forall(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) then bad()
               val cp = Integer.parseInt(hex, 16)
               if cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff) then bad()
               b.appendCodePoint(cp)
