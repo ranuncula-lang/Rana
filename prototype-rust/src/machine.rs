@@ -8,7 +8,9 @@
 //! function keeps the index of an object only in a local variable across `alloc`.
 
 use crate::code::{self, Code, CodeId, List, Lit, Prim, Program};
-use crate::heap::{kind, Heap, Id};
+use crate::heap::{kind, Heap, Id, MAX_SLOTS};
+use num_bigint::{BigInt, BigUint, Sign};
+use std::cmp::Ordering;
 use std::fmt;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,6 +170,7 @@ impl Machine {
             Val::Int(n) => n.to_string(),
             Val::Obj(id) => match self.heap.kind(id) {
                 kind::CON => self.ctors[(self.heap.aux(id) >> 16) as usize].name.to_string(),
+                kind::BIG => self.big(self.v).unwrap().to_string(),
                 _ => "<function>".to_string(),
             },
         }
@@ -522,15 +525,66 @@ impl Machine {
 
     #[inline(always)]
     fn call(&mut self, prim: Prim, a: Val, b: Val) -> Result<Val, Error> {
-        let (Val::Int(x), Val::Int(y)) = (a, b) else { return Err(Error::NotANumber) };
-        let r = match prim {
-            Prim::Add => x.checked_add(y),
-            Prim::Sub => x.checked_sub(y),
-            Prim::Mul => x.checked_mul(y),
-            Prim::Lt => return Ok(self.bool(x < y)),
-            Prim::Eq => return Ok(self.bool(x == y)),
-        };
-        r.map(Val::Int).ok_or(Error::Overflow)
+        if let (Val::Int(x), Val::Int(y)) = (a, b) {
+            let r = match prim {
+                Prim::Add => x.checked_add(y),
+                Prim::Sub => x.checked_sub(y),
+                Prim::Mul => x.checked_mul(y),
+                Prim::Lt => return Ok(self.bool(x < y)),
+                Prim::Eq => return Ok(self.bool(x == y)),
+            };
+            if let Some(n) = r {
+                return Ok(Val::Int(n));
+            }
+        }
+        self.call_big(prim, a, b)
+    }
+
+    /// The built-ins on integers that do not fit in i64, or whose result does not.
+    #[cold]
+    #[inline(never)]
+    fn call_big(&mut self, prim: Prim, a: Val, b: Val) -> Result<Val, Error> {
+        let (x, y) = (self.big(a)?, self.big(b)?);
+        // `x` and `y` are copies outside the heap: the allocation of the result may free `a` and `b`
+        match prim {
+            Prim::Add => self.integer(&(x + y)),
+            Prim::Sub => self.integer(&(x - y)),
+            Prim::Mul => self.integer(&(x * y)),
+            Prim::Lt => Ok(self.bool(x.cmp(&y) == Ordering::Less)),
+            Prim::Eq => Ok(self.bool(x == y)),
+        }
+    }
+
+    /// A copy of an integer as a big integer.
+    fn big(&self, v: Val) -> Result<BigInt, Error> {
+        match v {
+            Val::Int(n) => Ok(n.into()),
+            Val::Obj(id) if self.heap.kind(id) == kind::BIG => {
+                let digits = (0..self.heap.len(id)).flat_map(|i| {
+                    let w = self.heap.word(id, i);
+                    [w as u32, (w >> 32) as u32]
+                });
+                let sign = if self.heap.aux(id) == 1 { Sign::Minus } else { Sign::Plus };
+                Ok(BigInt::from_biguint(sign, BigUint::new(digits.collect())))
+            }
+            Val::Obj(_) => Err(Error::NotANumber),
+        }
+    }
+
+    /// The value of a big integer: a `BIG` object only if it does not fit in i64, so equal integers have one form.
+    fn integer(&mut self, n: &BigInt) -> Result<Val, Error> {
+        if let Ok(n) = i64::try_from(n) {
+            return Ok(Val::Int(n));
+        }
+        let (sign, digits) = n.to_u64_digits();
+        if digits.len() > MAX_SLOTS {
+            return Err(Error::Overflow);
+        }
+        let id = self.alloc(kind::BIG, (sign == Sign::Minus) as u32, digits.len());
+        for (i, d) in digits.into_iter().enumerate() {
+            self.heap.set(id, i, d);
+        }
+        Ok(Val::Obj(id))
     }
 
     #[inline(always)]
@@ -542,14 +596,19 @@ impl Machine {
     fn equal(&self, a: Val, b: Val) -> Result<bool, Error> {
         match (a, b) {
             (Val::Int(x), Val::Int(y)) => Ok(x == y),
-            _ => Err(Error::NotANumber),
+            _ => Ok(self.big(a)? == self.big(b)?),
         }
     }
 
-    fn number(&mut self, n: &num_bigint::BigInt) -> Id {
-        let n = i64::try_from(n).expect("a literal that fits in i64");
-        let id = self.alloc(kind::INT, 0, 1);
-        self.heap.set(id, 0, n as u64);
-        id
+    /// An object for a literal.
+    fn number(&mut self, n: &BigInt) -> Id {
+        match self.integer(n).expect("a literal that fits in the heap") {
+            Val::Obj(id) => id,
+            Val::Int(n) => {
+                let id = self.alloc(kind::INT, 0, 1);
+                self.heap.set(id, 0, n as u64);
+                id
+            }
+        }
     }
 }
