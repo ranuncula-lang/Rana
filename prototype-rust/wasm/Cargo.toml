@@ -1,0 +1,12 @@
+[package]
+name = "rana-machine-wasm"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Prototype: the exports of rana_machine.wasm"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rana-machine = { path = ".." }

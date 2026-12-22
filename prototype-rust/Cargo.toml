@@ -1,5 +1,5 @@
 [workspace]
-members = []
+members = ["wasm"]
 
 [package]
 name = "rana-machine"
@@ -16,6 +16,7 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 panic = "abort"
+strip = true
 
 # the tests keep the checks of a debug build (overflow, debug_assert)
 [profile.test]

@@ -42,3 +42,10 @@ version = "0.0.0"
 dependencies = [
  "num-bigint",
 ]
+
+[[package]]
+name = "rana-machine-wasm"
+version = "0.0.0"
+dependencies = [
+ "rana-machine",
+]
