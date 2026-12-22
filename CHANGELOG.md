@@ -1,0 +1,129 @@
+# Changelog
+
+Ranuncula and Rana share one version, `0.n.x` until 1.0. `n` goes up with a release that changes the language, and `x` goes back to 0. `x` goes up with a release that fixes only Rana and leaves the language unchanged.
+
+In this changelog, `Dnn`, `Nnn` and `A-n` are the numbers of design decisions and questions counted through all periods; `Ann` (such as A14-5) refers to the decisions cited in the specifications.
+
+## 0.16
+
+### 0.16.1
+- A host with characters outside ASCII is `InvalidUrl` (N165).
+
+### 0.16.0
+- Added URLs (A76) and dates and times (A77) to the standard library; see [URLs and dates and times](README.md#urls-and-dates-and-times).
+
+## 0.15
+
+### 0.15.1
+- The interactive REPL shows a `Fail` left in an input and goes on (N159).
+
+### 0.15.0
+- Source files end with `.rana` (they ended with `.rncl` before; see [Sources to load](README.md#sources-to-load)).
+- An entry may leave `Fail e` and `Random` to Rana, as `Io` and `Http` (A78; see [The entry](README.md#the-entry)).
+
+## 0.14
+
+### 0.14.0
+- Added JSON (A74; see [JSON](README.md#json)).
+- Added `Text.from-code-points`.
+- Allowed `_` inside lower-case names (`tag_name`, A74-d).
+
+## 0.13
+
+### 0.13.0
+- Added the network, the effect `Http` (A72), and servers: a program whose entry takes a `Request` and gives a `Response` runs with `rana serve`, or on Cloudflare Workers after `rana bundle --target workers` (A70); see [Network and servers](README.md#network-and-servers).
+
+## 0.12
+
+### 0.12.0
+- Changed the implementation and not the language: Rana is written in Scala 3 (A73), running on the JVM and in the browser as WebAssembly through Scala.js.
+- Updated [docs/reference.typ](docs/reference.typ) with how Rana is built and distributed and what the browser version needs. It also states that a program and its extensions share one standard input (P10), and that a standard extension may have internal functions and keep state that does not change results (P3, P7).
+- Development and releases moved to [ranuncula-lang/Rana](https://github.com/ranuncula-lang/Rana) (named Rana-Scala until the release of 0.12.0; `v0.12.0-rc.1` was made under that name).
+
+## 0.11
+
+### 0.11.1
+- Added to [docs/draft/ranuncula-0.11-reference.typ](docs/draft/ranuncula-0.11-reference.typ) what 0.11.0 left unsaid: constructors of the prelude are written by `inspect` in the positional form even with named fields (`Pair 1 "a"`, `Run 0 "" ""`; N138), the implementations of `Error`, `Run` and `Test` (N139), the section "Fail and Eff" (N140), and that `rana check` lists names in the order of their declarations.
+- Last OCaml release, kept at the tag `v0.11.1` of [ranuncula-lang/Ranuncula](https://github.com/ranuncula-lang/Ranuncula) (archived).
+
+### 0.11.0
+- Reference kept in [docs/draft/ranuncula-0.11-reference.typ](docs/draft/ranuncula-0.11-reference.typ) (replaces the 0.1 reference and 0.2–0.10 specifications).
+- Allowed the left side of an implementation to be a full name, `Geo.area @Hex: ...`, so a type can implement a name declared in another namespace (A71; aliases are expanded, a private name or a value that is not declared with holes is an error, and the orphan rule is the same as for short names).
+- Reviewed the standard library (A68):
+  - Added six common names (`flatten`, `collect`, `get-or`, `empty?`, `reverse`, `cat`) and removed the namespace functions that did the same.
+  - Renamed `has?` to `contains?`, `Map.has?` to `Map.contains-key?`, `map-index` to `map-with-index`, `Map.to-list` to `Map.to-pairs`, `Bytes.to-list` to `Bytes.to-nums`, and `Pair.fst` / `Pair.snd` to the fields `Pair.first` / `Pair.second`.
+  - `+` adds only numbers (texts are joined with `cat`).
+  - `inf` and `nan` moved to `Float.inf` and `Float.nan`.
+  - Random numbers became the effect `Random` (`Random.with-seed`, `Random.with-io`).
+  - A removed or renamed name is the error E0562, which names what to write instead.
+- `inspect` writes constructors with their full names from the root (`Geo.Rect 2 3`), except those of the prelude.
+
+## 0.10
+
+### 0.10.0
+- Specification kept in [docs/draft/ranuncula-0.10-spec.typ](docs/draft/ranuncula-0.10-spec.typ).
+- Removed `>>` (write `|>` or a lambda; E0127).
+- Added the common names `filter`, `length` and `to-list` in place of the namespace functions that did the same (A59).
+- Added strict fields marked with `!` (A62) and declarations with two or more kinds of holes (A58).
+
+## 0.9
+
+### 0.9.1
+- Answered specification questions N126–N132.
+
+### 0.9.0
+- Specification kept in [docs/draft/ranuncula-0.9-spec.typ](docs/draft/ranuncula-0.9-spec.typ).
+- Added types that gather what values can do, `(has name...)` (A61): a value of `List (has inspect)` can be of any type that has `inspect`, and different failure types can be gathered as `Result (has display) a` or `Fail (has display)`.
+- `project { }` gained the item `libs`, a list of folders whose files are read as libraries (A60).
+
+## 0.8
+
+### 0.8.1
+- Implementation fixes.
+
+### 0.8.0
+- Specification kept in [docs/draft/ranuncula-0.8-spec.typ](docs/draft/ranuncula-0.8-spec.typ).
+- Kept the syntax of 0.7 and answered questions N117–N122:
+  - An alias named after a core type (`Io: List,`) is the error E0508 like a namespace (N117).
+  - `--max-memory none` lifts the limit, and an invalid `RANA_MAX_MEMORY` is the error E0802 (N118).
+  - `inspect` writes the control characters C0 and C1 as `\u{...}` (N119).
+  - The hint of S4 is a note of the original error, which keeps its code, and E0509 is retired (N121).
+  - A lone CR in a string is an error (N122).
+
+## 0.7
+
+### 0.7.0
+- Specification kept in [docs/draft/ranuncula-0.7-spec.typ](docs/draft/ranuncula-0.7-spec.typ).
+- Kept the syntax of 0.6.
+- A CRLF line break inside a string literal is a line feed in the value (S1).
+- The REPL continues an input only while a bracket, a string or `\(` is open, and `-e` and REPL inputs are parsed on their own (S2).
+- A core type name (such as `Num`, `Text`, `Io`) cannot name a namespace (S3, E0508).
+- A binding read as a type annotation because its right side starts with a type name gets a hint to add parentheses when that reading would succeed (S4).
+- Control characters in diagnostics and test reports are escaped (S5).
+- `--max-memory` has a strict format and the limit also covers large single allocations (S6).
+- `Test.run-io` decides by the operation itself; E0615 shows the other file as a related position (N115).
+
+## 0.6
+
+### 0.6.1
+- Implementation fixes.
+
+### 0.6.0
+- Specification kept in [docs/draft/ranuncula-0.6-spec.typ](docs/draft/ranuncula-0.6-spec.typ).
+- Kept the syntax of 0.5 and added `strict-deep` (N108).
+- A namespace bound directly in a file is a top-level namespace and only value bindings go into `Main` (N105).
+- `rana test -e` runs the tests of its input (N106).
+
+## 0.5
+
+### 0.5.0
+- Specification kept in [docs/draft/ranuncula-0.5-spec.typ](docs/draft/ranuncula-0.5-spec.typ).
+- Introduced the current syntax: every item of a block ends with `,` and line breaks and indentation have no meaning, namespaces bound with `Name: { }`, `|` before every constructor, effect rows separated by spaces, interpolation `\(expr)`, `inspect`, lambdas `\x. body`, effects with `effect`, `handle` and `resume`, `project { }`, and the standard library names.
+- 0.5 through 0.16 do not read the 0.4 syntax (items separated by layout, `ns`, `show`, interpolation with `{ }`), and there is no conversion tool.
+
+## 0.1–0.4 and Draft
+
+- **0.4.0**: specification kept in [docs/draft/ranuncula-0.4-spec.typ](docs/draft/ranuncula-0.4-spec.typ).
+- **0.2.0**: specification kept in [docs/draft/ranuncula-0.2-syntax.typ](docs/draft/ranuncula-0.2-syntax.typ) (there is no 0.3).
+- **0.1.0**: reference kept in [docs/draft/ranuncula-0.1-reference.typ](docs/draft/ranuncula-0.1-reference.typ), which the specifications up to 0.10 were read together with.
+- **Draft**: before 0.1 (Beta), the language specification and Rana had separate documents and versions. The Draft-period specifications are kept in [docs/draft/](docs/draft/), and the Draft-period Rana tags are renamed with the prefix `draft/`.
