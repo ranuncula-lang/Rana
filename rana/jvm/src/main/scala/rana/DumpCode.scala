@@ -62,7 +62,7 @@ object DumpCode:
       case e: Diag.Error => println(s"$name: error ${e.code}")
       case _: StackOverflowError => println(s"$name: error E0601")
 
-  private final class Buf:
+  private[rana] final class Buf:
     val b = new ByteArrayOutputStream
     def num(v: Long): Unit =
       var x = v
