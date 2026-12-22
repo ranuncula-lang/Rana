@@ -2,4 +2,6 @@
 #![forbid(unsafe_code)]
 
 pub mod code;
+pub mod heap;
+pub mod machine;
 pub mod programs;

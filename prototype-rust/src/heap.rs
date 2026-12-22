@@ -1,0 +1,140 @@
+//! The heap: one vector of words. An object is a header word and its slots, named by the index of its header.
+//!
+//! The header holds the kind (8 bits), the number of slots (24 bits) and one number that depends on the kind
+//! (32 bits, `aux`). Object 0 does not exist, so 0 means "none".
+
+pub type Id = u32;
+
+/// The kinds of objects. `DELAY`, `BUSY`, `IND` and `INT` have one slot, so a thunk can change from one to
+/// another in place.
+pub mod kind {
+    /// No object starts here (in the checking mode, freed memory is filled with this).
+    pub const FREE: u8 = 0;
+    /// Not yet evaluated. aux: code; slot 0: environment.
+    pub const DELAY: u8 = 1;
+    /// Being evaluated. The code and environment stay, to restore the thunk when evaluation fails.
+    pub const BUSY: u8 = 2;
+    /// Same value as another object. slot 0: that object.
+    pub const IND: u8 = 3;
+    /// An integer that fits in i64. slot 0: the integer.
+    pub const INT: u8 = 4;
+    /// Any other integer. aux: 1 if negative; slots: the magnitude, lowest digit first.
+    pub const BIG: u8 = 5;
+    /// A function. aux: the code of its `Lam`; slot 0: environment; then the arguments already given.
+    pub const CLO: u8 = 6;
+    /// A built-in function. aux: its number; slots: the arguments already given.
+    pub const PRIM: u8 = 7;
+    /// aux: constructor << 16 | tag; slots: the fields.
+    pub const CON: u8 = 8;
+    /// A constructor as a function. aux: constructor; slots: the arguments already given.
+    pub const CONFN: u8 = 9;
+    /// Arguments, bindings or fields: an environment. aux: the frame one step out.
+    pub const FRAME: u8 = 10;
+}
+
+pub const MAX_SLOTS: usize = 0xff_ffff;
+
+pub struct Heap {
+    words: Vec<u64>,
+    next: usize,
+}
+
+impl Default for Heap {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[inline(always)]
+fn header(kind: u8, aux: u32, len: usize) -> u64 {
+    debug_assert!(len <= MAX_SLOTS);
+    kind as u64 | (len as u64) << 8 | (aux as u64) << 32
+}
+
+impl Heap {
+    pub fn new() -> Self {
+        Heap { words: vec![0], next: 1 }
+    }
+
+    /// A new object whose slots are 0.
+    pub fn alloc(&mut self, kind: u8, aux: u32, len: usize) -> Id {
+        let id = self.next;
+        self.next += 1 + len;
+        self.words.resize(self.next, 0);
+        self.words[id] = header(kind, aux, len);
+        id as Id
+    }
+
+    #[inline(always)]
+    pub fn kind(&self, id: Id) -> u8 {
+        self.words[id as usize] as u8
+    }
+
+    #[inline(always)]
+    pub fn len(&self, id: Id) -> usize {
+        (self.words[id as usize] >> 8) as usize & MAX_SLOTS
+    }
+
+    #[inline(always)]
+    pub fn aux(&self, id: Id) -> u32 {
+        (self.words[id as usize] >> 32) as u32
+    }
+
+    #[inline(always)]
+    pub fn word(&self, id: Id, slot: usize) -> u64 {
+        self.words[id as usize + 1 + slot]
+    }
+
+    #[inline(always)]
+    pub fn slot(&self, id: Id, slot: usize) -> Id {
+        self.word(id, slot) as Id
+    }
+
+    #[inline(always)]
+    pub fn set(&mut self, id: Id, slot: usize, word: u64) {
+        self.words[id as usize + 1 + slot] = word;
+    }
+
+    #[inline(always)]
+    pub fn set_aux(&mut self, id: Id, aux: u32) {
+        let w = &mut self.words[id as usize];
+        *w = *w & 0xffff_ffff | (aux as u64) << 32;
+    }
+
+    /// Change the kind of an object and keep the rest.
+    #[inline(always)]
+    pub fn set_kind(&mut self, id: Id, kind: u8) {
+        let w = &mut self.words[id as usize];
+        *w = *w & !0xff | kind as u64;
+    }
+
+    /// Turn a thunk into an `IND` or an `INT`.
+    #[inline(always)]
+    pub fn overwrite(&mut self, id: Id, kind: u8, word: u64) {
+        debug_assert_eq!(self.len(id), 1);
+        self.words[id as usize] = header(kind, 0, 1);
+        self.words[id as usize + 1] = word;
+    }
+
+    /// Copy `n` slots between two objects.
+    #[inline(always)]
+    pub fn copy(&mut self, from: Id, from_slot: usize, to: Id, to_slot: usize, n: usize) {
+        for i in 0..n {
+            let w = self.word(from, from_slot + i);
+            self.set(to, to_slot + i, w);
+        }
+    }
+
+    /// The object behind any `IND`s.
+    #[inline(always)]
+    pub fn resolve(&self, mut id: Id) -> Id {
+        while self.kind(id) == kind::IND {
+            id = self.slot(id, 0);
+        }
+        id
+    }
+
+    pub fn words_in_use(&self) -> usize {
+        self.words.len()
+    }
+}
