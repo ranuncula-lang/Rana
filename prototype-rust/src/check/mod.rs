@@ -1,0 +1,38 @@
+//! The type checker: Hindley-Milner inference with levels, implementations chosen by type (with dictionary passing
+//! where type variables remain), effect rows, and the translation into the core.
+//!
+//! `docs/implementation.md`, "4. Lowering and checking", describes the steps for each group of definitions that use
+//! each other. They are here in that order:
+//!
+//! 1. types are inferred with unification: `infer.rs` (with `handle.rs` for handlers), `types.rs`;
+//! 2. every use of a name with implementations is a placeholder, which is resolved at the end of the group to an
+//!    implementation, or becomes a dictionary argument: `select.rs`;
+//! 3. the result is the core (`core.rs`), where every name is resolved.
+//!
+//! `late.rs` has the decisions that wait for types found later, `annotate.rs` reads types, `expand.rs` expands `case`
+//! and the other forms that need constructors, `names.rs` looks names up. `define.rs` checks one definition,
+//! `prelude.rs` and `program.rs` the whole.
+//!
+//! This is the first stage of the port: it reads trees that the Scala version writes (`read.rs`), and `result.rs`
+//! writes what it finds, to compare. Warnings, the texts of errors and some errors are not here yet.
+
+mod annotate;
+mod arena;
+pub mod core;
+mod define;
+mod depend;
+mod expand;
+mod handle;
+mod infer;
+mod late;
+mod names;
+mod prelude;
+pub mod program;
+pub mod read;
+mod result;
+mod select;
+pub mod state;
+pub mod tree;
+pub mod types;
+
+pub use state::{CheckError, Checker};

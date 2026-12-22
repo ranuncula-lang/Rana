@@ -1,0 +1,6 @@
+rana-check-result 1
+def	Main.main	Main.main	(List Text)
+code	Main.main	(app (global "prelude:Cons") (app (global "inspect @Bool -> Text") (app (global "= @Error -> Error -> Bool") (global "prelude:InvalidNumber") (global "prelude:InvalidNumber"))) (app (global "prelude:Cons") (app (global "inspect @Bool -> Text") (app (global "= @Run -> Run -> Bool") (app (global "prelude:Run") (num 0) (text "") (text "")) (app (global "prelude:Run") (num 1) (text "") (text "")))) (app (global "prelude:Cons") (app (global "inspect @Bool -> Text") (app (global "= @Test -> Test -> Bool") (global "prelude:Pass") (global "prelude:Pass"))) (app (global "prelude:Cons") (app (global "display @Test -> Text") (global "prelude:Pass")) (app (global "prelude:Cons") (app (global "display @Error -> Text") (global "prelude:InvalidNumber")) (app (global "prelude:Cons") (app (global "display @Run -> Text") (app (global "prelude:Run") (num 0) (text "") (text ""))) (app (global "prelude:Cons") (app (global "display @Test -> Text") (app (global "prelude:Failure") (text "x"))) (global "prelude:Nil"))))))))
+code	#main-inspect	(app (app (global "inspect @List a -> Text") (global "inspect @Text -> Text")) (global "Main.main"))
+entry	Main.main
+inspect	#main-inspect

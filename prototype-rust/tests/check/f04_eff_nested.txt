@@ -1,0 +1,12 @@
+rana-check-result 1
+def	Main.c	Main.c	(Eff (row (Main.Ask Text) {}) (List Text))
+def	Main.main	Main.main	(List Text)
+def	Main.Ask.ask	Main.Ask.ask	(-> Unit (Eff (row (Main.Ask '0) '1) '0))
+def	Main.Log.log	Main.Log.log	(-> Text (Eff (row Main.Log '0) Unit))
+code	Main.c	(app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b") (fn ( x0 ) (let ( (x1 x0) ) (app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b") (fn ( x2 ) (let ( (x3 x2) ) (app (global "pure @a -> Eff {..r} a") (app (global "prelude:Cons") x3 (app (global "prelude:Cons") x1 (global "prelude:Nil")))))) (handle (app (global "Main.Ask.ask") (global "prelude:Unit")) ("Main.Ask.ask" (fn ( x4 x5 ) (let ( (x6 x5) ) (app x6 (text "inner"))))))))) (app (global "Main.Ask.ask") (global "prelude:Unit")))
+code	Main.main	(app (prim "Eff.run") (handle (global "Main.c") ("Main.Ask.ask" (fn ( x0 x1 ) (let ( (x2 x1) ) (app x2 (text "outer")))))))
+code	Main.Ask.ask	(perform "Main.Ask.ask" 1)
+code	Main.Log.log	(perform "Main.Log.log" 1)
+code	#main-inspect	(app (app (global "inspect @List a -> Text") (global "inspect @Text -> Text")) (global "Main.main"))
+entry	Main.main
+inspect	#main-inspect

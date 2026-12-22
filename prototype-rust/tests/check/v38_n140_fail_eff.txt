@@ -1,0 +1,16 @@
+rana-check-result 1
+def	Main.bad	Main.bad	(Eff (row (Fail Text) {}) Num)
+def	Main.err	Main.err	(Result Text Num)
+def	Main.good	Main.good	(Eff (row (Fail Text) {}) Num)
+def	Main.main	Main.main	(List Text)
+def	Main.nn	Main.nn	(Maybe Num)
+def	Main.ok5	Main.ok5	(Result Text Num)
+code	Main.bad	(app (global "prelude:Fail.fail") (text "no"))
+code	Main.good	(app (global "pure @a -> Eff {..r} a") (num 3))
+code	Main.nn	(global "prelude:None")
+code	Main.ok5	(app (global "prelude:Ok") (num 5))
+code	Main.err	(app (global "prelude:Err") (text "bad"))
+code	Main.main	(app (global "prelude:Cons") (app (global "inspect @Num -> Text") (app (prim "Eff.run") (app (global "prelude:Fail.catch") (fn ( x0 ) (let ( (x1 x0) ) (num 0))) (global "Main.bad")))) (app (global "prelude:Cons") (app (app (global "inspect @Result a b -> Text") (global "inspect @Num -> Text") (global "inspect @Text -> Text")) (app (prim "Eff.run") (app (global "prelude:Fail.to-result") (global "Main.bad")))) (app (global "prelude:Cons") (app (app (global "inspect @Result a b -> Text") (global "inspect @Num -> Text") (global "inspect @Text -> Text")) (app (prim "Eff.run") (app (global "prelude:Fail.to-result") (global "Main.good")))) (app (global "prelude:Cons") (app (app (global "inspect @Result a b -> Text") (global "inspect @Num -> Text") (global "inspect @Text -> Text")) (app (prim "Eff.run") (app (global "prelude:Fail.to-result") (app (global "prelude:Fail.from-maybe") (text "none") (global "Main.nn"))))) (app (global "prelude:Cons") (app (app (global "inspect @Result a b -> Text") (global "inspect @Num -> Text") (global "inspect @Text -> Text")) (app (prim "Eff.run") (app (global "prelude:Fail.to-result") (app (global "prelude:Fail.from-result") (global "Main.ok5"))))) (app (global "prelude:Cons") (app (app (global "inspect @Result a b -> Text") (global "inspect @Num -> Text") (global "inspect @Text -> Text")) (app (prim "Eff.run") (app (global "prelude:Fail.to-result") (app (global "prelude:Fail.from-result") (global "Main.err"))))) (global "prelude:Nil")))))))
+code	#main-inspect	(app (app (global "inspect @List a -> Text") (global "inspect @Text -> Text")) (global "Main.main"))
+entry	Main.main
+inspect	#main-inspect

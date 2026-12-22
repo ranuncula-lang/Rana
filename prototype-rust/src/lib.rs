@@ -1,6 +1,7 @@
 //! Prototype: the abstract machine and garbage collector of Rana in Rust.
 #![forbid(unsafe_code)]
 
+pub mod check;
 pub mod code;
 pub mod console;
 pub mod effects;

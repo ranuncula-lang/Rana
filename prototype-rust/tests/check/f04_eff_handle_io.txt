@@ -1,0 +1,6 @@
+rana-check-result 1
+def	Main.main	Main.main	(Eff (row Io {}) Unit)
+def	Main.quiet	Main.quiet	(-> (Eff (row Io '0) '1) (Eff (row Io '0) '1))
+code	Main.quiet	(fn ( x0 ) (let ( (x1 x0) ) (handle x1 ("Io.println" (fn ( x2 x3 ) (let ( (x4 x2) ) (let ( (x5 x3) ) (app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b") (fn ( x6 ) (app x5 (global "prelude:Unit"))) (app (prim "Io.eprintln") (app (prim "#Text.concat") (text "captured: ") (app (global "display @Text -> Text") x4)))))))))))
+code	Main.main	(app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b") (fn ( x0 ) (app (prim "Io.println") (text "done"))) (app (global "Main.quiet") (app (prim "Io.println") (text "hello"))))
+entry	Main.main
