@@ -1,0 +1,4 @@
+Main.both = (\1. (<PrimV> (Main.sum <Small> r0.0) (Main.sum <Small> r0.0)))
+Main.main = (<PrimV> (<PrimV> (let [(Main.range <Small> <Small>)] in (<PrimV> (Main.sum <Small> r0.0) (Main.sum <Small> r0.0)))))
+Main.range = (\2. (select (<PrimV> r0.1 r0.0) prelude:Nil | (Cons r0.0 (Main.range (<PrimV> r0.0 <Small>) r0.1)) | (Cons r0.0 (Main.range (<PrimV> r0.0 <Small>) r0.1))))
+Main.sum = (\2. (select r0.1 r0.0 | (\2. (let [(<PrimV> r2.0 r1.0)] in (select (<PrimV> r0.0 <Small>) (Main.sum <Small> r1.1) | (Main.sum r0.0 r1.1))))))

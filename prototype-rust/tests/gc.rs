@@ -49,9 +49,12 @@ fn memory_freed_after_deep_recursion_is_used_again() {
             main = p.prim(Add, one, main);
         }
         p.define(0, main);
-        size_after(&p, &(100_000 * times).to_string()).0
+        let mut m = Machine::new(&p, false);
+        m.set_gc_factor(2.0);
+        assert_eq!(m.run(0).unwrap(), (100_000 * times).to_string());
+        m.heap().size()
     };
-    // the limit of the heap is twice what is alive, so the size may differ by that factor, not by 4
+    // the limit of the heap is here twice what is alive, so the size may differ by that factor, not by 4
     assert!(size(4) <= 2 * size(1));
 }
 

@@ -3,12 +3,15 @@
 //! The machine marks from its roots (`Machine::collect`). A mark is one bit per word, set where a live object
 //! starts, so everything between the end of a live object and the next bit is free. The free runs are found while
 //! allocating (`next_run`), without looking at dead objects. A collection happens when the runs are used up and
-//! the heap has reached its limit, which is twice what the last collection found alive.
+//! the heap has reached its limit, which is `FACTOR` times what the last collection found alive.
 
 use crate::heap::{kind, Heap, Id};
 
 /// The least limit of the heap, in words of 8 bytes.
 const MIN_LIMIT: usize = 1 << 18;
+/// The limit after a collection, as a multiple of what it found alive (`Machine::set_gc_factor` changes it, to
+/// measure). 4 was the fastest for program E with at most half of the memory of the JVM version.
+const FACTOR: f64 = 4.0;
 /// The heap grows towards its limit in steps of this many words.
 const STEP: usize = 1 << 15;
 /// The checking mode wipes the whole heap at every allocation, so it keeps the heap small.
@@ -36,6 +39,7 @@ pub(crate) struct State {
     todo: Vec<Id>,
     live: usize,
     limit: usize,
+    pub(crate) factor: f64,
     check: bool,
     stats: Stats,
 }
@@ -43,7 +47,7 @@ pub(crate) struct State {
 impl State {
     pub(crate) fn new(check: bool) -> Self {
         let limit = if check { CHECK_STEP } else { MIN_LIMIT };
-        State { marks: vec![0], todo: Vec::new(), live: 0, limit, check, stats: Stats::default() }
+        State { marks: vec![0], todo: Vec::new(), live: 0, limit, factor: FACTOR, check, stats: Stats::default() }
     }
 }
 
@@ -110,7 +114,7 @@ impl Heap {
         // start again at the beginning of the heap
         self.next = 1;
         self.run_end = 1;
-        self.gc.limit = self.gc.limit.max(2 * self.gc.live);
+        self.gc.limit = self.gc.limit.max((self.gc.factor * self.gc.live as f64) as usize);
         if self.gc.check {
             let mut pos = 1;
             while let Some((from, to)) = self.free_run(pos) {

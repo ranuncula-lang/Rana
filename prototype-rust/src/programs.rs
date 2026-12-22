@@ -132,13 +132,32 @@ pub fn deep(n: i64) -> Program {
     p
 }
 
-/// The measured programs by letter: A, B, C, D.
+/// E: a list of n elements that stays alive while it is summed twice.
+pub fn live(n: i64) -> Program {
+    let mut p = sum(n);
+    let (main, range, sum) = (0, 1, 2);
+    let both = p.declare("Main.both");
+    let mut total = || { let (f, z, xs) = (p.glob(sum), p.num(0), p.var(0, 0)); p.app(f, &[z, xs]) };
+    let (a, b) = (total(), total());
+    let body = p.prim(Add, a, b);
+    let lam = p.lam(1, body);
+    p.define(both, lam);
+    let (f, one, n) = (p.glob(range), p.num(1), p.num(n));
+    let xs = p.app(f, &[one, n]);
+    let g = p.glob(both);
+    let m = p.app(g, &[xs]);
+    p.define(main, m);
+    p
+}
+
+/// The measured programs by letter: A to E.
 pub fn by_letter(letter: char, n: i64) -> Option<Program> {
     match letter {
         'A' => Some(fib(n)),
         'B' => Some(sum(n)),
         'C' => Some(cycle(n)),
         'D' => Some(deep(n)),
+        'E' => Some(live(n)),
         _ => None,
     }
 }

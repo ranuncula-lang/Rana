@@ -159,6 +159,11 @@ impl Machine {
         }
     }
 
+    /// The heap may grow to this many times what the last collection found alive.
+    pub fn set_gc_factor(&mut self, factor: f64) {
+        self.heap.gc.factor = factor;
+    }
+
     pub fn max_stack(&self) -> usize {
         self.max_stack
     }

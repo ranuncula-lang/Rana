@@ -1,5 +1,5 @@
-//! usage: rana-machine PROGRAM N [--check-gc] [--stats]
-//! PROGRAM is A (fib), B (sum of a lazy list), C (dropped cycles) or D (deep recursion).
+//! usage: rana-machine PROGRAM N [--check-gc] [--stats] [--gc-factor=F]
+//! PROGRAM is A (fib), B (sum of a lazy list), C (dropped cycles), D (deep recursion) or E (a long live list).
 #![forbid(unsafe_code)]
 
 use rana_machine::{machine::Machine, programs};
@@ -13,11 +13,14 @@ fn main() {
         None => None,
     };
     let Some(program) = program else {
-        eprintln!("usage: rana-machine A|B|C|D N [--check-gc] [--stats]");
+        eprintln!("usage: rana-machine A|B|C|D|E N [--check-gc] [--stats] [--gc-factor=F]");
         exit(2);
     };
     let start = std::time::Instant::now();
     let mut m = Machine::new(&program, flag("--check-gc"));
+    if let Some(f) = args.iter().find_map(|a| a.strip_prefix("--gc-factor=")?.parse().ok()) {
+        m.set_gc_factor(f);
+    }
     let r = m.run(0);
     let time = start.elapsed();
     match &r {
