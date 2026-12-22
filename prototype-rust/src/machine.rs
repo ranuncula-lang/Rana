@@ -93,7 +93,9 @@ pub struct Machine {
 }
 
 impl Machine {
-    pub fn new(p: &Program) -> Self {
+    /// `check`: the checking mode of the garbage collector. It runs before every allocation and wipes what it
+    /// frees, so that an object missing from the roots is noticed at once.
+    pub fn new(p: &Program, check: bool) -> Self {
         let mut m = Machine {
             lists: p.lists.clone(),
             nodes: Vec::new(),
@@ -101,7 +103,7 @@ impl Machine {
             globals: Vec::new(),
             lits: Vec::new(),
             bools: [0; 2],
-            heap: Heap::new(),
+            heap: Heap::new(check),
             stack: Vec::new(),
             mode: Mode::Return,
             c: 0,
@@ -206,7 +208,53 @@ impl Machine {
 
     #[inline(always)]
     fn alloc(&mut self, kind: u8, aux: u32, len: usize) -> Id {
-        self.heap.alloc(kind, aux, len)
+        match self.heap.alloc(kind, aux, len) {
+            Some(id) => id,
+            None => self.alloc_slow(kind, aux, len),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn alloc_slow(&mut self, kind: u8, aux: u32, len: usize) -> Id {
+        let size = 1 + len;
+        if self.heap.checking() || !self.heap.next_run(size) {
+            self.collect();
+            if !self.heap.next_run(size) {
+                self.heap.raise_limit(size);
+                assert!(self.heap.next_run(size));
+            }
+        }
+        let id = self.heap.alloc(kind, aux, len).unwrap();
+        if self.heap.checking() {
+            self.heap.close_run();
+        }
+        id
+    }
+
+    /// Free every object that cannot be reached from the globals, the literals, the registers and the stack. The
+    /// built-ins need no roots of their own: their arguments are in the frame `args`, and big integers are copied
+    /// out of the heap while they are computed with.
+    fn collect(&mut self) {
+        let start = self.heap.begin();
+        for &id in self.globals.iter().chain(&self.lits).chain(&self.bools) {
+            self.heap.mark_from(id);
+        }
+        // `th` is no root: the step after the one that sets it takes it before anything is allocated
+        for id in [self.e, self.args] {
+            self.heap.mark_from(id);
+        }
+        if let Val::Obj(id) = self.v {
+            self.heap.mark_from(id);
+        }
+        for f in &self.stack {
+            match *f {
+                Frame::Update(id) | Frame::Apply(id) => self.heap.mark_from(id),
+                Frame::Args { env, .. } | Frame::Match { env, .. } => self.heap.mark_from(env),
+                Frame::Prim { args, .. } => self.heap.mark_from(args),
+            }
+        }
+        self.heap.finish(start);
     }
 
     #[inline(always)]

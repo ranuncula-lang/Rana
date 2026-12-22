@@ -16,3 +16,7 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 panic = "abort"
+
+# the tests keep the checks of a debug build (overflow, debug_assert)
+[profile.test]
+opt-level = 2

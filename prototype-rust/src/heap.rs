@@ -2,6 +2,9 @@
 //!
 //! The header holds the kind (8 bits), the number of slots (24 bits) and one number that depends on the kind
 //! (32 bits, `aux`). Object 0 does not exist, so 0 means "none".
+//!
+//! Objects are freed by tracing (`gc.rs`) and never move. New objects are placed one after another in a run of
+//! free words, `next .. run_end`.
 
 pub type Id = u32;
 
@@ -35,14 +38,10 @@ pub mod kind {
 pub const MAX_SLOTS: usize = 0xff_ffff;
 
 pub struct Heap {
-    words: Vec<u64>,
-    next: usize,
-}
-
-impl Default for Heap {
-    fn default() -> Self {
-        Self::new()
-    }
+    pub(crate) words: Vec<u64>,
+    pub(crate) next: usize,
+    pub(crate) run_end: usize,
+    pub(crate) gc: crate::gc::State,
 }
 
 #[inline(always)]
@@ -52,17 +51,24 @@ fn header(kind: u8, aux: u32, len: usize) -> u64 {
 }
 
 impl Heap {
-    pub fn new() -> Self {
-        Heap { words: vec![0], next: 1 }
+    /// `check`: see `Machine::new`.
+    pub fn new(check: bool) -> Self {
+        Heap { words: vec![0], next: 1, run_end: 1, gc: crate::gc::State::new(check) }
     }
 
-    /// A new object whose slots are 0.
-    pub fn alloc(&mut self, kind: u8, aux: u32, len: usize) -> Id {
-        let id = self.next;
-        self.next += 1 + len;
-        self.words.resize(self.next, 0);
+    /// A new object whose slots are 0, or `None` when the run of free words is too short.
+    #[inline(always)]
+    pub fn alloc(&mut self, kind: u8, aux: u32, len: usize) -> Option<Id> {
+        let (id, end) = (self.next, self.next + 1 + len);
+        if end > self.run_end {
+            return None;
+        }
+        self.next = end;
         self.words[id] = header(kind, aux, len);
-        id as Id
+        for i in 0..len {
+            self.words[id + 1 + i] = 0;
+        }
+        Some(id as Id)
     }
 
     #[inline(always)]
@@ -111,7 +117,7 @@ impl Heap {
     /// Turn a thunk into an `IND` or an `INT`.
     #[inline(always)]
     pub fn overwrite(&mut self, id: Id, kind: u8, word: u64) {
-        debug_assert_eq!(self.len(id), 1);
+        debug_assert!(matches!(self.kind(id), kind::DELAY | kind::BUSY) && self.len(id) == 1, "object {id} is not a thunk");
         self.words[id as usize] = header(kind, 0, 1);
         self.words[id as usize + 1] = word;
     }
@@ -132,9 +138,5 @@ impl Heap {
             id = self.slot(id, 0);
         }
         id
-    }
-
-    pub fn words_in_use(&self) -> usize {
-        self.words.len()
     }
 }

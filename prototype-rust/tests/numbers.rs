@@ -3,13 +3,20 @@
 use num_bigint::BigInt;
 use rana_machine::{code::{Prim::*, *}, machine::Machine};
 
+/// The result, which must be the same in the checking mode of the garbage collector.
+fn run(p: &Program) -> String {
+    let r = Machine::new(p, false).run(0).unwrap();
+    assert_eq!(r, Machine::new(p, true).run(0).unwrap());
+    r
+}
+
 fn eval(prim: Prim, a: &BigInt, b: &BigInt) -> String {
     let mut p = Program::new();
     let main = p.declare("main");
     let (x, y) = (p.num(a.clone()), p.num(b.clone()));
     let c = p.prim(prim, x, y);
     p.define(main, c);
-    Machine::new(&p).run(0).unwrap()
+    run(&p)
 }
 
 /// Values around the limits of i64 and of one digit, and some far beyond.
@@ -46,7 +53,7 @@ fn a_result_that_fits_again_equals_the_small_integer() {
     let inner = p.if_lit(x, big, yes, no);
     let c = p.if_lit(five, 5, inner, no);
     p.define(main, c);
-    assert_eq!(Machine::new(&p).run(0).unwrap(), "1");
+    assert_eq!(run(&p), "1");
 }
 
 /// fact n, which passes from i64 to big integers at 21
@@ -72,6 +79,6 @@ pub fn factorial(n: i64) -> Program {
 fn factorial_crosses_the_limit() {
     for n in [20, 21, 30, 300] {
         let expected: BigInt = (1..=n).map(BigInt::from).product();
-        assert_eq!(Machine::new(&factorial(n)).run(0).unwrap(), expected.to_string());
+        assert_eq!(run(&factorial(n)), expected.to_string());
     }
 }

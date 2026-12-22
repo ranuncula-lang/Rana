@@ -6,8 +6,11 @@ use rana_machine::{
     programs,
 };
 
+/// The result, which must be the same in the checking mode of the garbage collector.
 fn run(p: &Program) -> Result<String, Error> {
-    Machine::new(p).run(0)
+    let r = Machine::new(p, false).run(0);
+    assert_eq!(r, Machine::new(p, true).run(0));
+    r
 }
 
 /// A program whose `main` is the code that `f` builds.
@@ -36,7 +39,7 @@ fn measured_programs() {
 fn recursion_deeper_than_the_stack_of_rust() {
     // a thread with 64 KiB of stack: the machine must not recurse in Rust
     let t = std::thread::Builder::new().stack_size(64 * 1024);
-    let r = t.spawn(|| run(&programs::deep(300_000)).unwrap()).unwrap().join().unwrap();
+    let r = t.spawn(|| Machine::new(&programs::deep(300_000), false).run(0).unwrap()).unwrap().join().unwrap();
     assert_eq!(r, "300000");
 }
 
@@ -63,7 +66,7 @@ fn tail_loop(n: i64) -> Program {
 #[test]
 fn tail_calls_use_constant_stack() {
     let depth = |p: &Program| {
-        let mut m = Machine::new(p);
+        let mut m = Machine::new(p, false);
         m.run(0).unwrap();
         m.max_stack()
     };
@@ -98,7 +101,7 @@ fn consecutive_update_frames_are_forwarded() {
         p.define(main, m);
         p
     };
-    let (mut a, mut b) = (Machine::new(&program(10)), Machine::new(&program(10_000)));
+    let (mut a, mut b) = (Machine::new(&program(10), false), Machine::new(&program(10_000), false));
     assert_eq!((a.run(0).unwrap(), b.run(0).unwrap()), ("7".into(), "7".into()));
     assert_eq!(a.max_stack(), b.max_stack());
 }
@@ -171,11 +174,13 @@ fn a_failure_leaves_the_thunks_evaluable() {
     let b = p.glob(bad);
     let m = p.prim(Add, b, one);
     p.define(main, m);
-    let mut m = Machine::new(&p);
-    for _ in 0..3 {
-        // not InfiniteLoop the second time
-        assert_eq!(m.run(0), Err(Error::NotAFunction));
-        assert_eq!(m.run(1), Err(Error::NotAFunction));
+    for check in [false, true] {
+        let mut m = Machine::new(&p, check);
+        for _ in 0..3 {
+            // not InfiniteLoop the second time
+            assert_eq!(m.run(0), Err(Error::NotAFunction));
+            assert_eq!(m.run(1), Err(Error::NotAFunction));
+        }
     }
 }
 
