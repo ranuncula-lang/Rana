@@ -17,7 +17,7 @@
 //! `read.rs` reads trees that the Scala version writes, and `result.rs` writes what is found, to compare the two.
 
 mod annotate;
-mod arena;
+pub(crate) mod arena;
 pub mod core;
 mod cover;
 mod define;
@@ -28,7 +28,7 @@ mod handle;
 mod hints;
 mod infer;
 mod late;
-mod names;
+pub(crate) mod names;
 mod prelude;
 pub mod program;
 pub mod read;

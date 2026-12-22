@@ -288,6 +288,7 @@ pub struct Checker {
     pub slots: Slots,
     pub holes: Arena<HoleId, Option<CoreRef>>,
     pub dicts: Arena<DictsId, Vec<LocalId>>,
+    /// the number of the last variable
     pub locals: usize,
     /// for the names that expansion makes
     pub expansions: usize,
