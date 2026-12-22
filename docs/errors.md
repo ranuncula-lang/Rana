@@ -421,6 +421,7 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | E0621 | the namespace `%s` of the library `%s` is also bound by the program | project and loading |
 | E0622 | the namespace `%s` is bound by two libraries, `%s` and `%s` | project and loading |
 | E0623 | the alias `%s: %s,` directly in a file of the library `%s` would be a binding of `Main`; write it inside a namespace of the library, such as `Lib: { %s: %s, },` | project and loading |
+| E0624 | implementation limit: `case` is too complex to check for missing or unreachable arms | project and loading |
 | E0701 | the module `%s` uses ABI version %d (ranuncula_abi_version); Rana supports %d | extension module |
 | E0702 | the module `%s` does not export ranuncula_abi_version : () -> i32, which returns its ABI version | extension module |
 | E0703 | cannot call ranuncula_abi_version of the module `%s`: %s | extension module |
@@ -442,6 +443,8 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | E0814 | the module `%s` of `%s` imports `%s.%s`; a Worker cannot provide imports such as WASI | command line |
 | E0815 | rana %s takes one FILE or DIR | command line |
 | E0816 | write the target: `--target workers` | command line |
+| E0817 | invalid timeout: %s (a positive whole number of seconds) | command line |
+| E0818 | invalid value for --max-body: %s (write a positive whole number with optional unit K, M or G, such as 10M, or `none` for no limit) | command line |
 | E0999 | internal error (checking): %s | internal error |
 
 ## W: warnings
@@ -484,5 +487,9 @@ The list of diagnostics (check errors and warnings) and runtime failures that Ra
 | R0011 | the status of the response is %s, not a whole number from 200 to 599 | runtime failure |
 | R0012 | Io.exit %d cannot end a request | runtime failure |
 | R0013 | `%s` failed: %s | retired (0.13.0, before its release; Http.send gives a Result, N147) |
+| R0014 | invalid response header: %s | runtime failure |
+| R0015 | the request timed out after %d seconds | runtime failure |
+| R0016 | the call stack overflowed (recursion is too deep) | runtime failure |
+| R0017 | cannot write to %s: %s | runtime failure |
 | R0999 | internal error: %s | internal error |
 

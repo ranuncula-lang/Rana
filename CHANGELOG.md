@@ -6,6 +6,15 @@ In this changelog, `Dnn`, `Nnn` and `A-n` are the numbers of design decisions an
 
 ## 0.16
 
+### 0.16.2
+- Fixed `<-` in an `Eff` `do` block when the right side is a variable whose type is `Result` (such as from an earlier `<-`, an annotated parameter, or a `case` pattern).
+- Fixed `^` truncating exponents above 2^31-1 to 32 bits on the JVM; both builds now fail with `R0001`.
+- Hardened `rana serve`: added `--timeout` (default 60s), `--max-body` (default 10M, returning 413), `--max-memory` (and `RANA_MAX_MEMORY`, discarding failed instances), a 30-second request header timeout, bounded platform-thread evaluation so heavy requests do not starve virtual threads, status 205 without a body, and response header validation (`R0014`, also in Workers).
+- `Http.send` now drops `authorization`, `cookie` and `proxy-authorization` when a redirect changes the origin (scheme, host or port).
+- Fixed `extern` path handling for NUL bytes, non-regular files and files over 64MB (`E0704`), and `rana fmt` reporting `E0104` on invalid UTF-8.
+- Added an implementation limit (`E0624`) for exponential `case` exhaustiveness checks, lowered the decimal exponent limit to 10000 and deferred number expansion in `Json.parse`, switched large decimal parsing to subquadratic divide-and-conquer, sped up negative powers of 2 display, nested `inspect` and `strict-deep` on shared values, and documented `Regex.find-all` quadratic cases.
+- Fixed `Json.parse` rejecting non-ASCII digits in `\uXXXX`, `Json.of-float` shortest decimal on the JVM, deep recursion across built-ins reporting `R0016` (exit code 3) on both builds, stdout/stderr write failures exiting with code 3 (silent on broken pipe; `rana serve` continues), `--max-memory` checks across `Text`/`Bytes` built-ins, `Url.write` escaping invalid host/scheme characters, and S5 control-character escaping in `rana doc`.
+
 ### 0.16.1
 - A host with characters outside ASCII is `InvalidUrl` (N165).
 

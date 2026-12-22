@@ -21,6 +21,9 @@ object StdOutput extends Output:
 /** Io.exit: leaves the program with this exit code */
 final class ExitCode(val code: Int) extends Exception(null, null, false, false)
 
+/** Failure writing to standard output or standard error (exit code 3; silent on broken pipe) */
+final class OutputFailed(val brokenPipe: Boolean, val stream: String, val msg: String) extends RuntimeException(msg, null, false, false)
+
 /** State shared by the built-ins of one program: the prelude's constructors, the output, standard input and the
   * program's arguments. */
 final class Runtime(val ctors: Map[String, CtorInfo], var output: Output):

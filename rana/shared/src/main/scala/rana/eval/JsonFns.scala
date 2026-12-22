@@ -59,12 +59,17 @@ object JsonFns:
       while i < n && { val c = s.charAt(i); c == ' ' || c == '\t' || c == '\n' || c == '\r' } do i += 1
     def expect(c: Char, desc: String): Unit =
       if i < n && s.charAt(i) == c then i += 1 else fail(i, s"expected $desc, found ${what(i)}")
+    def hexDigit(c: Char): Int =
+      if c >= '0' && c <= '9' then c - '0'
+      else if c >= 'a' && c <= 'f' then c - 'a' + 10
+      else if c >= 'A' && c <= 'F' then c - 'A' + 10
+      else -1
     def hex4(at: Int): Int =
       if at + 4 > n then fail(at, "expected four hexadecimal digits after \\u")
       var v = 0
       var k = at
       while k < at + 4 do
-        val d = Character.digit(s.charAt(k), 16)
+        val d = hexDigit(s.charAt(k))
         if d < 0 then fail(k, s"expected four hexadecimal digits after \\u, found ${what(k)}")
         v = v * 16 + d
         k += 1
@@ -103,6 +108,13 @@ object JsonFns:
         else if c < 0x20 then fail(i, f"the control character U+${c.toInt}%04X must be escaped in a string")
         else { b.append(c); i += 1 }
       b.toString
+    def lazyNum(mant: String, neg: Boolean, e10: Int): Thunk =
+      val prim = new PrimDef("#Json.num", 1, 0, (_, _) => {
+        val m0 = big.parse(mant)
+        val m = if neg then big.neg(m0) else m0
+        if e10 >= 0 then Num.ofBig(big.mul(m, big.pow10(e10))) else Num.make(m, big.pow10(-e10))
+      })
+      new Thunk(new rana.ir.App(new rana.ir.Lit(new PrimV(prim, Machine.NoArgs)), Array(new rana.ir.Lit(Num.zero))), null, null)
     def readNumber(): Value =
       val start = i
       def digits(): Int = { val a = i; while i < n && s.charAt(i) >= '0' && s.charAt(i) <= '9' do i += 1; i - a }
@@ -133,12 +145,12 @@ object JsonFns:
       val mant = s.substring(intStart, intEnd) + s.substring(fracStart, fracEnd)
       val e10 = exp - (fracEnd - fracStart)
       val neg = s.charAt(start) == '-'
-      val m0 = big.parse(mant)
-      val m = if neg then big.neg(m0) else m0
-      if big.isZero(m) then Num.zero
-      else
-        if math.abs(e10) > rana.syntax.NumLit.maxExponent then throw new TooBig
-        if e10 >= 0 then Num.ofBig(big.mul(m, big.pow10(e10.toInt))) else Num.make(m, big.pow10((-e10).toInt))
+      if mant.forall(_ == '0') then cs.of(cs.numberC, Num.zero)
+      else if math.abs(e10) > rana.syntax.NumLit.maxExponent then throw new TooBig
+      else if e10 == 0 && mant.length <= 18 then
+        val v = java.lang.Long.parseLong(mant)
+        cs.of(cs.numberC, Num.small(if neg then -v else v))
+      else new Con(cs.numberC, Array(lazyNum(mant, neg, e10.toInt)))
     def literal(word: String, v: Value): Value =
       if s.startsWith(word, i) then { i += word.length; v }
       else fail(i, s"expected a value, found ${what(i)}")
@@ -190,7 +202,7 @@ object JsonFns:
           case 't' => v = literal("true", cs.of(cs.boolC, rt.trueV))
           case 'f' => v = literal("false", cs.of(cs.boolC, rt.falseV))
           case 'n' => v = literal("null", cs.nullV)
-          case c if c == '-' || (c >= '0' && c <= '9') => v = cs.of(cs.numberC, readNumber())
+          case c if c == '-' || (c >= '0' && c <= '9') => v = readNumber()
           case _ => fail(i, s"expected a value, found ${what(i)}")
         // a finished value goes into the containers it closes
         while v != null do
@@ -242,14 +254,12 @@ object JsonFns:
       val d = Num.den(q)
       val two = big.ofLong(2)
       val five = big.ofLong(5)
-      var r = d
-      var a = 0
-      var b = 0
-      while big.isZero(big.rem(r, two)) do { r = big.quot(r, two); a += 1 }
-      while big.isZero(big.rem(r, five)) do { r = big.quot(r, five); b += 1 }
+      val (a, b, r) = Num.factor25(d)
       if big.isOne(r) then
         val k = math.max(a, b)
-        val scaled = big.quot(big.mul(n, big.pow10(k)), d)
+        val scaled =
+          if a >= b then big.mul(n, big.pow(five, a - b))
+          else big.shiftLeft(n, b - a)
         val digits = big.show(scaled)
         val stripped = digits.reverse.dropWhile(_ == '0').reverse
         place(neg, stripped, digits.length.toLong - k)
@@ -274,8 +284,8 @@ object JsonFns:
     if f.isNaN || f.isInfinite then cs.nullV
     else if f == 0 then cs.of(cs.numberC, Num.zero)
     else
-      // Double.toString gives the shortest digits that read back (JDK 19 and later; JavaScript): 1.0E-5, 1.0e-7, 123.0
-      val t = java.lang.Double.toString(math.abs(f))
+      // FloatV.repr gives the shortest decimal that reads back as the same Float (including subnormals like 5e-324)
+      val t = FloatV.repr(math.abs(f))
       val (m, e) = t.indexWhere(c => c == 'e' || c == 'E') match
         case -1 => (t, 0)
         case k => (t.substring(0, k), t.substring(k + 1).stripPrefix("+").toInt)
@@ -316,6 +326,7 @@ object JsonFns:
     work.push(new Item(Thunk.done(v), 0, null))
     def nl(depth: Int): String = if pretty then "\n" + "  " * depth else ""
     while !work.isEmpty do
+      m.rt.checkAlloc(b.length.toDouble)
       val it = work.pop()
       if it.text != null then b.append(it.text)
       else

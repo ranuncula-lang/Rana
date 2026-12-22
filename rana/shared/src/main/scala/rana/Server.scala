@@ -92,8 +92,9 @@ object Server:
         finish(m.runMain(Thunk.done(comp)))
       def continue(v: Value): Either[Pending, Res] = finish(m.resume(v))
       def fail(msg: String): Nothing = m.resumeFailure(msg)
+      def cancel(seconds: Int): Unit = { m.timeoutSec = seconds; m.cancelled = true }
       private def finish(v: Value): Either[Pending, Res] =
         if v eq Machine.Suspended then Left(m.pending)
-        else HttpHost.response(m, v).fold(msg => Diag.runtimeCode("R0011", msg), Right(_))
+        else Right(HttpHost.response(m, v))
 
     def call(req: Req): Call = new Call(req)

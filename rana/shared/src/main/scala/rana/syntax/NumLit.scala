@@ -12,7 +12,7 @@ object NumLit:
     case F(v: Double)
     case Bad, ZeroDenominator, TooBig
 
-  val maxExponent = 1000000
+  val maxExponent = 10000
 
   private def isDec(c: Char) = c >= '0' && c <= '9'
   private def isHex(c: Char) = isDec(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
@@ -33,8 +33,18 @@ object NumLit:
       Some((j, b.toString))
 
   private def ofBase(ds: String, base: Int): Big =
-    val bb = big.ofLong(base)
-    ds.foldLeft(big.ofLong(0))((acc, c) => big.add(big.mul(acc, bb), big.ofLong(Character.digit(c, base))))
+    val bits = if base == 16 then 4 else 1
+    def go(lo: Int, hi: Int): Big =
+      val n = hi - lo
+      if n <= 15 then
+        var v = 0L
+        var i = lo
+        while i < hi do { v = v * base + Character.digit(ds.charAt(i), base); i += 1 }
+        big.ofLong(v)
+      else
+        val mid = (lo + hi) >>> 1
+        big.add(big.shiftLeft(go(lo, mid), (hi - mid) * bits), go(mid, hi))
+    if ds.isEmpty then big.ofLong(0) else go(0, ds.length)
 
   def parse(s: String): Result =
     import Result.*

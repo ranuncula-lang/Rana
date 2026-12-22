@@ -1,0 +1,5 @@
+;; error: E0704
+project { entry: Main.main, },
+f: Num -> Num,
+f: extern "a\u{0}b" "f",
+main: f 1,

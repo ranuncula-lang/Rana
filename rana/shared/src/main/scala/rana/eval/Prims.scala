@@ -89,29 +89,78 @@ object Prims:
 
   /** whether the text reads as one atom (the bracket rule of reference "inspect format") */
   def isOneAtom(s: String): Boolean =
-    import rana.syntax.{Lexer, Tok}
-    val toks = try Some(Lexer.tokenize(new rana.Source("inspect", s), checkNames = false).toArray) catch case _: Exception => None
-    toks match
-      case None => false
-      case Some(ts) =>
-        val n = ts.length
-        val opens = Set("(", "[", "{", "%{", "#record(", "#copy(", "#re(")
-        ts(0).tok match
-          case _: Tok.Name | _: Tok.NumT | _: Tok.FloatT | _: Tok.Str | _: Tok.Interp => n == 2
-          case Tok.Sym(o) if o != "{" && opens.contains(o) =>
-            var depth = 0
-            var close = -1
-            var j = 0
-            while j < n do
-              ts(j).tok match
-                case Tok.Sym(x) if opens.contains(x) => depth += 1
-                case Tok.Sym(")" | "]" | "}") =>
-                  depth -= 1
-                  if depth == 0 && close < 0 then close = j
-                case _ =>
-              j += 1
-            close == n - 2
-          case _ => false
+    val n = s.length
+    if n == 0 then return false
+    val c0 = s.charAt(0)
+    def lexCheck(): Boolean =
+      import rana.syntax.{Lexer, Tok}
+      val toks = try Some(Lexer.tokenize(new rana.Source("inspect", s), checkNames = false).toArray) catch case _: Exception => None
+      toks match
+        case None => false
+        case Some(ts) =>
+          val m = ts.length
+          val opens = Set("(", "[", "{", "%{", "#record(", "#copy(", "#re(")
+          ts(0).tok match
+            case _: Tok.Name | _: Tok.NumT | _: Tok.FloatT | _: Tok.Str | _: Tok.Interp => m == 2
+            case Tok.Sym(o) if o != "{" && opens.contains(o) =>
+              var depth = 0
+              var close = -1
+              var j = 0
+              while j < m do
+                ts(j).tok match
+                  case Tok.Sym(x) if opens.contains(x) => depth += 1
+                  case Tok.Sym(")" | "]" | "}") =>
+                    depth -= 1
+                    if depth == 0 && close < 0 then close = j
+                  case _ =>
+                j += 1
+              close == m - 2
+            case _ => false
+    val openLen =
+      if c0 == '(' || c0 == '[' then 1
+      else if s.startsWith("%{") then 2
+      else if s.startsWith("#re(") then 4
+      else if s.startsWith("#copy(") then 6
+      else if s.startsWith("#record(") then 8
+      else 0
+    if openLen > 0 then
+      var depth = 1
+      var i = openLen
+      var inStr = false
+      while i < n && depth > 0 do
+        val c = s.charAt(i)
+        if inStr then
+          if c == '\\' then
+            if i + 1 < n && s.charAt(i + 1) == '(' then return lexCheck()
+            i += 2
+          else if c == '"' then { inStr = false; i += 1 }
+          else i += 1
+        else if c == '"' then { inStr = true; i += 1 }
+        else if c == ';' then
+          while i < n && s.charAt(i) != '\n' do i += 1
+        else if c == '(' || c == '[' || c == '{' then { depth += 1; i += 1 }
+        else if c == ')' || c == ']' || c == '}' then { depth -= 1; i += 1 }
+        else i += 1
+      return depth == 0 && i == n
+    if c0 == '{' then return false
+    if c0 == '"' then
+      var i = 1
+      while i < n do
+        val c = s.charAt(i)
+        if c == '\\' then
+          if i + 1 < n && s.charAt(i + 1) == '(' then return lexCheck()
+          i += 2
+        else if c == '"' then return i == n - 1
+        else i += 1
+      return false
+    // fast rejection: any whitespace or delimiter means more than one token (O(1) for "N (N ...)")
+    var i = 0
+    while i < n do
+      val c = s.charAt(i)
+      if c <= ' ' || c == '(' || c == ')' || c == '[' || c == ']' || c == '{' || c == '}' || c == '"' || c == ';' || c == ',' || c == ':' then
+        return false
+      i += 1
+    lexCheck()
   def showField(s: String): String = if s.isEmpty || isOneAtom(s) then s else "(" + s + ")"
 
   private def hexOf(b: Array[Byte]): String = b.map(x => f"${x & 0xff}%02x").mkString
@@ -200,7 +249,8 @@ object Prims:
     def fc(name: String)(op: (Double, Double) => Boolean): Unit = p(name, 2)((m, a) => rt.bool(op(flt(m, a(0)), flt(m, a(1)))))
     def tb(name: String)(op: (String, String) => Value): Unit = p(name, 2)((m, a) => op(txt(m, a(0)), txt(m, a(1))))
     def tu(name: String)(op: String => Value): Unit = p(name, 1)((m, a) => op(txt(m, a(0))))
-    def t(s: String): Value = new Text(s)
+    def t(s: String): Value = { rt.checkAlloc(s.length.toDouble); new Text(s) }
+    def bytesV(b: Array[Byte]): Value = { rt.checkAlloc(b.length.toDouble); new BytesV(b) }
     def err(name: String, fs: Value*): Value = rt.errV(rt.error(name, fs*))
     def sysErr(path: String, e: SysErr): Value = e match
       case SysErr.NotFound => rt.error("FileNotFound", t(path))
@@ -219,9 +269,16 @@ object Prims:
       val w = int(m, a(0))
       val fill = txt(m, a(1))
       val s = txt(m, a(2))
-      if big.signum(w) <= 0 then t(s)
-      else if big.bitLength(w) > 28 then (if fill.isEmpty then t(s) else outOfMemory())
-      else t(f(big.toLong(w).toInt, fill, s))
+      if big.signum(w) <= 0 || fill.isEmpty then t(s)
+      else
+        val len = Grapheme.length(s)
+        if big.compare(w, big.ofLong(len)) <= 0 then t(s)
+        else
+          val need = big.sub(w, big.ofLong(len))
+          val fillG = math.max(1, Grapheme.length(fill))
+          rt.checkAlloc(s.length.toDouble + big.toDouble(need) * (fill.length.toDouble / fillG))
+          if big.bitLength(w) > 28 then outOfMemory()
+          else t(f(big.toLong(w).toInt, fill, s))
     }
 
     // ---- Io (all arguments lazy, as in the OCaml version) ----
@@ -363,7 +420,10 @@ object Prims:
       case "#Text.concat" =>
 
         // ---- Text ----
-        tb("#Text.concat")((x, y) => t(x + y))
+        tb("#Text.concat") { (x, y) =>
+          rt.checkAlloc(x.length.toDouble + y.length.toDouble)
+          t(x + y)
+        }
       case "#Text.length" =>
         tu("#Text.length")(s => Num.small(Grapheme.length(s)))
       case "Text.get" =>
@@ -383,7 +443,10 @@ object Prims:
           // A74-1: Unicode scalar values only (not a whole number, negative, a surrogate or above U+10FFFF: OutOfRange)
           val b = new java.lang.StringBuilder
           val ok = Coll.items(m, a(0)).forall(x => m.force(x) match
-            case n: Small if n.v >= 0 && n.v <= 0x10ffff && !(n.v >= 0xd800 && n.v <= 0xdfff) => b.appendCodePoint(n.v.toInt); true
+            case n: Small if n.v >= 0 && n.v <= 0x10ffff && !(n.v >= 0xd800 && n.v <= 0xdfff) =>
+              b.appendCodePoint(n.v.toInt)
+              if (b.length & 0xfff) == 0 then rt.checkAlloc(b.length.toDouble)
+              true
             case _ => false)
           if ok then rt.ok(t(b.toString)) else err("OutOfRange")
         }
@@ -457,7 +520,13 @@ object Prims:
       case "#Text.eq?" =>
         tb("#Text.eq?")((x, y) => rt.bool(x == y))
       case "Text.join" =>
-        p("Text.join", 2)((m, a) => t(Coll.items(m, a(1)).map(x => txt(m, x)).mkString(txt(m, a(0)))))
+        p("Text.join", 2) { (m, a) =>
+          val sep = txt(m, a(0))
+          val parts = Coll.items(m, a(1)).map(x => txt(m, x))
+          val total = parts.foldLeft(0.0)((acc, x) => acc + x.length) + math.max(0, parts.length - 1).toDouble * sep.length
+          rt.checkAlloc(total)
+          t(parts.mkString(sep))
+        }
       case "Text.split" =>
         tb("Text.split")((sep, s) => rt.texts(TextFns.split(sep, s)))
       case "Text.lines" =>
@@ -485,7 +554,17 @@ object Prims:
       case "Text.index-of" =>
         tb("Text.index-of")((x, s) => TextFns.indexOf(x, s).fold(rt.none)(i => rt.someV(Num.small(i))))
       case "Text.replace" =>
-        p("Text.replace", 3)((m, a) => t(TextFns.replace(txt(m, a(0)), txt(m, a(1)), txt(m, a(2)))))
+        p("Text.replace", 3) { (m, a) =>
+          val from = txt(m, a(0))
+          val to = txt(m, a(1))
+          val s = txt(m, a(2))
+          if from.isEmpty then t(s)
+          else
+            val parts = TextFns.split(from, s)
+            val total = parts.foldLeft(0.0)((acc, x) => acc + x.length) + math.max(0, parts.length - 1).toDouble * to.length
+            rt.checkAlloc(total)
+            t(parts.mkString(to))
+        }
       case "Text.repeat" =>
         p("Text.repeat", 2) { (m, a) =>
           val n = int(m, a(0))
@@ -588,34 +667,56 @@ object Prims:
         p("Bytes.slice", 3)((m, a) =>
           val b = byt(m, a(2))
           (idx(m, a(0)), idx(m, a(1))) match
-            case (Some(x), Some(y)) if x >= 0 && x <= y && y <= b.length => rt.someV(new BytesV(b.slice(x, y)))
+            case (Some(x), Some(y)) if x >= 0 && x <= y && y <= b.length => rt.checkAlloc((y - x).toDouble); rt.someV(bytesV(b.slice(x, y)))
             case _ => rt.none)
       case "#Bytes.concat" =>
-        p("#Bytes.concat", 2)((m, a) => new BytesV(byt(m, a(0)) ++ byt(m, a(1))))
+        p("#Bytes.concat", 2) { (m, a) =>
+          val x = byt(m, a(0))
+          val y = byt(m, a(1))
+          rt.checkAlloc(x.length.toDouble + y.length.toDouble)
+          bytesV(x ++ y)
+        }
       case "Bytes.of" =>
-        p("Bytes.of", 1)((m, a) =>
+        p("Bytes.of", 1) { (m, a) =>
           val b256 = big.ofLong(256)
-          new BytesV(Coll.items(m, a(0)).map(x => big.toLong(erem(int(m, x), b256)).toByte).toArray))
+          val xs = Coll.items(m, a(0))
+          rt.checkAlloc(xs.length.toDouble)
+          bytesV(xs.map(x => big.toLong(erem(int(m, x), b256)).toByte).toArray)
+        }
       case "Bytes.to-nums" =>
         p("Bytes.to-nums", 1)((m, a) => rt.list(byt(m, a(0)).map(x => Num.small(x & 0xff))))
       case "Bytes.of-text" =>
-        tu("Bytes.of-text")(s => new BytesV(TextFns.utf8(s)))
+        tu("Bytes.of-text") { s => rt.checkAlloc(s.length.toDouble); bytesV(TextFns.utf8(s)) }
       case "Bytes.to-text" =>
-        p("Bytes.to-text", 1)((m, a) => TextFns.decodeUtf8(byt(m, a(0))).fold(err("InvalidUtf8"))(s => rt.ok(t(s))))
+        p("Bytes.to-text", 1) { (m, a) =>
+          val b = byt(m, a(0))
+          rt.checkAlloc(b.length.toDouble)
+          TextFns.decodeUtf8(b).fold(err("InvalidUtf8"))(s => rt.ok(t(s)))
+        }
       case "Bytes.to-hex" =>
-        p("Bytes.to-hex", 1)((m, a) => t(hexOf(byt(m, a(0)))))
+        p("Bytes.to-hex", 1) { (m, a) =>
+          val b = byt(m, a(0))
+          rt.checkAlloc(b.length.toDouble * 2)
+          t(hexOf(b))
+        }
       case "Bytes.of-hex" =>
         tu("Bytes.of-hex") { s =>
           def hex(c: Char) = Character.digit(c, 16)
           if s.length % 2 != 0 || s.exists(c => hex(c) < 0 || c > 'f') then err("InvalidNumber")
-          else rt.ok(new BytesV(Array.tabulate(s.length / 2)(i => (hex(s(2 * i)) * 16 + hex(s(2 * i + 1))).toByte)))
+          else
+            rt.checkAlloc(s.length.toDouble / 2)
+            rt.ok(bytesV(Array.tabulate(s.length / 2)(i => (hex(s(2 * i)) * 16 + hex(s(2 * i + 1))).toByte)))
         }
       case "#Bytes.eq?" =>
         p("#Bytes.eq?", 2)((m, a) => rt.bool(java.util.Arrays.equals(byt(m, a(0)), byt(m, a(1)))))
       case "#Bytes.compare" =>
         p("#Bytes.compare", 2)((m, a) => rt.order(compareBytes(byt(m, a(0)), byt(m, a(1)))))
       case "#Bytes.inspect" =>
-        p("#Bytes.inspect", 1)((m, a) => t("Bytes.of [" + byt(m, a(0)).map(x => (x & 0xff).toString).mkString(" ") + "]"))
+        p("#Bytes.inspect", 1) { (m, a) =>
+          val b = byt(m, a(0))
+          rt.checkAlloc(b.length.toDouble * 2)
+          t("Bytes.of [" + b.map(x => (x & 0xff).toString).mkString(" ") + "]")
+        }
       case "strict" =>
 
         // ---- evaluation order, debugging, randomness ----
@@ -624,14 +725,17 @@ object Prims:
         p("#strict", 2, List(1))((m, a) => m.tailForce(a(1)))
       case "strict-deep" =>
         p("strict-deep", 1) { (m, a) =>
+          val seen = new java.util.IdentityHashMap[AnyRef, java.lang.Boolean]()
           val work = new java.util.ArrayDeque[Thunk]()
           work.push(a(0))
           while !work.isEmpty do
-            m.force(work.pop()) match
-              case k: Con => k.fields.reverseIterator.foreach(work.push)
-              case x: ArrayV => x.a.reverseIterator.foreach(work.push)
-              case x: TreeV => Coll.toList(x.t).reverseIterator.foreach { (k, v) => work.push(v); work.push(k) }
-              case _ =>
+            val v = m.force(work.pop())
+            if seen.put(v, java.lang.Boolean.TRUE) == null then
+              v match
+                case k: Con => k.fields.reverseIterator.foreach(work.push)
+                case x: ArrayV => x.a.reverseIterator.foreach(work.push)
+                case x: TreeV => Coll.toList(x.t).reverseIterator.foreach { (k, v) => work.push(v); work.push(k) }
+                case _ =>
           m.tailForce(a(0))
         }
       case "Debug.trace" =>

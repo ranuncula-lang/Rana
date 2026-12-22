@@ -90,23 +90,46 @@ object Num:
         val frac = text.substring(dot + 1)
         make(big.parse(text.substring(0, dot) + frac), big.pow10(frac.length))
 
+  /** strip all factors of 2 and 5 from positive d: (twos, fives, remaining odd/non-5 factor) */
+  def factor25(d0: Big): (Int, Int, Big) =
+    var d = d0
+    val twos = big.lowestSetBit(d)
+    if twos > 0 then d = big.shiftRight(d, twos)
+    var fives = 0
+    val five = big.ofLong(5)
+    if big.isZero(big.rem(d, five)) then
+      // binary stripping of powers of 5 so large negative powers of 5 are also fast
+      val pows = scala.collection.mutable.ArrayBuffer[(Int, Big)]()
+      var p = five
+      var e = 1
+      while big.isZero(big.rem(d, p)) do
+        pows += ((e, p))
+        d = big.quot(d, p)
+        fives += e
+        p = big.mul(p, p)
+        e *= 2
+      var i = pows.length - 1
+      while i >= 0 do
+        val (ek, pk) = pows(i)
+        if big.isZero(big.rem(d, pk)) then
+          d = big.quot(d, pk)
+          fives += ek
+        i -= 1
+    (twos, fives, d)
+
   /** the inspect form: integers, finite decimals (0.25), otherwise n/d */
   def show(a: Num): String = a match
     case s: Small => s.v.toString
     case r: Ratio if big.isOne(r.d) => big.show(r.n)
     case r: Ratio =>
       // a finite decimal when the denominator has no prime factors other than 2 and 5
-      var d = r.d
-      var twos = 0
-      var fives = 0
-      val two = big.ofLong(2)
-      val five = big.ofLong(5)
-      while big.isZero(big.rem(d, two)) do { d = big.quot(d, two); twos += 1 }
-      while big.isZero(big.rem(d, five)) do { d = big.quot(d, five); fives += 1 }
+      val (twos, fives, d) = factor25(r.d)
       if !big.isOne(d) then big.show(r.n) + "/" + big.show(r.d)
       else
         val k = math.max(twos, fives)
-        val scaled = big.quot(big.mul(r.n, big.pow10(k)), r.d)
+        val scaled =
+          if twos >= fives then big.mul(r.n, big.pow(big.ofLong(5), twos - fives))
+          else big.shiftLeft(r.n, fives - twos)
         val neg = big.signum(scaled) < 0
         val digits = big.show(if neg then big.neg(scaled) else scaled)
         val padded = if digits.length <= k then "0" * (k - digits.length + 1) + digits else digits
@@ -202,9 +225,11 @@ object Num:
     else if equal(b, small(-1)) then (if big.isZero(big.rem(e, big.ofLong(2))) then one else b)
     else
       val ae = if big.signum(e) < 0 then big.neg(e) else e
-      if big.bitLength(ae) > 40 then tooBig()
-      val k = big.toLong(ae).toInt
-      val bits = (big.bitLength(num(b)).toLong + big.bitLength(den(b))) * k
+      if big.bitLength(ae) > 31 then tooBig()
+      val kLong = big.toLong(ae)
+      if kLong > Int.MaxValue then tooBig()
+      val k = kLong.toInt
+      val bits = (big.bitLength(num(b)).toLong + big.bitLength(den(b))) * kLong
       if bits > (1L << 31) then tooBig()
       val r = make(big.pow(num(b), k), big.pow(den(b), k))
       if big.signum(e) > 0 then r else div(one, r)

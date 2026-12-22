@@ -86,9 +86,12 @@ object WebMain:
 
   /** failures from outside the checker and the machine during a run */
   private def otherError(text: String, e: Throwable): js.Dynamic = e match
-    case _: StackOverflowError | _: OutOfMemoryError => errorDiag(text, Diag.Kind.Run, "R0001", "out of memory", None)
+    case _: StackOverflowError => errorDiag(text, Diag.Kind.Run, "R0016", Driver.recursionLimitMsg, None)
+    case _: OutOfMemoryError => errorDiag(text, Diag.Kind.Run, "R0001", "out of memory", None)
     case js.JavaScriptException(je) if js.typeOf(je) == "object" && (je.asInstanceOf[js.Dynamic].name: Any) == "RangeError" =>
-      errorDiag(text, Diag.Kind.Run, "R0003", s"out of memory (${je.asInstanceOf[js.Dynamic].message})", None)
+      val m = String.valueOf(je.asInstanceOf[js.Dynamic].message)
+      if m.toLowerCase.contains("stack") then errorDiag(text, Diag.Kind.Run, "R0016", Driver.recursionLimitMsg, None)
+      else errorDiag(text, Diag.Kind.Run, "R0003", s"out of memory ($m)", None)
     case e => errorDiag(text, Diag.Kind.Run, "R0999", s"internal error: $e", None)
 
   /** an unpaired surrogate in the source is the error E0607 at its place (reference "Source encoding", N43) */
@@ -212,6 +215,18 @@ object WebMain:
     lit("severity" -> "error", "message" -> s"${Diag.Kind.Syntax.text} [E0601]: ${Driver.nestingLimitMsg}", "from" -> 0, "to" -> 0,
       "code" -> "E0601")
 
+  /** the diagnostic for a runtime call-stack overflow (wasm RangeError during evaluation) */
+  @JSExportTopLevel("recursionLimit")
+  def recursionLimit(): js.Dynamic =
+    lit("severity" -> "error", "message" -> s"${Diag.Kind.Run.text} [R0016]: ${Driver.recursionLimitMsg}", "from" -> 0, "to" -> 0,
+      "code" -> "R0016")
+
+  @JSExportTopLevel("wasInEval")
+  def wasInEval(): Boolean =
+    val r = Driver.inEval
+    Driver.inEval = false
+    r
+
   /** `run` of the contract, as a Promise: the program may wait for the host (Http.send with fetch, A72-4). The
     * result has the same fields as apiRun's. */
   @JSExportTopLevel("apiRunAsync")
@@ -235,27 +250,30 @@ object WebMain:
             case e: Diag.Runtime => finish(3, None, warningDiags(text, warns) :+ errorDiag(text, Diag.Kind.Run, e.code, e.msg, None))
             case e => finish(3, None, warningDiags(text, warns) :+ otherError(text, e))
           try
+            Driver.inEval = false
             val l = Driver.load(List((sourceName, text)), ".", Driver.Mode.Run)
             warns = l.warnings
+            Driver.inEval = true
             val s = new Driver.Session(l.program, events)
             s.runtime.args = args
             stdinOf(s.runtime, stdin)
             val max = if maxBytes <= 0 then 0L else maxBytes.toLong
             s.runtime.maxMemory = if max > 0 then max + math.max(0L, Platform.heapUsed()) else 0
             (l.program.entry, l.program.inspect) match
-              case (None, _) => finish(0, None, warningDiags(text, warns))
+              case (None, _) => Driver.inEval = false; finish(0, None, warningDiags(text, warns))
               case (_, Some(ik)) =>
                 val v = s.machine.force(s.globalThunk(ik))
+                Driver.inEval = false
                 finish(0, Some(v match { case t: rana.eval.Text => t.s; case _ => rana.eval.Show.inspect(s.machine, v) }), warningDiags(text, warns))
               case (Some((key, _)), None) =>
                 def step(r: => rana.eval.Value): Unit =
                   try
                     if r eq rana.eval.Machine.Suspended then
                       s.machine.pending.onDone(v => step(s.machine.resume(v)), msg => step(s.machine.resumeFailure(msg)))
-                    else finish(0, None, warningDiags(text, warns))
-                  catch case e @ (NonFatal(_) | _: StackOverflowError | _: OutOfMemoryError) => failed(e)
+                    else { Driver.inEval = false; finish(0, None, warningDiags(text, warns)) }
+                  catch case e @ (NonFatal(_) | _: StackOverflowError | _: OutOfMemoryError) => { Driver.inEval = false; failed(e) }
                 step(s.machine.runMain(s.globalThunk(key)))
-          catch case e @ (NonFatal(_) | _: StackOverflowError | _: OutOfMemoryError) => failed(e)
+          catch case e @ (NonFatal(_) | _: StackOverflowError | _: OutOfMemoryError) => { Driver.inEval = false; failed(e) }
     )
 
   // ---- Workers (A70): workerLoad reads the checked program (Server.bundle) once, when the Worker starts;
@@ -310,7 +328,8 @@ object WebMain:
             case f: Server.Failed => s"failed: ${f.msg}"
             case d: Diag.Runtime => d.render
             case x: ExitCode => Diag.render(Diag.Kind.Run, "R0012", s"Io.exit ${x.code} cannot end a request", None, Nil)
-            case _: StackOverflowError | _: OutOfMemoryError => "runtime error [R0001]: out of memory"
+            case _: StackOverflowError => "runtime error [R0016]: " + Driver.recursionLimitMsg
+            case _: OutOfMemoryError => "runtime error [R0001]: out of memory"
             case x => s"internal error: $x"))
       lazy val call = server.call(req)
       step(call.start())

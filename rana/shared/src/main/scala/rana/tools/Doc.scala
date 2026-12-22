@@ -1,6 +1,6 @@
 package rana.tools
 
-import rana.{Cp, Driver, PreludeSource, Source}
+import rana.{Cp, Diag, Driver, PreludeSource, Source}
 import rana.check.PrimSigs
 import rana.platform.Platform
 import rana.syntax.{Item, Lexer, Parser, TypeNames}
@@ -70,7 +70,7 @@ object Doc:
       val cps = Cp.array(text)
       val defs = itemDefs(if prelude then Nil else if single then List("Main") else Nil, parse(name, text, prelude))
       val b = new java.lang.StringBuilder
-      b.append(s"# ${if prelude then "Prelude" else name}\n")
+      b.append(s"# ${if prelude then "Prelude" else Diag.safe(name, keepTab = false)}\n")
       val seen = mutable.HashMap[String, List[String]]()
       val order = mutable.ListBuffer[String]()
       var curNs: Option[List[String]] = None
@@ -105,7 +105,7 @@ object Doc:
       parts.foreach {
         case Left(s) => out.append(s)
         case Right(full) => seen.get(full) match
-          case Some(d) if d.nonEmpty => out.append("\n" + d.mkString("\n") + "\n")
+          case Some(d) if d.nonEmpty => out.append("\n" + d.map(Diag.safe(_, keepTab = true)).mkString("\n") + "\n")
           case _ =>
       }
       // the built-in functions (they have no source here): names and types by namespace

@@ -214,7 +214,10 @@ final class ReplSession(out: Output, baseDir: String = ".", args: List[String] =
       case e: Diag.Runtime =>
         lastErrorRuntime = true
         Left(e.render)
-      case _: StackOverflowError | _: OutOfMemoryError =>
+      case _: StackOverflowError =>
+        lastErrorRuntime = true
+        Left("runtime error [R0016]: " + Driver.recursionLimitMsg)
+      case _: OutOfMemoryError =>
         lastErrorRuntime = true
         Left("runtime error [R0001]: out of memory")
 
@@ -309,4 +312,5 @@ object TestOnce:
         out.err(e.render + "\n")
         2
       case e: Diag.Runtime => out.err(e.render + "\n"); 3
-      case _: StackOverflowError | _: OutOfMemoryError => out.err("runtime error [R0001]: out of memory\n"); 3
+      case _: StackOverflowError => out.err(s"runtime error [R0016]: ${Driver.recursionLimitMsg}\n"); 3
+      case _: OutOfMemoryError => out.err("runtime error [R0001]: out of memory\n"); 3

@@ -1,0 +1,50 @@
+;; out: Err OutOfRange
+;; out: Err OutOfRange
+;; out: ok-lazy
+;; out: ok-big
+;; out: 50002
+;; out: 2
+;; out: err-fullwidth
+;; out: 5e-324
+;; out: 1e-323
+;; out: http://good.com%2F%40evil/
+;; out: good.com%2F%40evil
+;; out: http://[::1]/
+;; out: ht%2Ftp://example.com/
+project { entry: Main.main, },
+
+type Tree: | L | B Tree Tree,
+dup: \x. B x x,
+mk: Num -> Tree,
+mk: \n. case n | 0 -> L | n -> dup (mk (- n 1)),
+
+main: do {
+  ; #10: exponent limit 10000 and lazy expansion in Json.parse
+  Io.println (inspect (Json.parse "1e10001")),
+  Io.println (inspect (Text.to-num "1e10001")),
+  Io.println (case Json.parse (cat "[" (cat (Text.join "," (List.repeat 200 "1e10000")) "]"))
+    | Ok _ -> "ok-lazy"
+    | Err _ -> "err"),
+  ; #11: subquadratic big integer parsing
+  Io.println (case Json.parse (Text.repeat 100000 "9")
+    | Ok _ -> "ok-big"
+    | Err _ -> "err"),
+  ; #12: negative power of 2 display
+  Io.println "\(length (inspect (^ 2 -50000)))",
+  ; #14: strict-deep on shared graph
+  Io.println "\(case strict-deep (mk 60) | L -> 1 | _ -> 2)",
+  ; #18: Json.parse rejects fullwidth digits in \uXXXX
+  Io.println (case Json.parse "\"\\u００４１\""
+    | Ok _ -> "ok"
+    | Err (InvalidJson _) -> "err-fullwidth"
+    | Err _ -> "err-other"),
+  ; #19: Json.of-float shortest decimal
+  Io.println (Json.write (Json.of-float 5e-324f)),
+  Io.println (Json.write (Json.of-float 1e-323f)),
+  ; Q2: Url.write escaping invalid host and scheme, keeping IP literals
+  u1: Url.write (Url.Url "http" "good.com/@evil" None "/" [] None),
+  Io.println u1,
+  Io.println (case Url.parse u1 | Ok u -> Url.Url.host u | Err _ -> "err"),
+  Io.println (Url.write (Url.Url "http" "[::1]" None "/" [] None)),
+  Io.println (Url.write (Url.Url "ht/tp" "example.com" None "/" [] None)),
+},

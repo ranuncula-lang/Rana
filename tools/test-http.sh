@@ -18,5 +18,47 @@ RANA_HTTP_TIMEOUT_MS=1000 "$rana" run "$root/tests/http/client.rana" > "$work/ou
 code=$?
 if [ $code = 0 ] && diff -u "$root/tests/http/client.out" "$work/out.txt"; then echo "http: all passed"
 else echo "http: FAIL (exit $code)"; cat "$work/err.txt"; exit 1; fi
+# #8: cross-origin redirect drops authorization, cookie and proxy-authorization; same-origin keeps them
+cat <<'EOF' > "$work/redir_servers.mjs"
+import { createServer } from "node:http";
+const pA = 18794, pB = 18795;
+const show = (req) => JSON.stringify({
+  auth: req.headers["authorization"] ?? null,
+  cookie: req.headers["cookie"] ?? null,
+  pauth: req.headers["proxy-authorization"] ?? null,
+  custom: req.headers["x-keep"] ?? null,
+});
+createServer((req, res) => {
+  if (req.url === "/cross") { res.statusCode = 302; res.setHeader("Location", `http://localhost:${pB}/target`); res.end(); }
+  else if (req.url === "/same") { res.statusCode = 302; res.setHeader("Location", "/target"); res.end(); }
+  else { res.end(show(req)); }
+}).listen(pA, "127.0.0.1");
+createServer((req, res) => res.end(show(req))).listen(pB, "127.0.0.1");
+EOF
+node "$work/redir_servers.mjs" &
+rpid=$!
+trap 'kill $server $rpid 2>/dev/null; rm -rf "$work"' EXIT
+i=0
+until curl -s -o /dev/null http://127.0.0.1:18794/target; do i=$((i + 1)); [ $i -gt 100 ] && { echo "redir server failed"; exit 1; }; sleep 0.1; done
+cat <<'EOF' > "$work/redir.rana"
+project { entry: Main.main, },
+hs: [(Pair "authorization" "Bearer SECRET") (Pair "cookie" "sid=1") (Pair "proxy-authorization" "Basic X") (Pair "x-keep" "yes")],
+body-of: Result Error Response -> Text,
+body-of: \r. case r | Ok resp -> (case Bytes.to-text (Response.body resp) | Ok t -> t | Err _ -> "?") | Err e -> inspect e,
+main: do {
+  r1 <- Http.send (Request "GET" "http://127.0.0.1:18794/cross" hs (Bytes.of [])),
+  Io.println (body-of r1),
+  r2 <- Http.send (Request "GET" "http://127.0.0.1:18794/same" hs (Bytes.of [])),
+  Io.println (body-of r2),
+},
+EOF
+"$rana" run "$work/redir.rana" > "$work/redir.out" 2> "$work/redir.err"
+want_cross='{"auth":null,"cookie":null,"pauth":null,"custom":"yes"}'
+want_same='{"auth":"Bearer SECRET","cookie":"sid=1","pauth":null,"custom":"yes"}'
+if [ "$(sed -n '1p' "$work/redir.out")" = "$want_cross" ] && [ "$(sed -n '2p' "$work/redir.out")" = "$want_same" ]; then
+  echo "ok   cross-origin redirect drops credentials; same-origin keeps them"
+else
+  echo "FAIL cross-origin redirect"; cat "$work/redir.out"; cat "$work/redir.err"; exit 1
+fi
 # the browser build (fetch), when it is there (tools/dist-browser.sh target/browser-dist)
 if [ -f "$root/target/browser-dist/rana.js" ]; then node "$root/tests/http/browser.mjs" "$root/target/browser-dist" || exit 1; fi

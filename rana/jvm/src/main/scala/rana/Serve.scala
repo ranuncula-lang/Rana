@@ -8,7 +8,8 @@ import java.nio.file.{Files, Path, StandardCopyOption}
 /** `rana serve` (A72-6): the handler of a server as an HTTP/1.1 server; and `rana bundle --target workers` (A70):
   * the files of a Cloudflare Worker that runs it. */
 object Serve:
-  private val serveUsage = "usage: rana serve [--host HOST] [--port PORT] [FILE | DIR]"
+  private val serveUsage =
+    "usage: rana serve [--host HOST] [--port PORT] [--timeout SECONDS] [--max-body SIZE] [--max-memory SIZE] [FILE | DIR]"
   private val bundleUsage = "usage: rana bundle --target workers [--out DIR] [--name NAME] [FILE | DIR]"
 
   /** the sources of FILE, of the .rana files of DIR, or of the current folder; and the folder paths start from */
@@ -26,35 +27,72 @@ object Serve:
   // ---------------- rana serve ----------------
 
   /** Output of one request: lines go out whole, so the output of requests running at once is not mixed within a
-    * line (A72-6-5); what is left without a line break goes out when the request ends */
+    * line (A72-6-5); what is left without a line break goes out when the request ends. Write errors are ignored so
+    * the server keeps running. */
   private final class LineOutput extends Output:
     private val out = new StringBuilder
     private val err = new StringBuilder
+    private def writeSafe(s: String, write: String => Unit): Unit =
+      LineOutput.synchronized {
+        try { write(s); Platform.flush() } catch case _: Exception => ()
+      }
     private def lines(b: StringBuilder, s: String, write: String => Unit): Unit =
       b ++= s
       val i = b.lastIndexOf("\n")
       if i >= 0 then
         val whole = b.substring(0, i + 1)
         b.delete(0, i + 1)
-        LineOutput.synchronized { write(whole); Platform.flush() }
+        writeSafe(whole, write)
     def out(s: String): Unit = lines(out, s, StdOutput.out)
     def err(s: String): Unit = lines(err, s, StdOutput.err)
     def flushRest(): Unit =
-      if out.nonEmpty then { val s = out.toString; out.clear(); LineOutput.synchronized { StdOutput.out(s); Platform.flush() } }
-      if err.nonEmpty then { val s = err.toString; err.clear(); LineOutput.synchronized { StdOutput.err(s); Platform.flush() } }
+      if out.nonEmpty then { val s = out.toString; out.clear(); writeSafe(s, StdOutput.out) }
+      if err.nonEmpty then { val s = err.toString; err.clear(); writeSafe(s, StdOutput.err) }
   private object LineOutput
+
+  /** read a request body up to maxBody bytes (0 = no limit); None if the body exceeds maxBody */
+  private def readBody(ex: com.sun.net.httpserver.HttpExchange, maxBody: Long): Option[Array[Byte]] =
+    if maxBody > 0 && Option(ex.getRequestHeaders.getFirst("Content-Length")).flatMap(_.trim.toLongOption).exists(_ > maxBody) then
+      return None
+    val in = ex.getRequestBody
+    val out = new java.io.ByteArrayOutputStream
+    val buf = new Array[Byte](8192)
+    var total = 0L
+    var n = in.read(buf)
+    while n >= 0 do
+      total += n
+      if maxBody > 0 && total > maxBody then return None
+      out.write(buf, 0, n)
+      n = in.read(buf)
+    Some(out.toByteArray)
 
   def serve(args: List[String]): Int =
     var host = "127.0.0.1"
     var port = 8080
+    var timeoutSec = 60
+    var maxBody = 10L * 1024 * 1024
+    var maxMemory = Driver.defaultMaxMemory()
+    var memGiven = false
     def opts(l: List[String]): List[String] = l match
       case ("-h" | "--help") :: _ => Main.err(serveUsage); throw new Main.Exit(0)
       case "--host" :: h :: r => host = h; opts(r)
       case "--port" :: p :: r =>
         port = p.toIntOption.filter(n => n >= 0 && n <= 65535).getOrElse(Main.cliError("E0810", s"invalid port: ${Diag.safe(p)} (a whole number from 0 to 65535)"))
         opts(r)
+      case "--timeout" :: t :: r =>
+        timeoutSec = t.toIntOption.filter(_ > 0).getOrElse(Main.cliError("E0817", s"invalid timeout: ${Diag.safe(t)} (a positive whole number of seconds)"))
+        opts(r)
+      case "--max-body" :: v :: r =>
+        Driver.parseSize(v, minBytes = 1L) match
+          case Some(n) => maxBody = n; opts(r)
+          case None => Main.cliError("E0818", s"invalid value for --max-body: ${Diag.safe(v)} (write a positive whole number with optional unit K, M or G, such as 10M, or `none` for no limit)")
+      case "--max-memory" :: v :: r =>
+        Driver.parseSize(v) match
+          case Some(n) => maxMemory = n; memGiven = true; opts(r)
+          case None => Main.cliError("E0802", Driver.maxMemoryMsg("--max-memory", Diag.safe(v)))
       case r => r
     val rest = opts(args)
+    if !memGiven then maxMemory = Main.memoryFromEnv(maxMemory)
     val target = rest match
       case Nil => None
       case List(f) if !(f.nonEmpty && f(0) == '-') => Some(f)
@@ -71,11 +109,12 @@ object Serve:
         Main.err(e.render)
         return 2
     // instances (the compiled code and its top-level values) are made when requests need them and reused: one
-    // request at a time each
+    // request at a time each. A failed instance is discarded so memory held by top-level thunks is released.
     val pool = new java.util.concurrent.ConcurrentLinkedQueue[(Server.Instance, LineOutput)]()
     def take(): (Server.Instance, LineOutput) = Option(pool.poll()).getOrElse {
       val o = new LineOutput
       val inst = new Server.Instance(prog, o)
+      inst.runtime.maxMemory = maxMemory
       // as in a Worker (A70-3): no standard input and no arguments
       inst.runtime.readLine = () => None
       inst.runtime.readAll = () => Array[Byte]()
@@ -83,53 +122,97 @@ object Serve:
       (inst, o)
     }
     take() match { case x => pool.add(x) } // check that the code compiles before listening
+    // 30-second limit for receiving request headers (unless overridden by a system property)
+    if System.getProperty("sun.net.httpserver.maxReqTime") == null then
+      System.setProperty("sun.net.httpserver.maxReqTime", "30")
+    // computation runs on bounded daemon platform threads so heavy requests never starve virtual thread carriers
+    val maxConcurrent = math.max(32, java.lang.Runtime.getRuntime.availableProcessors() * 8)
+    val sem = new java.util.concurrent.Semaphore(maxConcurrent)
+    val computePool = java.util.concurrent.Executors.newCachedThreadPool { (r: Runnable) =>
+      val t = new Thread(r, "rana-serve-eval")
+      t.setDaemon(true)
+      t
+    }
     val server =
       try com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress(host, port), 0)
       catch case e: java.io.IOException =>
         Main.cliError("E0811", s"cannot listen on $host:$port: ${Option(e.getMessage).getOrElse(e.getClass.getSimpleName)}")
     server.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor())
     server.createContext("/", ex => {
-      val (inst, o) = take()
       val method = ex.getRequestMethod
       val uri = ex.getRequestURI
       val url = Option(uri.getRawPath).getOrElse("/") + Option(uri.getRawQuery).fold("")("?" + _)
+      var pair: (Server.Instance, LineOutput) = null
+      var reusable = false
       try
-        import scala.jdk.CollectionConverters.*
-        val hs = ex.getRequestHeaders.entrySet.asScala.toList
-          .flatMap(e => e.getValue.asScala.map(v => (e.getKey.toLowerCase(java.util.Locale.ROOT), v)))
-        val body = ex.getRequestBody.readAllBytes()
-        val res =
-          try
-            inst.call(HttpHost.Req(method, url, hs, body)).start() match
-              case Right(r) => Right(r)
-              case Left(_) => Left("internal error: a host operation did not finish")
-          catch
-            case f: Server.Failed => Left(s"failed: ${f.msg}")
-            case e: Diag.Runtime => Left(e.render)
-            case e: ExitCode => Left(Diag.render(Diag.Kind.Run, "R0012", s"Io.exit ${e.code} cannot end a request", None, Nil))
-            case _: StackOverflowError | _: OutOfMemoryError => Left("runtime error [R0001]: out of memory")
-        res match
-          case Right(r) =>
-            val rh = ex.getResponseHeaders
-            r.headers.foreach((k, v) => if !Set("content-length", "transfer-encoding", "date")(k.toLowerCase(java.util.Locale.ROOT)) then rh.add(k, v))
-            val noBody = method == "HEAD" || r.status == 204 || r.status == 304 || r.body.isEmpty
-            ex.sendResponseHeaders(r.status, if noBody then -1 else r.body.length.toLong)
-            if !noBody then ex.getResponseBody.write(r.body)
-          case Left(msg) =>
-            o.err(s"rana serve: $method $url: $msg\n")
-            val b = "Internal Server Error\n".getBytes("UTF-8")
+        readBody(ex, maxBody) match
+          case None =>
+            val b = "Payload Too Large\n".getBytes("UTF-8")
             ex.getResponseHeaders.add("content-type", "text/plain; charset=utf-8")
-            ex.sendResponseHeaders(500, b.length.toLong)
+            ex.sendResponseHeaders(413, b.length.toLong)
             ex.getResponseBody.write(b)
-      catch case e: java.io.IOException => o.err(s"rana serve: $method $url: ${e.getMessage}\n")
+          case Some(body) =>
+            import scala.jdk.CollectionConverters.*
+            val hs = ex.getRequestHeaders.entrySet.asScala.toList
+              .flatMap(e => e.getValue.asScala.map(v => (e.getKey.toLowerCase(java.util.Locale.ROOT), v)))
+            val acquired = sem.tryAcquire(timeoutSec.toLong, java.util.concurrent.TimeUnit.SECONDS)
+            val res: Either[String, HttpHost.Res] =
+              if !acquired then
+                Left(Diag.render(Diag.Kind.Run, "R0015", s"the request timed out after $timeoutSec seconds", None, Nil))
+              else
+                pair = take()
+                val (inst, _) = pair
+                val reqCall = inst.call(HttpHost.Req(method, url, hs, body))
+                val fut = computePool.submit(new java.util.concurrent.Callable[Either[String, HttpHost.Res]]:
+                  def call(): Either[String, HttpHost.Res] =
+                    try
+                      reqCall.start() match
+                        case Right(r) => Right(r)
+                        case Left(_) => Left("internal error: a host operation did not finish")
+                    catch
+                      case f: Server.Failed => Left(s"failed: ${f.msg}")
+                      case e: Diag.Runtime => Left(e.render)
+                      case e: ExitCode => Left(Diag.render(Diag.Kind.Run, "R0012", s"Io.exit ${e.code} cannot end a request", None, Nil))
+                      case _: StackOverflowError => Left(Diag.render(Diag.Kind.Run, "R0016", "the call stack overflowed (recursion is too deep)", None, Nil))
+                      case _: OutOfMemoryError => Left("runtime error [R0001]: out of memory")
+                    finally sem.release()
+                )
+                try fut.get(timeoutSec.toLong, java.util.concurrent.TimeUnit.SECONDS)
+                catch
+                  case _: java.util.concurrent.TimeoutException =>
+                    reqCall.cancel(timeoutSec)
+                    fut.cancel(true)
+                    Left(Diag.render(Diag.Kind.Run, "R0015", s"the request timed out after $timeoutSec seconds", None, Nil))
+                  case e: java.util.concurrent.ExecutionException =>
+                    Left(s"internal error: ${Option(e.getCause).getOrElse(e)}")
+            res match
+              case Right(r) =>
+                reusable = true
+                val rh = ex.getResponseHeaders
+                r.headers.foreach((k, v) => if !Set("content-length", "transfer-encoding", "date")(k.toLowerCase(java.util.Locale.ROOT)) then rh.add(k, v))
+                val noBody = method == "HEAD" || r.status == 204 || r.status == 205 || r.status == 304 || r.body.isEmpty
+                ex.sendResponseHeaders(r.status, if noBody then -1 else r.body.length.toLong)
+                if !noBody then ex.getResponseBody.write(r.body)
+              case Left(msg) =>
+                val logLine = s"rana serve: $method $url: $msg\n"
+                if pair != null then pair._2.err(logLine) else try { StdOutput.err(logLine); Platform.flush() } catch case _: Exception => ()
+                val b = "Internal Server Error\n".getBytes("UTF-8")
+                ex.getResponseHeaders.add("content-type", "text/plain; charset=utf-8")
+                ex.sendResponseHeaders(500, b.length.toLong)
+                ex.getResponseBody.write(b)
+      catch case e: java.io.IOException =>
+        val logLine = s"rana serve: $method $url: ${e.getMessage}\n"
+        if pair != null then pair._2.err(logLine) else try { StdOutput.err(logLine); Platform.flush() } catch case _: Exception => ()
       finally
-        o.flushRest()
-        ex.close()
-        pool.add((inst, o))
+        if pair != null then
+          pair._2.flushRest()
+          if reusable then pool.add(pair)
+        try ex.close() catch case _: Exception => ()
     })
     server.start()
+    Platform.ignoreWriteErrors = true
     val bound = server.getAddress
-    Main.err(s"rana serve: listening on http://$host:${bound.getPort} (Ctrl-C to stop)")
+    try Main.err(s"rana serve: listening on http://$host:${bound.getPort} (Ctrl-C to stop)") catch case _: Exception => ()
     while true do Thread.sleep(Long.MaxValue)
     0
 

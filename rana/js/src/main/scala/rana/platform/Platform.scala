@@ -14,7 +14,7 @@ object Platform:
     private val minL = js.BigInt("-9223372036854775807")
     private val maxL = js.BigInt("9223372036854775807")
     def ofLong(v: Long) = js.BigInt(v.toString)
-    def parse(s: String) = js.BigInt(s)
+    def parseSmall(s: String) = js.BigInt(s)
     val one = js.BigInt(1)
     def add(a: Big, b: Big) = a + b
     def sub(a: Big, b: Big) = a - b
@@ -36,6 +36,10 @@ object Platform:
     def pow10(k: Int) = js.BigInt(10) ** js.BigInt(k)
     def pow(a: Big, k: Int) = a ** js.BigInt(k)
     def shiftLeft(a: Big, k: Int) = if k >= 0 then a << js.BigInt(k) else a >> js.BigInt(-k)
+    def shiftRight(a: Big, k: Int) = if k >= 0 then a >> js.BigInt(k) else a << js.BigInt(-k)
+    def lowestSetBit(a: Big) =
+      val x = if a < zeroB then -a else a
+      if x == zeroB then -1 else (x & (-x)).toString(2).length - 1
     def bitLength(a: Big) = { val x = if a < zeroB then -a else a; if x == zeroB then 0 else x.toString(2).length }
     def toDouble(a: Big) = js.Dynamic.global.Number(a).asInstanceOf[Double]
     def ofDouble(d: Double) = js.BigInt(d)

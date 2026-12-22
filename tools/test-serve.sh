@@ -62,5 +62,56 @@ sleep 0.2
 "$rana" serve --port $port "$root/tests/serve/hello.rana" > /dev/null 2> "$work/e2"; c=$?
 [ $c = 2 ] && grep -q E0811 "$work/e2" && echo "ok   E0811 for a port in use (exit 2)" || fail "E0811: exit $c $(cat "$work/e2")"
 
-[ $status = 0 ] && echo "serve: all passed" || { echo "serve: FAIL"; cat "$work/err"; }
+# #4, #5, #6, #7, Q4: --timeout, --max-body, --max-memory, invalid response headers, status 205
+cat <<'EOF' > "$work/harden.rana"
+project { entry: Main.handler, },
+loop: Num -> Num,
+loop: \n. strict n (loop (+ n 1)),
+handler: Request -> Eff {} Response,
+handler: \req. case Request.url req
+  | "/loop" -> pure (Response (loop 0) [] (Bytes.of-text ""))
+  | "/mem" -> pure (Response 200 [] (Bytes.of-text (Text.repeat 200000000 "a")))
+  | "/bad-hdr-val" -> pure (Response 200 [(Pair "x" "a\nb")] (Bytes.of-text "ok"))
+  | "/bad-hdr-name" -> pure (Response 200 [(Pair "x a:b" "1")] (Bytes.of-text "ok"))
+  | "/bad-hdr-empty" -> pure (Response 200 [(Pair "" "1")] (Bytes.of-text "ok"))
+  | "/bad-hdr-jp" -> pure (Response 200 [(Pair "x" "あ")] (Bytes.of-text "ok"))
+  | "/reset" -> pure (Response 205 [] (Bytes.of-text "dropped"))
+  | _ -> pure (Response 200 [] (Bytes.of-text "ok")),
+EOF
+"$rana" serve --port 18793 --timeout 1 --max-body 100 --max-memory 50M "$work/harden.rana" >> "$work/out3" 2>> "$work/err3" & pids="$pids $!"
+wait_for http://127.0.0.1:18793/ || { echo "harden server did not start"; cat "$work/err3"; exit 1; }
+
+# #4: 4 looping requests do not block / and time out with 500 (R0015)
+ljobs=""
+for i in 1 2 3 4; do curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18793/loop > "$work/loop$i" & ljobs="$ljobs $!"; done
+sleep 0.2
+t0=$(now); ok_body=$(curl -s http://127.0.0.1:18793/); t1=$(now)
+wait $ljobs
+ms=$((t1 - t0))
+[ "$ok_body" = "ok" ] && [ $ms -lt 500 ] && [ "$(cat "$work/loop1")" = "500" ] && grep -qF "R0015" "$work/err3" \
+  && echo "ok   --timeout cancels loops (500, R0015) without blocking / (${ms} ms)" || fail "timeout: ok=$ok_body ms=$ms loop1=$(cat "$work/loop1") err=$(cat "$work/err3")"
+
+# #5: --max-memory gives 500 (R0001) and server keeps responding
+mcode=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18793/mem)
+after=$(curl -s http://127.0.0.1:18793/)
+[ "$mcode" = "500" ] && [ "$after" = "ok" ] && grep -qF "R0001" "$work/err3" \
+  && echo "ok   --max-memory gives 500 (R0001) and recovers" || fail "max-memory: code=$mcode after=$after"
+
+# #6: --max-body returns 413 for >100 bytes and 200 for <=100 bytes
+c_big=$(curl -s -o /dev/null -w '%{http_code}' -X POST -d "$(printf '%150s' | tr ' ' a)" http://127.0.0.1:18793/)
+c_ok=$(curl -s -o /dev/null -w '%{http_code}' -X POST -d "hello" http://127.0.0.1:18793/)
+[ "$c_big" = "413" ] && [ "$c_ok" = "200" ] && echo "ok   --max-body: 413 over limit, 200 within limit" || fail "max-body: big=$c_big ok=$c_ok"
+
+# #7: invalid response header name/value returns 500 and logs R0014
+for path in /bad-hdr-val /bad-hdr-name /bad-hdr-empty /bad-hdr-jp; do
+  hc=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:18793$path")
+  [ "$hc" = "500" ] && grep -qF "GET $path: runtime error [R0014]" "$work/err3" \
+    && echo "ok   invalid response header $path: 500 (R0014)" || fail "bad header $path: code=$hc"
+done
+
+# Q4: status 205 has no body
+r205=$(curl -s -w '\n%{http_code}:%{size_download}' http://127.0.0.1:18793/reset | tail -1)
+[ "$r205" = "205:0" ] && echo "ok   status 205 has no body" || fail "status 205: $r205"
+
+[ $status = 0 ] && echo "serve: all passed" || { echo "serve: FAIL"; cat "$work/err"; cat "$work/err3"; }
 exit $status

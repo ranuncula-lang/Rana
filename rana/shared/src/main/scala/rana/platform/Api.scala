@@ -44,7 +44,34 @@ enum WasmOutcome:
 /** Operations on big integers that the platform provides (type Platform.Big). */
 trait BigOps[B]:
   def ofLong(v: Long): B
-  def parse(s: String): B
+  def parseSmall(s: String): B
+  /** subquadratic decimal-to-BigInt conversion (divide and conquer for long strings) */
+  def parse(s: String): B =
+    if s.length <= 2000 then parseSmall(s)
+    else
+      val isNeg = s.nonEmpty && s.charAt(0) == '-'
+      val start = if isNeg || (s.nonEmpty && s.charAt(0) == '+') then 1 else 0
+      val len = s.length - start
+      if len <= 2000 then parseSmall(s)
+      else
+        val pows = scala.collection.mutable.ArrayBuffer[B]()
+        var p = pow10(1)
+        var span = 1
+        while span < len do
+          pows += p
+          if span * 2 < len then p = mul(p, p)
+          span *= 2
+        def go(lo: Int, hi: Int): B =
+          val n = hi - lo
+          if n <= 2000 then parseSmall(s.substring(lo, hi))
+          else
+            var k = 0
+            var half = 1
+            while half * 2 < n do { half *= 2; k += 1 }
+            val mid = hi - half
+            add(mul(go(lo, mid), pows(k)), go(mid, hi))
+        val r = go(start, s.length)
+        if isNeg then neg(r) else r
   def one: B
   def add(a: B, b: B): B
   def sub(a: B, b: B): B
@@ -63,6 +90,9 @@ trait BigOps[B]:
   def pow10(k: Int): B
   def pow(a: B, k: Int): B
   def shiftLeft(a: B, k: Int): B
+  def shiftRight(a: B, k: Int): B
+  /** index of the lowest set bit of |a|, or -1 if a == 0 */
+  def lowestSetBit(a: B): Int
   /** bits of |a| (0 for 0) */
   def bitLength(a: B): Int
   /** the nearest double (ties to even) */

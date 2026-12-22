@@ -54,7 +54,7 @@ object CaseRunner:
             catch
               case e: Diag.Runtime => Left((e.code, e.render))
               case e: rana.eval.ExitCode => Right((if cap.text.isEmpty then "" else cap.text + "\n") + s"[exit ${e.code}]")
-              case _: StackOverflowError => Left(("R0998", "host stack overflow"))
+              case _: StackOverflowError => Left(("R0016", "the call stack overflowed (recursion is too deep)"))
       catch
         case e: Diag.Error =>
           warns = e.warnings.map(w => (w.code, w.render))
@@ -78,7 +78,7 @@ object CaseRunner:
     b.toString
   private def latin1(s: String): String = new String(s.getBytes("UTF-8"), "ISO-8859-1")
 
-  /** The version markers of the tests: {VERSION} is this rana's version (0.16.1) and {LANGUAGE_VERSION} the
+  /** The version markers of the tests: {VERSION} is this rana's version (0.16.2) and {LANGUAGE_VERSION} the
     * language version (Major.Minor, 0.12), so that no expected result holds a version */
   def fillVersion(s: String): String =
     s.replace("{VERSION}", Driver.version).replace("{LANGUAGE_VERSION}", Driver.versionMP)

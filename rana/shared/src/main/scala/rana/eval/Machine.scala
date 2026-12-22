@@ -31,6 +31,9 @@ final class Machine(val rt: Runtime):
   /** the host operation the machine stopped at */
   var pending: Pending = null
   private var pendingAct: Action = null
+  /** set from another thread to stop a timed-out request in `rana serve` */
+  @volatile var cancelled: Boolean = false
+  var timeoutSec: Int = 0
 
   inline private def push(f: AnyRef): Unit =
     if sp == stk.length then grow()
@@ -163,7 +166,9 @@ final class Machine(val rt: Runtime):
 
   private def evalStep(): Unit =
     rt.steps += 1
-    if (rt.steps & 0xffff) == 0 then rt.checkMemory(sp)
+    if (rt.steps & 0xfff) == 0 then
+      if cancelled then Diag.runtimeCode("R0015", s"the request timed out after $timeoutSec seconds")
+      if (rt.steps & 0xffff) == 0 then rt.checkMemory(sp)
     c match
       case r: Ref => th = lookup(r.depth, r.idx); mode = FORCE
       case a: App =>

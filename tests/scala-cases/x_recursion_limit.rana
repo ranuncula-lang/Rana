@@ -1,0 +1,5 @@
+;; error: R0016
+project { entry: Main.main, },
+f: Num -> Text,
+f: \n. Text.join "" [(f (+ n 1))],
+main: f 0,

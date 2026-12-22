@@ -1,0 +1,51 @@
+;; out: ok1
+;; out: 42
+;; out: ok3
+;; out: 7
+;; out: 10
+project { entry: Main.main, },
+
+; 1. Result variable from an earlier <-
+t1: Eff {Io (Fail Error)} Text,
+t1: do {
+  r <- Fail.to-result (pure "ok1"),
+  s <- r,
+  pure s,
+},
+
+; 2. Annotated parameter of type Result
+t2: Result Error Num -> Eff {Io (Fail Error)} Num,
+t2: \r. do {
+  q <- r,
+  pure q,
+},
+
+; 3. Variable from a case pattern
+t3: Maybe (Result Error Text) -> Eff {Io (Fail Error)} Text,
+t3: \mb. case mb
+  | Some r -> do { s <- r, pure s, }
+  | None -> pure "none",
+
+; 4. Chained Result of Result
+t4: Result Error (Result Error Num) -> Eff {(Fail Error)} Num,
+t4: \rr. do {
+  r <- rr,
+  x <- r,
+  pure x,
+},
+
+; 5. Undecided variable still defaults to Eff
+t5: \m. do { x <- m, pure (+ x 1), },
+
+main: do {
+  a <- t1,
+  Io.println a,
+  b <- t2 (Ok 42),
+  Io.println "\(b)",
+  c <- t3 (Some (Ok "ok3")),
+  Io.println c,
+  d <- t4 (Ok (Ok 7)),
+  Io.println "\(d)",
+  e <- t5 (pure 9),
+  Io.println "\(e)",
+},

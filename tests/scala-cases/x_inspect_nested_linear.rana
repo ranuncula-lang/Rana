@@ -1,0 +1,8 @@
+;; out: 36004
+project { entry: Main.main, },
+type T: | L | N T derive inspect,
+go: Num -> T -> T,
+go: \n t. case n | 0 -> t | n -> go (- n 1) (N t),
+main: do {
+  Io.println "\(length (inspect (go 4000 L)))",
+},

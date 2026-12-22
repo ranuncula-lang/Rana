@@ -10,7 +10,7 @@ object Platform:
 
   object big extends BigOps[BigInteger]:
     def ofLong(v: Long) = BigInteger.valueOf(v)
-    def parse(s: String) = new BigInteger(s)
+    def parseSmall(s: String) = new BigInteger(s)
     val one = BigInteger.ONE
     def add(a: Big, b: Big) = a.add(b)
     def sub(a: Big, b: Big) = a.subtract(b)
@@ -28,6 +28,8 @@ object Platform:
     def pow10(k: Int) = BigInteger.TEN.pow(k)
     def pow(a: Big, k: Int) = a.pow(k)
     def shiftLeft(a: Big, k: Int) = a.shiftLeft(k)
+    def shiftRight(a: Big, k: Int) = a.shiftRight(k)
+    def lowestSetBit(a: Big) = a.getLowestSetBit
     def bitLength(a: Big) = a.abs().bitLength()
     def toDouble(a: Big) = a.doubleValue()
     def ofDouble(d: Double) = new java.math.BigDecimal(d).toBigIntegerExact()
@@ -36,13 +38,29 @@ object Platform:
       be.reverse
     def ofMagnitudeLE(bytes: Array[Byte]) = new BigInteger(1, bytes.reverse)
 
-  private val out = new java.io.PrintStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), false, "UTF-8")
-  def stdout(s: String): Unit = out.print(s)
-  def stderr(s: String): Unit = { out.flush(); System.err.print(s); System.err.flush() }
-  def flush(): Unit = out.flush()
+  /** when true (`rana serve`), write failures on stdout/stderr are ignored so the server continues */
+  @volatile var ignoreWriteErrors: Boolean = false
+  private val outStream = new java.io.BufferedOutputStream(new java.io.FileOutputStream(java.io.FileDescriptor.out), 8192)
+  private val errStream = new java.io.FileOutputStream(java.io.FileDescriptor.err)
+  private def isBrokenPipe(e: java.io.IOException): Boolean =
+    val m = Option(e.getMessage).getOrElse("").toLowerCase(java.util.Locale.ROOT)
+    m.contains("broken pipe") || m.contains("stream closed")
+  private def failWrite(stream: String, e: java.io.IOException): Unit =
+    if !ignoreWriteErrors then
+      throw new rana.eval.OutputFailed(isBrokenPipe(e), stream, Option(e.getMessage).getOrElse(e.getClass.getSimpleName))
+  def stdout(s: String): Unit = stdoutBytes(s.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+  def stderr(s: String): Unit = stderrBytes(s.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+  def flush(): Unit =
+    try outStream.flush()
+    catch case e: java.io.IOException => failWrite("standard output", e)
   /** bytes as they are (output of wasm extensions), in order with the text written before */
-  def stdoutBytes(b: Array[Byte]): Unit = out.write(b, 0, b.length)
-  def stderrBytes(b: Array[Byte]): Unit = { out.flush(); System.err.write(b, 0, b.length); System.err.flush() }
+  def stdoutBytes(b: Array[Byte]): Unit =
+    try outStream.write(b, 0, b.length)
+    catch case e: java.io.IOException => failWrite("standard output", e)
+  def stderrBytes(b: Array[Byte]): Unit =
+    flush()
+    try { errStream.write(b, 0, b.length); errStream.flush() }
+    catch case e: java.io.IOException => failWrite("standard error", e)
 
   private lazy val client = java.net.http.HttpClient.newBuilder()
     .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
@@ -73,6 +91,8 @@ object Platform:
 
   /** headers the client sets itself; given ones are left out */
   private val restrictedHeaders = Set("connection", "content-length", "expect", "host", "upgrade")
+  /** headers dropped when a redirect crosses origins (scheme, host or port) */
+  private val sensitiveHeaders = Set("authorization", "cookie", "proxy-authorization")
 
   /** Http.send (A72-3): the status, the headers and the body, or the text of NetworkError. Statuses 4xx and 5xx are
     * responses. Redirects (301, 302, 303, 307, 308 with Location) are followed up to 20 times; 303, and 301 and 302
@@ -81,12 +101,19 @@ object Platform:
       : Async[Either[String, (Int, List[(String, String)], Array[Byte])]] =
     import scala.jdk.CollectionConverters.*
     val deadline = System.nanoTime() + sendTimeoutMs * 1000000L
-    def once(m: String, u: java.net.URI, b: Array[Byte]): java.net.http.HttpResponse[Array[Byte]] =
+    def originOf(uri: java.net.URI): (String, String, Int) =
+      val s = Option(uri.getScheme).map(_.toLowerCase(java.util.Locale.ROOT)).getOrElse("")
+      val h = Option(uri.getHost).map(_.toLowerCase(java.util.Locale.ROOT)).getOrElse("")
+      val p = uri.getPort match
+        case -1 => if s == "https" then 443 else if s == "http" then 80 else -1
+        case k => k
+      (s, h, p)
+    def once(m: String, u: java.net.URI, hs: List[(String, String)], b: Array[Byte]): java.net.http.HttpResponse[Array[Byte]] =
       val pub =
         if b.isEmpty then java.net.http.HttpRequest.BodyPublishers.noBody()
         else java.net.http.HttpRequest.BodyPublishers.ofByteArray(b)
       val rb = java.net.http.HttpRequest.newBuilder(u).method(m, pub)
-      headers.foreach((k, v) => if !restrictedHeaders(k.toLowerCase(java.util.Locale.ROOT)) then rb.header(k, v))
+      hs.foreach((k, v) => if !restrictedHeaders(k.toLowerCase(java.util.Locale.ROOT)) then rb.header(k, v))
       val left = (deadline - System.nanoTime()) / 1000000L
       if left <= 0 then throw new java.util.concurrent.TimeoutException
       val f = sendClient.sendAsync(rb.build(), java.net.http.HttpResponse.BodyHandlers.ofByteArray())
@@ -110,17 +137,21 @@ object Platform:
         Async.ready(Left(s"$url: not an http or https URL"))
       else
         var m = method
+        var curHeaders = headers
         var b = body
-        var res = once(m, u, b)
+        var res = once(m, u, curHeaders, b)
         var redirects = 0
         def location = res.headers().firstValue("location").orElse(null)
         while Set(301, 302, 303, 307, 308)(res.statusCode()) && location != null do
           if redirects == 20 then throw new java.io.IOException("more than 20 redirects")
           redirects += 1
-          u = u.resolve(location)
+          val nextU = u.resolve(location)
+          if originOf(nextU) != originOf(u) then
+            curHeaders = curHeaders.filterNot((k, _) => sensitiveHeaders(k.toLowerCase(java.util.Locale.ROOT)))
+          u = nextU
           if res.statusCode() == 303 && m != "HEAD" || (res.statusCode() == 301 || res.statusCode() == 302) && m == "POST" then
             m = "GET"; b = Array()
-          res = once(m, u, b)
+          res = once(m, u, curHeaders, b)
         val hs = res.headers().map().asScala.toList.filter(!_._1.startsWith(":"))
           .flatMap((k, vs) => vs.asScala.map(v => (k.toLowerCase(java.util.Locale.ROOT), v)))
         Async.ready(Right((res.statusCode(), hs, res.body())))
@@ -149,9 +180,9 @@ object Platform:
   def dirOf(path: String): String = Option(java.nio.file.Paths.get(path).getParent).map(_.toString).getOrElse(".")
   def isDir(path: String): Boolean = try java.nio.file.Files.isDirectory(java.nio.file.Paths.get(path)) catch case _: Exception => false
   def join(dir: String, rel: String): String =
-    val r = java.nio.file.Paths.get(rel)
+    val isAbs = try java.nio.file.Paths.get(rel).isAbsolute catch case _: java.nio.file.InvalidPathException => false
     // as OCaml's Filename.concat: no normalization, so `..` stays in the names shown
-    if r.isAbsolute then rel else if dir.endsWith("/") then dir + rel else dir + "/" + rel
+    if isAbs then rel else if dir.endsWith("/") then dir + rel else dir + "/" + rel
   /** the snapshot of the checked prelude (made at build time by rana.GenPrelude): the file that the system property
     * rana.snapshot names (the launchers of dist/ point to a copy beside the jars: reading a file is faster at
     * startup than reading a resource of a jar), else the resource in the jar */
@@ -163,7 +194,28 @@ object Platform:
       Option(getClass.getResourceAsStream("/rana/prelude.snap")).map { in =>
         try in.readAllBytes() finally in.close()
       }
-  def readModule(path: String): Either[SysErr, Array[Byte]] = readFileBytes(path)
+  private val maxModuleBytes = 64L * 1024 * 1024
+  def readModule(path: String): Either[SysErr, Array[Byte]] = attempt {
+    val pt = p(path)
+    if !java.nio.file.Files.isRegularFile(pt) then
+      throw new java.io.IOException("not a regular file")
+    val sz = java.nio.file.Files.size(pt)
+    if sz > maxModuleBytes then
+      throw new java.io.IOException("module file exceeds 64MB")
+    val in = java.nio.file.Files.newInputStream(pt)
+    try
+      val out = new java.io.ByteArrayOutputStream(math.min(sz, 1024 * 1024).toInt)
+      val buf = new Array[Byte](8192)
+      var total = 0L
+      var n = in.read(buf)
+      while n >= 0 do
+        total += n
+        if total > maxModuleBytes then throw new java.io.IOException("module file exceeds 64MB")
+        out.write(buf, 0, n)
+        n = in.read(buf)
+      out.toByteArray
+    finally in.close()
+  }
   def realPath(path: String): String =
     try java.nio.file.Paths.get(path).toRealPath().toString catch case _: java.io.IOException => path
 

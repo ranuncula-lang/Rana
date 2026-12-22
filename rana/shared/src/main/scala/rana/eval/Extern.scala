@@ -282,6 +282,7 @@ object Extern:
       u32(b, r.id)
       b ++= encode(m, a.toList.tail.map(t => (t, XText)))
       val out = synchronized { regexCall(fname + "_id", b.result()) }
+      rt.checkAlloc(out.length.toDouble)
       try decode(ret, out)
       catch
         case _: Mismatch | _: IndexOutOfBoundsException =>

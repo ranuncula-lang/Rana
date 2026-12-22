@@ -197,14 +197,44 @@ object UrlFns:
 
   // ---------------- writing ----------------
 
+  /** percent-encode characters not allowed in a reg-name host, keeping valid %XX sequences */
+  private def encodeHost(host: String): String =
+    if host.startsWith("[") && host.endsWith("]") && {
+      val lit = host.substring(1, host.length - 1)
+      ipv6(lit) || ipvFuture(lit)
+    } then host
+    else
+      val b = new java.lang.StringBuilder(host.length)
+      var i = 0
+      while i < host.length do
+        val c = host.charAt(i)
+        if c == '%' && i + 2 < host.length && isHex(host.charAt(i + 1)) && isHex(host.charAt(i + 2)) then
+          b.append('%').append(host.charAt(i + 1)).append(host.charAt(i + 2))
+          i += 3
+        else if c < 0x80 && (isUnreserved(c) || isSubDelim(c)) then
+          b.append(c); i += 1
+        else
+          val n = Character.charCount(host.codePointAt(i))
+          TextFns.utf8(host.substring(i, i + n)).foreach { x =>
+            b.append('%').append(hexDigits((x >> 4) & 15)).append(hexDigits(x & 15))
+          }
+          i += n
+      b.toString
+
+  /** percent-encode characters not allowed in a scheme */
+  private def encodeScheme(scheme: String): String =
+    if scheme.isEmpty then ""
+    else if isAlpha(scheme(0)) && scheme.forall(c => isAlpha(c) || isDigit(c) || c == '+' || c == '-' || c == '.') then scheme
+    else encodeWith(scheme, c => isAlpha(c) || isDigit(c) || c == '+' || c == '-' || c == '.')
+
   def write(scheme: String, host: String, port: Option[String], path: String, query: List[(String, String)],
       fragment: Option[String]): String =
     val b = new java.lang.StringBuilder
-    if scheme.nonEmpty then b.append(scheme).append(':')
+    if scheme.nonEmpty then b.append(encodeScheme(scheme)).append(':')
     val auth = host.nonEmpty || port.isDefined
     val pathOut = encodeWith(path, c => isPchar(c) || c == '/' || c == '%')
     if auth then
-      b.append("//").append(host)
+      b.append("//").append(encodeHost(host))
       port.foreach(p => b.append(':').append(p))
       if pathOut.nonEmpty && pathOut(0) != '/' then b.append('/')
     else if pathOut.startsWith("//") then b.append("//") // an empty authority, so the path is not read as one

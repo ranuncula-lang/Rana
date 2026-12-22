@@ -12,7 +12,7 @@ import scala.collection.mutable
 /** The stages: lexing and parsing (syntax), desugaring (front), name resolution (core; the type checker will take its
   * place), intermediate code (ir), evaluation (eval). Shared by the JVM command line and the browser build. */
 object Driver:
-  val version = "0.16.1"
+  val version = "0.16.2"
   /** Major.Patch.Fix of the version, without a pre-release part such as `-rc.1` */
   val versionCore: String = version.takeWhile(_ != '-')
   /** Major.Patch of the running Rana; the `spec` item of `project { }` is compared with it */
@@ -22,10 +22,11 @@ object Driver:
 
   val nestingLimitMsg =
     "implementation limit: the expression is nested too deeply to check (split deeply nested parentheses, long `|>` chains or `do` blocks, or `case` with many arms)"
+  val recursionLimitMsg = "the call stack overflowed (recursion is too deep)"
 
   /** S6, N118: a positive decimal integer, optionally with one of the units K, M and G (uppercase only), or `none`
-    * (no limit, 0). Anything else, values that do not fit and values below 1K are None */
-  def parseSize(s: String): Option[Long] =
+    * (no limit, 0). Anything else, values that do not fit and values below `minBytes` are None */
+  def parseSize(s: String, minBytes: Long = 1024L): Option[Long] =
     if s == "none" then Some(0L)
     else if s.isEmpty then None
     else
@@ -42,7 +43,7 @@ object Driver:
         for c <- digits if ok do
           val d = c - '0'
           if v > (limit - d) / 10 then ok = false else v = v * 10 + d
-        if ok && v * mult >= 1024 then Some(v * mult) else None
+        if ok && v * mult >= minBytes then Some(v * mult) else None
 
   def maxMemoryMsg(what: String, v: String): String =
     s"invalid value for $what: $v (write a whole number of at least 1K with the unit K, M or G, such as 512M, or `none` for no limit)"
@@ -442,7 +443,8 @@ object Driver:
             case _ => (name, false, "", false)
         catch
           case e: Diag.Runtime => (name, false, e.render, true)
-          case _: StackOverflowError | _: OutOfMemoryError => (name, false, "runtime error [R0001]: out of memory", true)
+          case _: StackOverflowError => (name, false, "runtime error [R0016]: " + recursionLimitMsg, true)
+          case _: OutOfMemoryError => (name, false, "runtime error [R0001]: out of memory", true)
       }
 
     /** run the tests: the lines `ok   name` / `FAIL name: reason` and the summary; whether all passed, and whether a
@@ -468,7 +470,7 @@ object Driver:
           Status.Finished(3)
         case e: ExitCode => Status.Finished(e.code)
         case _: StackOverflowError =>
-          output.err("runtime error [R0998]: the host stack overflowed (a built-in recursed too deeply)\n")
+          output.err(s"runtime error [R0016]: $recursionLimitMsg\n")
           Status.Finished(3)
 
   /** the result of runSources: the text to show (the report of `check`, the test lines, or the inspected value of a
@@ -485,11 +487,15 @@ object Driver:
   /** the browser build: the memory limit counts from the heap in use when evaluation starts (the heap holds what
     * the check left, which is not collected on request) */
   var memoryFromEvalStart = false
+  /** true while evaluating (after loading/checking succeeded), so the browser wrapper distinguishes a runtime
+    * RangeError (R0016, exit 3) from a check-stage RangeError (E0601, exit 2) */
+  var inEval = false
 
   def runSources(sources: List[(String, String)], output: Output, baseDir: String = ".", mode: Mode = Mode.Run,
                  args: List[String] = Nil, maxMemory: Long = 0, setup: Runtime => Unit = _ => ()): RunOut =
     lastWarnings = Nil
     lastTestResults = Nil
+    inEval = false
     val l = load(sources, baseDir, mode)
     lastWarnings = l.warnings
     def session() =
@@ -502,29 +508,37 @@ object Driver:
     mode match
       case Mode.Check => RunOut(l.report.map((n, d) => s"$n: $d").mkString("\n"), false, l.warnings)
       case Mode.Test =>
-        val s = session()
-        val rs = s.testResults(l.tests)
-        lastTestResults = rs
-        val (text, all, rt) = s.formatTests(rs)
-        RunOut(text, false, l.warnings, !all, rt)
+        inEval = true
+        try
+          val s = session()
+          val rs = s.testResults(l.tests)
+          lastTestResults = rs
+          val (text, all, rt) = s.formatTests(rs)
+          RunOut(text, false, l.warnings, !all, rt)
+        finally inEval = false
       case Mode.Run =>
-        val s = session()
-        l.program.entry match
-          case None => RunOut("", false, l.warnings)
-          case Some((key, _)) =>
-            try
-              l.program.inspect match
-                case Some(ik) =>
-                  val text = s.machine.force(s.globalThunk(ik)) match
-                    case t: Text => t.s
-                    case v => try Show.inspect(s.machine, v) catch case _: StackOverflowError =>
-                      Diag.runtimeCode("R0002", "out of memory (the value to display is nested too deeply)")
-                  RunOut(text, false, l.warnings)
-                case None =>
-                  if s.machine.runMain(s.globalThunk(key)) eq Machine.Suspended then
-                    Diag.runtime("a host operation that finishes later was started where the run cannot wait")
-                  RunOut("", true, l.warnings)
-            catch case _: StackOverflowError | _: OutOfMemoryError => Diag.runtimeCode("R0001", "out of memory")
+        inEval = true
+        try
+          val s = session()
+          l.program.entry match
+            case None => RunOut("", false, l.warnings)
+            case Some((key, _)) =>
+              try
+                l.program.inspect match
+                  case Some(ik) =>
+                    val text = s.machine.force(s.globalThunk(ik)) match
+                      case t: Text => t.s
+                      case v => try Show.inspect(s.machine, v) catch case _: StackOverflowError =>
+                        Diag.runtimeCode("R0002", "out of memory (the value to display is nested too deeply)")
+                    RunOut(text, false, l.warnings)
+                  case None =>
+                    if s.machine.runMain(s.globalThunk(key)) eq Machine.Suspended then
+                      Diag.runtime("a host operation that finishes later was started where the run cannot wait")
+                    RunOut("", true, l.warnings)
+              catch
+                case _: StackOverflowError => Diag.runtimeCode("R0016", recursionLimitMsg)
+                case _: OutOfMemoryError => Diag.runtimeCode("R0001", "out of memory")
+        finally inEval = false
       case Mode.Serve => Diag.internal("runSources does not serve")
 
   /** load and start; errors before evaluation give exit code 2 */

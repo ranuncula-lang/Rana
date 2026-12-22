@@ -36,7 +36,9 @@ object Show:
     }
     sb.append('"')
 
-  private def write(m: Machine, v: Value, sb: java.lang.StringBuilder, nested: Boolean): Unit = v match
+  private def write(m: Machine, v: Value, sb: java.lang.StringBuilder, nested: Boolean): Unit =
+    m.rt.checkAlloc(sb.length.toDouble)
+    v match
     case n: Num => sb.append(Num.show(n))
     case t: Text => quote(t.s, sb)
     case r: RegexV => sb.append("#re("); quote(r.pat, sb); sb.append(')')

@@ -15,7 +15,7 @@ object Main:
       "       rana repl\n" +
       "       rana doc [--prelude] [--with-private] [FILE...]\n" +
       "       rana lsp\n" +
-      "       rana serve [--host HOST] [--port PORT] [FILE | DIR]\n" +
+      "       rana serve [--host HOST] [--port PORT] [--timeout SECONDS] [--max-body SIZE] [--max-memory SIZE] [FILE | DIR]\n" +
       "       rana bundle --target workers [--out DIR] [--name NAME] [FILE | DIR]\n" +
       "       rana --version"
 
@@ -35,10 +35,22 @@ object Main:
     if System.getenv("RANA_NO_SNAPSHOT") != null then Driver.useSnapshot = false
     if System.getenv("RANA_PHASES") != null then { Driver.phases = true; Driver.phase("start") }
     val code =
-      try run(argv.toList)
-      catch case e: Exit => e.code
-    Platform.flush()
-    System.out.flush()
+      try
+        val c = run(argv.toList)
+        Platform.flush()
+        c
+      catch
+        case e: Exit =>
+          try Platform.flush() catch case _: rana.eval.OutputFailed => ()
+          e.code
+        case e: rana.eval.OutputFailed =>
+          if !e.brokenPipe then
+            try
+              Platform.ignoreWriteErrors = true
+              System.err.println(Diag.render(Diag.Kind.Run, "R0017", s"cannot write to ${e.stream}: ${e.msg}", None, Nil))
+              System.err.flush()
+            catch case _: Exception => ()
+          3
     System.exit(code)
 
   def run(args: List[String]): Int =
@@ -118,7 +130,7 @@ object Main:
     case _ => Option(e.getMessage).getOrElse(e.getClass.getSimpleName)
 
   /** the limit from RANA_MAX_MEMORY, if it is set (an invalid value is E0802, N118) */
-  private def memoryFromEnv(default: Long): Long =
+  def memoryFromEnv(default: Long): Long =
     Option(System.getenv("RANA_MAX_MEMORY")) match
       case None => default
       case Some(s) =>
@@ -154,7 +166,8 @@ object Main:
           err(e.render)
           2
         case e: Diag.Runtime => err(e.render); 3
-        case _: StackOverflowError | _: OutOfMemoryError => err("runtime error [R0001]: out of memory"); 3
+        case _: StackOverflowError => err(Diag.render(Diag.Kind.Run, "R0016", "the call stack overflowed (recursion is too deep)", None, Nil)); 3
+        case _: OutOfMemoryError => err("runtime error [R0001]: out of memory"); 3
     if System.getenv("RANA_TIME") != null then
       Platform.flush()
       System.err.println(f"rana: load and run ${(System.nanoTime() - t0) / 1e6}%.1f ms")
@@ -206,19 +219,21 @@ object Main:
         case e: Diag.Error => err(e.render); throw new Exit(2)
         case _: StackOverflowError => err(Diag.render(Diag.Kind.Syntax, "E0601", Driver.nestingLimitMsg, None, Nil)); throw new Exit(2)
     var need = false
-    if files.isEmpty then
-      val text = Driver.decode("<stdin>", System.in.readAllBytes())
-      val o = format("<stdin>", text)
-      if check then { if o != text then { need = true; out("<stdin>") } }
-      else StdOutput.out(o)
-    else
-      files.foreach { f =>
-        val text = read(List(f)).head._2
-        val o = format(f, text)
-        if o != text then
-          if check then { need = true; out(f) }
-          else java.nio.file.Files.write(java.nio.file.Paths.get(f), o.getBytes("UTF-8"))
-      }
+    try
+      if files.isEmpty then
+        val text = Driver.decode("<stdin>", System.in.readAllBytes())
+        val o = format("<stdin>", text)
+        if check then { if o != text then { need = true; out("<stdin>") } }
+        else StdOutput.out(o)
+      else
+        files.foreach { f =>
+          val text = read(List(f)).head._2
+          val o = format(f, text)
+          if o != text then
+            if check then { need = true; out(f) }
+            else java.nio.file.Files.write(java.nio.file.Paths.get(f), o.getBytes("UTF-8"))
+        }
+    catch case e: Diag.Error => { err(e.render); return 2 }
     if need then 1 else 0
 
   private def doc(args: List[String]): Int =

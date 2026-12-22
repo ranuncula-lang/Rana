@@ -26,8 +26,12 @@ const wf = (s) => {
 };
 
 // an expression nested too deeply exhausts the wasm stack and raises RangeError, which cannot be caught inside
-// wasm; give the same diagnostic as the command (E0601)
+// wasm; give E0601 (exit 2) when checking, or R0016 (exit 3) when evaluating
 const limit = () => [api.nestingLimit()];
+const runLimit = () =>
+  api.wasInEval()
+    ? { exitCode: 3, diagnostics: [api.recursionLimit()] }
+    : { exitCode: 2, diagnostics: [api.nestingLimit()] };
 const guard = (f, onLimit) => {
   try {
     return f();
@@ -46,8 +50,7 @@ export default {
           args: (options.args ?? []).map(wf),
           maxMemoryBytes: options.maxMemoryBytes,
         }),
-      // an error of the check stage, so the exit code is 2 (D49)
-      () => ({ events: [], exitCode: 2, value: null, diagnostics: limit() }),
+      () => ({ events: [], value: null, ...runLimit() }),
     ),
   // the same as run, as a Promise: the program may wait for the host (Http.send with fetch)
   runAsync: (source, options = {}) =>
@@ -58,12 +61,12 @@ export default {
         maxMemoryBytes: options.maxMemoryBytes,
       })
       .catch((e) => {
-        if (e instanceof RangeError) return { events: [], exitCode: 2, value: null, diagnostics: limit() };
+        if (e instanceof RangeError) return { events: [], value: null, ...runLimit() };
         throw e;
       }),
   check: (source) => guard(() => api.apiCheck(String(source ?? "")), () => ({ diagnostics: limit() })),
   test: (source) =>
-    guard(() => api.apiTest(String(source ?? "")), () => ({ results: [], exitCode: 2, diagnostics: limit() })),
+    guard(() => api.apiTest(String(source ?? "")), () => ({ results: [], ...runLimit() })),
   tokenize: (source) => api.apiTokenize(wf(source)),
   version: api.version,
   languageVersion: api.languageVersion,

@@ -35,13 +35,24 @@ object HttpHost:
   def responseValue(rt: Runtime, r: Res): Value =
     new Con(rt.ctor("Response"), Array(Thunk.done(Num.small(r.status)), headers(rt, r.headers), Thunk.done(new BytesV(r.body))))
 
-  /** a Response value read back; Left: what is wrong with it */
-  def response(m: Machine, v: Value): Either[String, Res] =
+  private def isTchar(c: Char): Boolean =
+    (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || "!#$%&'*+-.^_`|~".indexOf(c) >= 0
+
+  private def isHeaderName(s: String): Boolean = s.nonEmpty && s.forall(isTchar)
+  private def isHeaderValue(s: String): Boolean = s.forall(c => c == '\t' || (c >= 0x20 && c <= 0x7e))
+
+  /** a Response value read back; throws Diag.Runtime (R0011 or R0014) when the status or a header is invalid */
+  def response(m: Machine, v: Value): Res =
     val r = v.asInstanceOf[Con]
-    m.force(r.fields(0)) match
-      case n: Small if n.v >= 200 && n.v <= 599 =>
-        Right(Res(n.v.toInt, headersOf(m, r.fields(1)), m.force(r.fields(2)).asInstanceOf[BytesV].b))
-      case n => Left(s"the status of the response is ${Show.display(m, n)}, not a whole number from 200 to 599")
+    val status = m.force(r.fields(0)) match
+      case n: Small if n.v >= 200 && n.v <= 599 => n.v.toInt
+      case n => Diag.runtimeCode("R0011", s"the status of the response is ${Show.display(m, n)}, not a whole number from 200 to 599")
+    val hs = headersOf(m, r.fields(1))
+    hs.foreach { (k, v) =>
+      if !isHeaderName(k) then Diag.runtimeCode("R0014", s"invalid response header: invalid header name `${Diag.safe(k, keepTab = false)}`")
+      if !isHeaderValue(v) then Diag.runtimeCode("R0014", s"invalid response header: invalid value for header `$k`")
+    }
+    Res(status, hs, m.force(r.fields(2)).asInstanceOf[BytesV].b)
 
   def sendAction(rt: Runtime): Action = new Action(sendKey, false, (m, a) => {
     val req = request(m, m.force(a(0)))

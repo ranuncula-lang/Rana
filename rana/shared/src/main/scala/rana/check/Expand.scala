@@ -182,7 +182,17 @@ trait Expand:
 
   private def allCtorsOf(c: CtorEntry): List[CtorEntry] = c.tinfo.ctors.flatMap(x => ctorTbl.get(x._1))
 
-  private def useful(p: Pos, rows: List[List[XPat]], q: List[XPat]): Boolean = q match
+  private val patStepLimit = 50000
+  private var patSteps = 0
+
+  private def tickPat(p: Pos): Unit =
+    patSteps += 1
+    if patSteps > patStepLimit then
+      tErr(p, "E0624", "implementation limit: `case` is too complex to check for missing or unreachable arms")
+
+  private def useful(p: Pos, rows: List[List[XPat]], q: List[XPat]): Boolean =
+    tickPat(p)
+    q match
     case Nil => rows.isEmpty
     case PCon(c, ps) :: rest => useful(p, specializeCtor(c, rows), ps ++ rest)
     case PLit(l) :: rest => useful(p, specializeLit(l, rows), rest)
@@ -196,6 +206,7 @@ trait Expand:
         case Nil => useful(p, defaultRows(rows), rest)
 
   private def missing(p: Pos, rows: List[List[XPat]], n: Int): Option[List[XPat]] =
+    tickPat(p)
     if n == 0 then (if rows.isEmpty then Some(Nil) else None)
     else
       headCtors(p, rows) match
@@ -356,6 +367,7 @@ trait Expand:
     backMax = savedMax
     backName = savedName
     val rows = mutable.ListBuffer[List[XPat]]()
+    patSteps = 0
     conv.foreach { (alts, a) =>
       alts.foreach { pt =>
         cover(pt) match

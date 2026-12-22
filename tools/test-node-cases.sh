@@ -26,5 +26,16 @@ for tz in "UTC 0" "Asia/Tokyo 540" "Asia/Kolkata 330" "America/St_Johns -210"; d
   if [ "$got" = "$want" ]; then echo "ok   Io.utc-offset in ${tz% *}: $got"
   else echo "FAIL Io.utc-offset in ${tz% *}: $got (expected $want)"; status=1; fi
 done
+# #17: deep recursion across built-ins gives R0016 and exitCode 3 in the browser build
+if [ -f "$root/target/browser-dist/rana.js" ]; then
+  node --input-type=module -e "
+    import rana from '$root/target/browser-dist/rana.js';
+    const r = rana.run('project { entry: Main.main, }, f: Num -> Text, f: \\\\n. case n | 0 -> \"\" | n -> Text.join \"\" [(f (- n 1))], main: f 1000,');
+    if (r.exitCode !== 3 || !r.diagnostics.some(d => d.code === 'R0016')) {
+      console.error('FAIL browser R0016:', r); process.exit(1);
+    }
+    console.log('ok   browser deep recursion across built-ins gives R0016 (exitCode 3)');
+  " || status=1
+fi
 [ $status = 0 ] && echo "node cases: $n passed" || echo "node cases: FAIL"
 exit $status

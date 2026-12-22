@@ -23,8 +23,8 @@ trait Infer:
   var pendingApps: List[PendingApp] = Nil
   /** non-function values that refer to themselves (A1): checked once the types of a definition are known */
   var selfChecks: List[(Pos, String, E)] = Nil
-  /** `<-` on a Result in do, decided at the end of the definition */
-  var dobinds: List[(Ty, Ty, Ty, HoleRef, Core, Pos)] = Nil
+  /** `<-` on a Result (or an undecided type variable) in do, decided at the end of the definition */
+  var dobinds: List[(Ty, Ty, HoleRef, Core, Pos)] = Nil
   /** places where a value meets a (has ...) type: value type, place type, hole, code, position, depth, whether `<-` */
   var coercions: List[(Ty, Ty, HoleRef, Core, Pos, Int, Boolean)] = Nil
 
@@ -371,31 +371,55 @@ trait Infer:
   def inferDobind(x: E): (Ty, Core) =
     val (tx, cx) = infer(x)
     prune(tx) match
-      case TCon(d, List(err, a)) if preludeDecl("Result").exists(_ eq d) =>
+      case TCon(d, List(_, _)) if preludeDecl("Result").exists(_ eq d) =>
         val out = freshVar(level)
         val h = new HoleRef
-        dobinds = (out, err, a, h, cx, x.pos) :: dobinds
+        dobinds = (out, tx, h, cx, x.pos) :: dobinds
+        (out, Core.Hole(h))
+      case _: TVar =>
+        val out = freshVar(level)
+        val h = new HoleRef
+        dobinds = (out, tx, h, cx, x.pos) :: dobinds
         (out, Core.Hole(h))
       case _ => (tx, cx)
 
   def processDobinds(): Unit =
-    val l = dobinds.reverse
+    val result = preludeDecl("Result").getOrElse(Diag.internal("Result"))
+    def head(t: Ty): Ty = prune(t) match
+      case TApp(f, _) => head(f)
+      case t => t
+    def resolveOne(out: Ty, tx: Ty, h: HoleRef, cx: Core, p: Pos): Unit =
+      prune(tx) match
+        case TCon(d, List(err, a)) if d eq result =>
+          head(out) match
+            case _: TVar => unifyAt(out, new TCon(dEff, List(freshVar(level), a)), p, "the lines of `do` have different types")
+            case _ => ()
+          if isEffType(out) then
+            val (tf, cf) = infer(E.Var(preludePrefix + "Fail.from-result", p))
+            unifyAt(tf, new TFun(new TCon(result, List(err, a)), out), p, "`<-` on a Result in an Eff `do`: the failure type differs from the other `Fail` of the `do`")
+            h.target = Core.App(cf, List(cx), p)
+          else
+            unifyAt(out, new TCon(result, List(err, a)), p, "the lines of `do` have different types")
+            h.target = cx
+        case _ =>
+          unifyAt(out, tx, p, "the lines of `do` have different types")
+          h.target = cx
+    var remaining = dobinds.reverse
     dobinds = Nil
-    l.foreach { (out, err, a, h, cx, p) =>
-      val result = preludeDecl("Result").getOrElse(Diag.internal("Result"))
-      def head(t: Ty): Ty = prune(t) match
-        case TApp(f, _) => head(f)
-        case t => t
-      head(out) match
-        case _: TVar => unifyAt(out, new TCon(dEff, List(freshVar(level), a)), p, "the lines of `do` have different types")
-        case _ => ()
-      if isEffType(out) then
-        val (tf, cf) = infer(E.Var(preludePrefix + "Fail.from-result", p))
-        unifyAt(tf, new TFun(new TCon(result, List(err, a)), out), p, "`<-` on a Result in an Eff `do`: the failure type differs from the other `Fail` of the `do`")
-        h.target = Core.App(cf, List(cx), p)
-      else
-        unifyAt(out, new TCon(result, List(err, a)), p, "the lines of `do` have different types")
-        h.target = cx
+    var progress = true
+    while progress && remaining.nonEmpty do
+      progress = false
+      val next = mutable.ListBuffer[(Ty, Ty, HoleRef, Core, Pos)]()
+      remaining.foreach { item =>
+        val (out, tx, h, cx, p) = item
+        if prune(tx).isInstanceOf[TVar] then next += item
+        else { resolveOne(out, tx, h, cx, p); progress = true }
+      }
+      remaining = next.toList
+      if progress then resolveAppsLoop()
+    remaining.foreach { (out, tx, h, cx, p) =>
+      resolveOne(out, tx, h, cx, p)
+      resolveAppsLoop()
     }
 
   /** handle c | E.op pats -> body ... */
