@@ -87,13 +87,12 @@ fn nested(form: usize, depth: usize) -> Case {
 fn deep_programs_are_accepted_or_refused() {
     let work = || {
         let prelude = Prelude::new().unwrap();
-        for form in 0..FORMS.len() {
-            let accepted = FORMS[form].4;
+        for (form, shape) in FORMS.iter().enumerate() {
             // the limit of a browser, and that of this program
             for limit in [2_100, nest::LIMIT] {
                 nest::set_limit(limit);
-                assert_eq!(check(&prelude, &nested(form, accepted)), "ok", "{:?}", FORMS[form]);
-                assert!(check(&prelude, &nested(form, 50_000)).contains("[E0601]"), "{:?}", FORMS[form]);
+                assert_eq!(check(&prelude, &nested(form, shape.4)), "ok", "{shape:?}");
+                assert!(check(&prelude, &nested(form, 50_000)).contains("[E0601]"), "{shape:?}");
             }
         }
     };

@@ -74,7 +74,7 @@ impl Pat {
     /// What the pattern says about the values it matches, for the search for missing arms. None: it cannot be used
     /// there, because it can fail for reasons that the search does not know.
     fn cover(&self) -> Option<Cover> {
-        let Some(_level) = nest::enter() else { return None };
+        let _level = nest::enter()?;
         match self {
             Pat::Wild | Pat::Var(..) => Some(Cover::Any),
             Pat::Lit(l) => Some(Cover::Literal(l.clone())),
