@@ -1,0 +1,4 @@
+handler: \req. case Request.url req | "/" -> pure (Response 200 [] (Bytes.of-text "h")) | _ -> pure (Response 404 [] (Bytes.of-text "n")),
+project { entry: Main.handler, },
+x: 1 deprecated "a",
+y: { 1, x, },

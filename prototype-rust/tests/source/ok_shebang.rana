@@ -1,0 +1,3 @@
+#!/usr/bin/rana
+project { entry: Main.main, },
+main: 1,

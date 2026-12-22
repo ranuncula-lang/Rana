@@ -1,0 +1,3 @@
+project { entry: Main.main, },
+main: Eff {Io ..r} Num,
+main: do { Io.print "a", pure 1, },

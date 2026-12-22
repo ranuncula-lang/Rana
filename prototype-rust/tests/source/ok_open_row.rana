@@ -1,0 +1,3 @@
+project { entry: Main.main, },
+main: Eff {..r} Num,
+main: pure 1,

@@ -1,0 +1,4 @@
+f: a -> b -> Text where a has inspect display b has inspect,
+f: \x y. "\(inspect x)\(inspect y)",
+project { entry: Main.main, },
+main: f 1 "a",

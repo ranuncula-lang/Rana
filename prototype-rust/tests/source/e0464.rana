@@ -1,0 +1,4 @@
+dflt: Num -> _a,
+dflt @Num: \x. x,
+h: a -> Num where a has inspect,
+h: \x. (\y. 1) (inspect (dflt 1)),

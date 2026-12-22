@@ -1,0 +1,4 @@
+(Pair a b): c,
+c: case a | 1 -> Pair 1 2 | _ -> Pair 3 4,
+project { entry: Main.main, },
+main: a,

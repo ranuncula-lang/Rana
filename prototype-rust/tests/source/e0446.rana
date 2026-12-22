@@ -1,0 +1,3 @@
+type P: | A (x Num) | B (x Text) (y Num),
+project { entry: Main.main, },
+main: P.x (A 1),

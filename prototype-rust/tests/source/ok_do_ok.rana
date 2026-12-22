@@ -1,0 +1,2 @@
+project { entry: Main.main, },
+main: do { x: Num, x: 1, (Pair a b): (Pair x 2), y <- pure 3, z: Num, z <- pure 4, Io.print "\(a) \(b) \(y) \(z)", },

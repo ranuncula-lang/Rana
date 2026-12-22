@@ -1,0 +1,4 @@
+A: { f: _a -> Num, },
+A.f @Num: \x. x,
+project { entry: Main.main, },
+main: A.f 1,

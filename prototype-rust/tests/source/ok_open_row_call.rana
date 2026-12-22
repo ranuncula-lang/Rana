@@ -1,0 +1,4 @@
+f: (a -> Eff {..r} b) -> Eff {..r} Num,
+f: \g. pure 1,
+project { entry: Main.main, },
+main: f pure,

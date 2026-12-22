@@ -1,0 +1,74 @@
+//! Sources: the parser, the desugaring and the checks of projects. `tests/source/expected.txt` has the errors and the
+//! warnings of the Scala version, from `rana.DumpCheck`. `tools/source_cases.py` also compares the types that are found.
+
+use rana_machine::driver::{self, Prelude};
+use rana_machine::{cases, nest};
+use std::path::{Path, PathBuf};
+
+fn with_stack(f: impl FnOnce() + Send + 'static) {
+    std::thread::Builder::new().stack_size(nest::STACK).spawn(f).unwrap().join().unwrap();
+}
+
+fn folder(path: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join(path)
+}
+
+/// The warnings and the error of a test, as `rana` shows them, or `ok` at the end.
+fn check(prelude: &Prelude, path: &Path) -> String {
+    let path = path.to_str().unwrap();
+    let mut sources = driver::sources();
+    let (warnings, end) = match cases::read(path, &mut sources) {
+        Err(e) => (Vec::new(), e.render(&sources)),
+        Ok(case) => match prelude.load(&case.texts, &case.base, case.mode, &mut sources) {
+            Err(failed) => (failed.warnings, failed.error.render(&sources)),
+            Ok(loaded) => (loaded.warnings, "ok".into()),
+        },
+    };
+    warnings.iter().map(|w| w.render(&sources)).chain([end]).map(|line| line + "\n").collect()
+}
+
+#[test]
+fn the_errors_and_warnings_are_those_of_the_scala_version() {
+    with_stack(|| {
+        let folder = folder("tests/source");
+        let expected = std::fs::read_to_string(folder.join("expected.txt")).unwrap();
+        let prelude = Prelude::new().unwrap();
+        let tests: Vec<_> = expected.split("== ").skip(1).map(|t| t.split_once('\n').unwrap()).collect();
+        assert!(tests.len() > 150);
+        for (name, expected) in tests {
+            let path = if folder.join(name).is_dir() { folder.join(name) } else { folder.join(format!("{name}.rana")) };
+            // a file that is not UTF-8 is named with its path
+            let found = check(&prelude, &path).replace(&format!("{}/", folder.display()), "");
+            assert_eq!(found, expected, "{name}");
+        }
+    });
+}
+
+/// Tests of what this version does not have: extern modules that are built first, regular expressions.
+const LEFT_OUT: [&str; 3] = ["glob_fixture", "wasm_modules", "v14_re_invalid.rana"];
+
+#[test]
+fn the_tests_of_the_scala_version_have_the_error_that_they_name() {
+    with_stack(|| {
+        let prelude = Prelude::new().unwrap();
+        let mut count = 0;
+        for entry in std::fs::read_dir(folder("../tests/cases")).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_str().unwrap();
+            if LEFT_OUT.contains(&name) {
+                continue;
+            }
+            let file = if path.is_dir() { path.join("main.rana") } else { path.clone() };
+            let text = String::from_utf8_lossy(&std::fs::read(file).unwrap_or_default()).into_owned();
+            let expected = text.lines().find_map(|l| l.strip_prefix(";; error: ")).map(str::trim);
+            let found = check(&prelude, &path);
+            match expected.filter(|code| code.starts_with('E')) {
+                Some(code) => assert!(found.contains(&format!("[{code}]")), "{name}: {code}, but found {found}"),
+                None if text.contains(";; error:") => (),
+                None => assert!(found.ends_with("ok\n"), "{name}: {found}"),
+            }
+            count += 1;
+        }
+        assert!(count > 900);
+    });
+}

@@ -1,0 +1,4 @@
+f: (has inspect display) -> Text,
+f: \x. inspect x,
+project { entry: Main.main, },
+main: f 1,

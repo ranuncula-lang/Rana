@@ -1,0 +1,3 @@
+type P: | Red | Green | Blue derive = inspect < json,
+project { entry: Main.main, },
+main: inspect Red,

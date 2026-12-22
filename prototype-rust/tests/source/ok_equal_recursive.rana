@@ -1,0 +1,4 @@
+type P: | P (x Num) (y (List P)) derive =,
+f: \(P a b). a,
+project { entry: Main.main, },
+main: f (P 1 []),

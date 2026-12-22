@@ -1,0 +1,3 @@
+type P: | P Num Text derive = inspect < json,
+project { entry: Main.main, },
+main: inspect (P 1 "a"),

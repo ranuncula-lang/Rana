@@ -1,0 +1,4 @@
+f: _a -> _b -> Num,
+f @Num @Text: \x y. x,
+project { entry: Main.main, },
+main: f 1 "a",

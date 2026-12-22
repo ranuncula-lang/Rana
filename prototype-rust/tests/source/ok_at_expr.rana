@@ -1,0 +1,2 @@
+project { entry: Main.main, },
+main: { f: inspect @Num, f 1, },

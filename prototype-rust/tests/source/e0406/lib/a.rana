@@ -1,0 +1,1 @@
+Lib: { type Shape: | S Num, a: Shape, a: S 1, b: Shape -> Num, b: \(S n). n, },

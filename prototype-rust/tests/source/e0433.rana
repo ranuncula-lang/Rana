@@ -1,0 +1,2 @@
+f: Num -> Eff {(Fail _)} Num,
+f: extern "ext/a.wasm" "f",

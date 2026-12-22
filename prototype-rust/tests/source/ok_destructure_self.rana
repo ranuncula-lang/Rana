@@ -1,0 +1,3 @@
+(Pair a b): (Pair 1 a),
+project { entry: Main.main, },
+main: b,

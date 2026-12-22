@@ -1,0 +1,3 @@
+x: 1 deprecated "use y",
+project { entry: Main.main, },
+main: x,

@@ -1,0 +1,2 @@
+effect L { a: Num, },
+effect L { b: Num, },

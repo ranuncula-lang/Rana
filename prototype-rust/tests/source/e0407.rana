@@ -1,0 +1,2 @@
+alias P a: Pair a a,
+f: P -> Num,

@@ -17,28 +17,37 @@ thread_local! {
     static EXCEEDED: Cell<bool> = const { Cell::new(false) };
 }
 
-/// One step down. It ends when this value is dropped.
-pub struct Level(());
+/// One or more steps down. They end when this value is dropped.
+pub struct Level(usize);
 
 impl Drop for Level {
     fn drop(&mut self) {
-        DEPTH.set(DEPTH.get() - 1);
+        DEPTH.set(DEPTH.get() - self.0);
     }
 }
 
 /// None at the limit. A walk that cannot return an error stops there with any answer; `check` reports it later.
 pub fn enter() -> Option<Level> {
-    if DEPTH.get() >= LIMIT {
+    enter_many(1)
+}
+
+fn enter_many(n: usize) -> Option<Level> {
+    if DEPTH.get() + n > LIMIT {
         EXCEEDED.set(true);
         return None;
     }
-    DEPTH.set(DEPTH.get() + 1);
-    Some(Level(()))
+    DEPTH.set(DEPTH.get() + n);
+    Some(Level(n))
 }
 
 /// `enter` for walks that can return an error.
 pub fn level() -> Result<Level, Error> {
     enter().ok_or_else(too_deep)
+}
+
+/// `level` for code that builds a tree n levels deep in a loop.
+pub fn levels(n: usize) -> Result<Level, Error> {
+    enter_many(n).ok_or_else(too_deep)
 }
 
 /// The error if a walk has reached the limit since the last call.

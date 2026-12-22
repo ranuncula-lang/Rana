@@ -1,0 +1,3 @@
+type P a: | A (x Num) (z a) | B (z a) (x Num),
+project { entry: Main.main, },
+main: P.x (A 1 2) + P.z (B 3 4),

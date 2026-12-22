@@ -1,18 +1,20 @@
 //! Checks trees that `rana.DumpCheck` of the Scala version wrote.
 //! usage: rana-check OUTDIR PRELUDE.rct [PROGRAM.rct...]     writes what is found to OUTDIR/NAME.txt
 //!        rana-check --time N PRELUDE.rct                    the time to check the prelude, N times
+//!        rana-check --sources OUTDIR FILE|FOLDER...         checks sources: NAME.txt, and NAME.diag with the errors and
+//!                                                           warnings as `rana` shows them
 #![forbid(unsafe_code)]
 
 use rana_machine::check::{read, Checker};
+use rana_machine::driver::{self, Prelude};
+use rana_machine::{cases, nest};
 use std::path::Path;
 use std::process::exit;
 use std::time::Instant;
 
 const USAGE: &str = "usage: rana-check OUTDIR PRELUDE.rct [PROGRAM.rct...]
-       rana-check --time N PRELUDE.rct";
-
-/// Trees are walked recursively. The Scala version runs with a stack of this size too.
-const STACK: usize = 1 << 30;
+       rana-check --time N PRELUDE.rct
+       rana-check --sources OUTDIR FILE|FOLDER...";
 
 fn stop(msg: &str) -> ! {
     eprintln!("{msg}");
@@ -21,8 +23,9 @@ fn stop(msg: &str) -> ! {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let run = std::thread::Builder::new().stack_size(STACK).spawn(move || match &args[..] {
+    let run = std::thread::Builder::new().stack_size(nest::STACK).spawn(move || match &args[..] {
         [flag, n, prelude] if flag == "--time" => time(n.parse().unwrap_or_else(|_| stop(USAGE)), prelude),
+        [flag, out, programs @ ..] if flag == "--sources" => check_sources(Path::new(out), programs),
         [out, prelude, programs @ ..] if !out.starts_with("--") => check(Path::new(out), prelude, programs),
         _ => stop(USAGE),
     });
@@ -47,13 +50,43 @@ fn time(n: usize, prelude: &str) {
     }
 }
 
-fn check(out: &Path, prelude: &str, programs: &[String]) {
-    let write = |path: &str, text: String| {
-        let name = Path::new(path).with_extension("txt");
-        let path = out.join(name.file_name().unwrap_or_else(|| stop(USAGE)));
-        std::fs::write(&path, text).unwrap_or_else(|e| stop(&format!("{}: {e}", path.display())));
-    };
+/// Writes the result for the program `path`.
+fn write_result(out: &Path, path: &str, extension: &str, text: String) {
+    let name = Path::new(path).with_extension(extension);
+    let path = out.join(name.file_name().unwrap_or_else(|| stop(USAGE)));
+    std::fs::write(&path, text).unwrap_or_else(|e| stop(&format!("{}: {e}", path.display())));
+}
+
+fn make_folder(out: &Path) {
     std::fs::create_dir_all(out).unwrap_or_else(|e| stop(&format!("{}: {e}", out.display())));
+}
+
+fn check_sources(out: &Path, programs: &[String]) {
+    make_folder(out);
+    let prelude = Prelude::new().unwrap_or_else(|e| stop(&format!("the prelude has an error: {}", e.render(&driver::sources()))));
+    let slots = prelude.checker().slots.order.len();
+    write_result(out, "prelude", "txt", prelude.checker().clone().result_text(0, None));
+    for path in programs {
+        let mut sources = driver::sources();
+        let (warnings, end) = match cases::read(path, &mut sources) {
+            Err(e) => (Vec::new(), e.render(&sources)),
+            Ok(case) => match prelude.load(&case.texts, &case.base, case.mode, &mut sources) {
+                Err(failed) => (failed.warnings, failed.error.render(&sources)),
+                Ok(mut loaded) => {
+                    let text = loaded.checker.result_text(slots, Some(&loaded.outcome));
+                    write_result(out, path, "txt", text);
+                    (loaded.warnings, "ok".to_string())
+                }
+            },
+        };
+        let lines = warnings.iter().map(|w| w.render(&sources)).chain([end]);
+        write_result(out, path, "diag", lines.map(|l| l + "\n").collect());
+    }
+}
+
+fn check(out: &Path, prelude: &str, programs: &[String]) {
+    let write = |path: &str, text: String| write_result(out, path, "txt", text);
+    make_folder(out);
     let mut checker = Checker::new();
     let checked = checker.check_prelude(read_tree(prelude, 0));
     if let Err(e) = checked {

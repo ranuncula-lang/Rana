@@ -423,6 +423,7 @@ impl Checker {
         }
         self.check_coverage(&resolved, pos)?;
         let x = self.new_name("c");
+        let failures: Vec<_> = resolved.iter().map(|_| self.new_name("f")).collect();
         let first = resolved.iter().flat_map(|a| &a.patterns).find_map(|p| self.first_ctor(p));
         let direct = match &first {
             Some(c) if back.max == 0 => self.direct_arms(locals, &x, c, &resolved, pos)?,
@@ -430,7 +431,7 @@ impl Checker {
         };
         let body = match direct {
             Some(body) => body,
-            None => self.arms_in_order(locals, &x, &resolved, &back, pos)?,
+            None => self.arms_in_order(locals, &x, &resolved, &failures, &back, pos)?,
         };
         Ok(bind_value(x, value, first, body, pos))
     }
@@ -513,18 +514,18 @@ impl Checker {
         Ok(Some(shared.into_iter().fold(applied, |body, (_, name, value)| Expr::bind(name, value, body, pos))))
     }
 
-    /// The code that tries the arms in order. Each arm has a name for what follows if it does not match.
+    /// The code that tries the arms in order. `failures` names, for each arm, what follows if it does not match.
     fn arms_in_order(
         &mut self,
         locals: &mut Locals,
         x: &Name,
         arms: &[ResolvedArm],
+        failures: &[Name],
         back: &BackPatterns,
         pos: Pos,
     ) -> Checked<ExprRef> {
-        let failures: Vec<_> = arms.iter().map(|_| self.new_name("f")).collect();
         let mut code: Option<ExprRef> = None;
-        for (arm, failure) in arms.iter().zip(&failures).rev() {
+        for (arm, failure) in arms.iter().zip(failures).rev() {
             let this = self.arm_code(locals, x, arm, failure)?;
             code = Some(match code {
                 None => this,

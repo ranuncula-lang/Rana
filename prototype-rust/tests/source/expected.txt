@@ -1,0 +1,739 @@
+== e0101
+e0101.rana:1:16: syntax error [E0101]: the invisible character U+0007 cannot be used in an identifier
+  	main: 	(1	2 : \u{7} 3),
+  	      	  	    ^
+== e0103
+e0103.rana:1:5: syntax error [E0103]: invalid escape sequence (allowed: \n \t \r \" \\ \u{XXXX}, and \( for an interpolation)
+  a: "\
+      ^
+== e0104
+e0104.rana:1:4: syntax error [E0104]: the source is not valid UTF-8 (byte 0xC0)
+  a:  
+     ^
+== e0108
+e0108.rana:1:4: syntax error [E0108]: malformed number literal `0b12`
+  a: 0b12,
+     ^
+== e0112
+e0112.rana:1:4: syntax error [E0112]: malformed full name `A..b` (write names joined by single `.`)
+  a: A..b,
+     ^
+== e0115
+e0115.rana:2:7: syntax error [E0115]: `1.2.3`: the version form can only be the value of `spec` in `project { }`
+  main: 1.2.3,
+        ^
+== e0117
+e0117.rana:2:4: syntax error [E0117]: `,` cannot be used inside brackets (separate elements with spaces, and wrap applications in parentheses)
+  + 3,
+     ^
+== e0119
+e0119.rana:1:5: syntax error [E0119]: expected `,` here (every item of a block, including the last one, ends with `,`)
+  a: 1
+      ^
+== e0120
+e0120.rana:1:9: syntax error [E0120]: a carriage return (U+000D) must be followed by a line feed (whitespace is only space, tab and line break)
+  main: 1,\u{D}x: 1,
+          ^
+== e0121
+e0121.rana:2:9: syntax error [E0121]: `\()` in a string is empty (write an expression inside)
+  main: "a\( )",
+          ^
+== e0122
+e0122.rana:1:6: syntax error [E0122]: unclosed `\(` in a string (write a literal `\(` as `\\(`)
+  x: "a\(1 + "b
+       ^
+== e0123
+e0123.rana:1:5: syntax error [E0123]: expected `,` or the rest of the item, but found `.` (every item of a block ends with `,`)
+  a: x.y.z,
+      ^
+== e0124
+e0124.rana:1:6: syntax error [E0124]: this `,` ends no item (write `,` once after each item)
+  a: 1,,
+       ^
+== e0125
+e0125.rana:2:7: syntax error [E0125]: this `(` is not closed: expected `)`, but found `:` on line 2
+  main: (1 2 : 1.25e10f),
+        ^
+== e0126
+e0126.rana:2:7: syntax error [E0126]: `if` only starts the guard of a `case` arm (`| p if condition -> e`); to choose between two values, write `case condition | True -> a | False -> b`
+  main: if 1,
+        ^
+== e0129
+e0129.rana:1:5: syntax error [E0129]: `|x`: the character `x` cannot be used in this name (a lower-case name has letters, digits, `-`, `?` and `_`; an upper-case name letters and digits; a symbol name only symbol characters)
+  a: |x,
+      ^
+== e0262
+e0262.rana:1:4: syntax error [E0262]: expected a type, but found `->`
+  a: ->,
+     ^
+== e0263
+e0263.rana:1:11: syntax error [E0263]: a literal cannot appear in a type (if this is a value, wrap the whole right side in parentheses, like `p: (Point 0 0)`)
+  a: Num -> 1,
+            ^
+== e0265
+e0265.rana:2:18: syntax error [E0265]: a string with `\( )` cannot be a pattern
+  main: case "a" | "a\(1)b" -> 1 | _ -> 2,
+                   ^
+== e0266
+e0266.rana:2:23: syntax error [E0266]: a list pattern can contain `..` only once
+  main: case [1] | [..a ..b] -> 1,
+                        ^
+== e0267
+e0267.rana:2:19: syntax error [E0267]: write a name or `_` after `..`
+  main: case [1] | [..1] -> 1,
+                    ^
+== e0268
+e0268.rana:2:16: syntax error [E0268]: `+` cannot be used in a pattern
+  main: case 1 | + -> 1,
+                 ^
+== e0269
+e0269.rana:2:8: syntax error [E0269]: a lambda parameter cannot be the constructor `Some` (destructure with `\(Some ...)`)
+  main: \Some. 1,
+         ^
+== e0270
+e0270.rana:2:7: syntax error [E0270]: a lambda needs at least one parameter
+  main: \. 1,
+        ^
+== e0272
+e0272.rana:2:7: syntax error [E0272]: `do { }` is empty
+  main: do { },
+        ^
+== e0273
+e0273.rana:2:4: syntax error [E0273]: write `extern "module.wasm" "function"`
+  x: extern "a" b,
+     ^
+== e0275
+e0275.rana:2:7: syntax error [E0275]: `#re( )` takes exactly one string literal without `\( )`
+  main: #re(1),
+        ^
+== e0276
+e0276.rana:2:15: syntax error [E0276]: `#record(` must start with a constructor name
+  main: #record(p (x 1)),
+                ^
+== e0277
+e0277.rana:2:18: syntax error [E0277]: write a field as `(name expression)`
+  main: #record(P (X 1)),
+                   ^
+== e0278
+e0278.rana:1:4: syntax error [E0278]: `{ }` is empty (it needs an expression as its last item)
+  f: { } -> Num,
+     ^
+== e0279
+e0279.rana:2:7: syntax error [E0279]: the last item of `{ }` must be an expression, not a binding
+  main: { x: 1, },
+        ^
+== e0280
+e0280.rana:1:6: syntax error [E0280]: write `deprecated "description"`
+  x: 1 deprecated y,
+       ^
+== e0281
+e0281.rana:2:1: syntax error [E0281]: the right side of the binding is empty
+  
+  ^
+== e0282
+e0282.rana:1:1: syntax error [E0282]: `A.b.C`: a binding name must not start with an uppercase letter (types are defined with `type`)
+  A.b.C: 1,
+  ^
+== e0283
+e0283.rana:1:1: syntax error [E0283]: the binding name `A.b` must not contain `.` (a full name can be written only on the left of an implementation, `A.b @Type: ...`)
+  A.b: 1,
+  ^
+== e0284
+e0284.rana:1:17: syntax error [E0284]: write the names after `has`
+  f: a -> a where a has,
+                  ^
+== e0287
+e0287.rana:1:18: syntax error [E0287]: invalid value in `project { }`
+  project { entry: "a", },
+                   ^
+== e0288
+e0288.rana:1:5: syntax error [E0288]: a type name starts with an uppercase letter
+  type: 1,
+      ^
+== e0289
+e0289.rana:1:1: syntax error [E0289]: expected a binding; `Foo` starts with an uppercase letter (types are defined with `type`)
+  Foo 1,
+  ^
+== e0290
+e0290.rana:1:1: syntax error [E0290]: expected a binding `name: value` (an expression cannot stand alone here)
+  a.b: 1,
+  ^
+== e0291
+e0291.rana:1:11: syntax error [E0291]: a constructor name starts with an uppercase letter
+  type A: | a,
+            ^
+== e0292
+e0292.rana:1:13: syntax error [E0292]: write the names to derive after `derive`
+  type A: | A derive,
+              ^
+== e0293
+e0293.rana:1:21: syntax error [E0293]: `deprecated` is written twice
+  x: 1 deprecated "a" deprecated "b",
+                      ^
+== e0294
+e0294.rana:1:6: syntax error [E0294]: this `}` has no matching `{`
+  a: 1 }
+       ^
+== e0295
+e0295.rana:1:1: syntax error [E0295]: an item cannot start with `deprecated` (write `deprecated "..."` before the `,` of a binding or a type definition)
+  deprecated "a",
+  ^
+== e0296
+e0296.rana:1:8: syntax error [E0296]: `a: Num ...` is read as a type annotation, because its right side starts with the type name `Num`, and a type cannot contain what follows
+  a: Num 1,
+         ^
+== e0297
+e0297.rana:1:1: syntax error [E0297]: `case` is a reserved word and cannot be a name
+  case: 1,
+  ^
+== e0298
+e0298.rana:1:9: syntax error [E0298]: write `|` before every constructor of a type, also the first one (`type A: | B ...`)
+  type A: B,
+          ^
+== e0299
+e0299.rana:1:1: syntax error [E0299]: `ns` is not part of Ranuncula 0.16 (bind a namespace with `A: { ... },`)
+  ns A { },
+  ^
+== e0302
+e0302.rana:1:9: syntax error [E0302]: the target of the namespace alias, `Foo`, is not a namespace (write its full name from the root)
+  A: { L: Foo, },
+          ^
+== e0304
+e0304.rana:2:16: syntax error [E0304]: the key 1 appears twice in `%{ }` (literal keys with the same value are not allowed)
+  main: %{ 1.0 2 1 3 },
+                 ^
+== e0334
+e0334.rana:1:22: syntax error [E0334]: duplicate field name `x`
+  type A: | B (x Num) (x Num),
+                       ^
+== e0335
+e0335.rana:1:11: syntax error [E0335]: named and unnamed fields cannot be mixed in the constructor `B`
+  type A: | B (x Num) Num,
+            ^
+== e0340
+e0340.rana:1:15: syntax error [E0340]: duplicate constructor name `B`
+  type A: | B | B,
+                ^
+== e0342
+e0342.rana:1:33: syntax error [E0342]: the type `Main.A` has a field of function type, so `=` cannot be derived for it
+  type A: | A (Num -> Num) derive =,
+                                  ^
+== e0343
+e0343.rana:1:20: syntax error [E0343]: `derive` can only create `=`, `inspect`, `display`, `<` and `json` (not `foo`)
+  type A: | A derive foo,
+                     ^
+== e0344
+e0344.rana:2:1: syntax error [E0344]: the alias `L` is defined twice in the same place
+  L: Map,
+  ^
+== e0346
+e0346.rana:2:12: syntax error [E0346]: `extern` can only be the whole right side of a binding directly inside a namespace (with a type annotation)
+  main: 1 + (extern "a" "b"),
+             ^
+== e0347
+e0347.rana:2:11: syntax error [E0347]: the parameter `x` appears twice
+  main: (\x x. x) 1 2,
+            ^
+== e0348
+e0348.rana:2:16: syntax error [E0348]: `x` is bound twice in the same `{ }` (make an inner `{ }` to hide a name)
+  main: { x: _a, x: 1, x, },
+                 ^
+== e0349
+e0349.rana:2:14: syntax error [E0349]: `deprecated` can only follow bindings directly inside a namespace
+  main: { x: 1 deprecated "a", x, },
+               ^
+== e0350
+e0350.rana:2:17: syntax error [E0350]: `x` has two type annotations
+  main: { x: Num, x: Num, x: 1, x, },
+                  ^
+== e0351
+e0351.rana:2:9: syntax error [E0351]: names with per-type implementations (annotations with holes) can only be declared directly inside a namespace
+  main: { x: _a -> Num, x: \y. 1, 1, },
+          ^
+== e0352
+e0352.rana:2:25: syntax error [E0352]: `where` constraints can only be written on annotations directly inside a namespace
+  main: { x: a -> a where a has inspect, x: \y. y, x 1, },
+                          ^
+== e0353
+e0353.rana:2:9: syntax error [E0353]: per-type implementations can only be written directly inside a namespace
+  main: { inspect @Num: 1, 1, },
+          ^
+== e0354
+e0354.rana:2:14: syntax error [E0354]: type definitions can only be written directly inside a namespace (not inside `{ }`)
+  main: { type A: | A, 1, },
+               ^
+== e0355
+e0355.rana:2:9: syntax error [E0355]: a namespace can only be bound directly inside a file or a namespace (not inside `{ }` or `do { }`)
+  main: { A: { x: 1, }, 1, },
+          ^
+== e0356
+e0356.rana:1:6: syntax error [E0356]: `project { }` can only be written directly inside a file
+  A: { project { entry: Main.main, }, },
+       ^
+== e0357
+e0357.rana:3:17: syntax error [E0357]: the type annotation of `z` has no definition
+  main: { y: A.x, z: A.T, y, },
+                  ^
+== e0359
+e0359.rana:2:12: syntax error [E0359]: the last item of `do { }` must be an expression, not a binding
+  main: do { x: 1, },
+             ^
+== e0360
+e0360.rana:1:10: syntax error [E0360]: the type parameter `a` appears twice
+  type A a a: | A a,
+           ^
+== e0361
+e0361.rana:1:4: syntax error [E0361]: `x`: an `extern` binding needs a type annotation `x: Type`
+  x: extern "a" "b",
+     ^
+== e0362
+e0362.rana:1:21: syntax error [E0362]: a declaration with holes cannot have `where` constraints
+  f: _a -> Text where a has inspect,
+                      ^
+== e0363
+e0363.rana:1:20: syntax error [E0363]: there are two namespaces named `B` in the same place
+  A: { B: { x: 1, }, B: { y: 1, }, },
+                     ^
+== e0364
+e0364.rana:1:32: type error [E0364]: `x` clashes with the accessor `P.x` made from the type definition
+  A: { type P: | P (x Num), P: { x: 1, }, },
+                                 ^
+== e0365
+e0365.rana:2:7: syntax error [E0365]: `%{ }` has an odd number of elements (write keys and values alternately; wrap an application in parentheses)
+  main: %{ 1 2 3 },
+        ^
+== e0370
+e0370.rana:1:16: syntax error [E0370]: an effect row can have only one `..`
+  f: Eff {Io ..r ..s} Num -> Num,
+                 ^
+== e0371
+e0371.rana:1:12: syntax error [E0371]: write a type variable after `..` in an effect row
+  f: Eff {Io .. } Num,
+             ^
+== e0372
+e0372.rana:1:13: syntax error [E0372]: `..r` must be the last part of an effect row
+  f: Eff {..r Io} Num,
+              ^
+== e0373
+e0373.rana:2:10: syntax error [E0373]: write `.` after the parameters of a lambda (`\x y. body`); `->` is used in types and `case` arms
+  main: \x -> x,
+           ^
+== e0374
+e0374.rana:2:25: syntax error [E0374]: write the value to resume with after `resume` (`resume v`)
+  main: handle 1 | A.b -> resume | pure x -> x,
+                          ^
+== e0375
+e0375.rana:2:18: syntax error [E0375]: an arm of `handle` starts with an operation `Effect.op` or `pure`
+  main: handle 1 | b -> 1,
+                   ^
+== e0376
+e0376.rana:2:7: syntax error [E0376]: `handle` needs at least one arm `| Effect.op patterns -> expression`
+  main: handle 1,
+        ^
+== e0377
+e0377.rana:2:10: syntax error [E0377]: a range needs its end: `[a .. b]` or `[a ..= b]`
+  main: [1 ..],
+           ^
+== e0378
+e0378.rana:2:8: syntax error [E0378]: a range `[a .. b]` has exactly two ends
+  main: [.. 3],
+         ^
+== e0379
+e0379.rana:1:8: syntax error [E0379]: an effect name starts with an uppercase letter and has no `.`
+  effect a { a: Num, },
+         ^
+== e0380
+e0380.rana:3:48: syntax error [E0380]: `resume` can only be used in an arm of `handle` for an operation
+  main: handle L.a | L.a -> resume 1 | pure x -> resume x,
+                                                 ^
+== e0381
+e0381.rana:3:36: syntax error [E0381]: `L.a` has two arms in the same `handle`
+  main: handle L.a | L.a -> resume 1 | L.a -> resume 2 | pure x -> x,
+                                     ^
+== e0382
+e0382.rana:3:36: syntax error [E0382]: the `pure` arm of `handle` takes exactly one pattern (`| pure x -> body`)
+  main: handle L.a | L.a -> resume 1 | pure x y -> x,
+                                     ^
+== e0383
+e0383.rana:2:16: syntax error [E0383]: effect declarations can only be written directly inside a namespace (not inside `{ }`)
+  main: { effect A { a: Num, }, 1, },
+                 ^
+== e0384
+e0384.rana:2:8: syntax error [E0384]: `L` is defined twice in the same place
+  effect L { b: Num, },
+         ^
+== e0385
+e0385.rana:1:20: syntax error [E0385]: the operation `a` is declared twice
+  effect L { a: Num, a: Num, },
+                     ^
+== e0386
+e0386.rana:1:11: syntax error [E0386]: `,` cannot be used in an effect row (separate the effects with spaces, and wrap applied effects in parentheses: `{Io (Fail Error)}`)
+  f: Eff {Io, Log} Num,
+            ^
+== e0388
+e0388.rana:1:4: syntax error [E0388]: `A: ...`: a name starting with an uppercase letter binds a namespace (`A: { ... }`) or an alias of a namespace (`A: Full.Name`); types are defined with `type`
+  A: 1,
+     ^
+== e0389
+e0389.rana:1:8: syntax error [E0389]: write the names after `has`, such as `(has inspect)`
+  a: (has) -> Num,
+         ^
+== e0390
+e0390.rana:1:4: syntax error [E0390]: `!` marks a strict field and can only be written before the type of a field of a constructor in `type` (`type Point: | Point !Num !Num,`)
+  a: !x,
+     ^
+== e0391
+e0391.rana:1:13: syntax error [E0391]: write a type after `!` (`!Num`, `!(List Num)`)
+  type A: | A !,
+              ^
+== e0392
+e0392.rana:1:22: syntax error [E0392]: after `!` comes one type; wrap an applied type in parentheses: `(x !(List Num))`
+  type A: | A (x !List Num),
+                       ^
+== e0402
+e0402.rana:2:12: type error [E0402]: the result type of the function application does not match: `(_a -> _a -> _a) -> Num -> a` and `a` do not match
+  main: { x: x + 1, x, },
+             ^
+== e0403
+e0403.rana:2:22: type error [E0403]: the argument type does not match: where `Text` is expected, a value of type `Num` cannot be used
+  main: (\(x Text). x) 1,
+                       ^
+== e0404
+e0404.rana:2:4: type error [E0404]: the type of the definition of `x` does not match its annotation: the annotation `Num` and the definition `Text` do not match
+  x: "a",
+     ^
+== e0405
+e0405.rana:2:10: type error [E0405]: the alias `A` contains itself; define recursive types with `Sum`
+  alias B: A,
+           ^
+== e0406
+main.rana:2:4: type error [E0406]: the type `Shape` is not defined
+  x: Shape,
+     ^
+== e0407
+e0407.rana:2:4: type error [E0407]: the type `P` takes 1 arguments (0 given)
+  f: P -> Num,
+     ^
+== e0419
+e0419.rana:2:6: type error [E0419]: the type `L` is defined twice in the same namespace
+  type L: | L,
+       ^
+== e0420
+e0420.rana:2:11: type error [E0420]: applying arguments to a value that is not a function (type `Text`)
+  main: "a" 1,
+            ^
+== e0424
+e0424.rana:2:9: type error [E0424]: `@` takes a type, not the type variable `b`
+  f @Num @b: \x y. 1,
+          ^
+== e0431
+e0431.rana:2:4: type error [E0431]: `extern`: the type is nested too deeply
+  f: extern "ext/a.wasm" "f",
+     ^
+== e0433
+e0433.rana:2:4: type error [E0433]: `extern`: the type must be concrete (no type variables)
+  f: extern "ext/a.wasm" "f",
+     ^
+== e0438
+e0438.rana:1:4: type error [E0438]: `Sum` is not a type that can be written
+  f: Sum -> Num,
+     ^
+== e0445
+e0445.rana:3:7: type error [E0445]: `A._x` is a private name (it starts with `_`) and cannot be referenced from outside the namespace `A`
+  main: A._x,
+        ^
+== e0446
+e0446.rana:3:7: type error [E0446]: there is no accessor `P.x` (it is not created because the field is not shared by all constructors; use `case`)
+  main: P.x (A 1),
+        ^
+== e0447
+e0447.rana:1:4: type error [E0447]: the name `!=` is not defined
+  a: !=,
+     ^
+== e0451
+e0451.rana:1:1: type error [E0451]: `f` has a type annotation but no binding of its value (write the value as another binding `f: ...`; a hole like `_a` in the type declares per-type implementations)
+  f: Num -> {Io},
+  ^
+== e0456
+e0456.rana:2:6: type error [E0456]: `x` is marked `deprecated` twice
+  x: 1 deprecated "b",
+       ^
+== e0457
+type error [E0457]: there is no entry to run (write `project { entry: Main.main, },`)
+== e0459
+e0459.rana:1:18: type error [E0459]: type variables remain in the entry `Main.main`, so implementations cannot be selected (required: pure: Num -> _m Num)
+  project { entry: Main.main, },
+                   ^
+== e0463
+e0463.rana:3:8: type error [E0463]: no implementation of `Main.f` matches the type `a -> Num` (it matches none of the implementation types)
+  g: \x. f x,
+         ^
+== e0464
+e0464.rana:4:17: type error [E0464]: `inspect`: type variables remain in the type `_a -> Text`, so no implementation can be selected
+  h: \x. (\y. 1) (inspect (dflt 1)),
+                  ^
+== e0466
+e0466.rana:4:8: type error [E0466]: `Main.f` has no implementation for the type `m a`
+  g: \x. f x,
+         ^
+== e0468
+e0468.rana:5:1: type error [E0468]: `inspect`: the type `_a -> Text` is ambiguous, so no implementation can be selected (write `inspect @Type` to choose one)
+  main: inspect (dflt 1),
+  ^
+== e0470
+e0470.rana:3:1: type error [E0470]: `f`: the implementation `Pair a Num -> Num` overlaps with the implementation `Pair Num a -> Num` (see the reference section on coherence)
+  f @(Pair a Num): \x. 2,
+  ^
+== e0491
+e0491.rana:2:16: type error [E0491]: `Foo` in the pattern is not a constructor
+  main: case 1 | Foo -> 1,
+                 ^
+== e0497
+e0497.rana:3:7: type error [E0497]: `case` does not handle the case `A _ _`
+  main: case (A 1 2) | A 1 _ -> 1 | B -> 2,
+        ^
+== e0501
+e0501.rana:1:1: type error [E0501]: the type of the constructor `Cons` has 2 constructors, so the pattern can fail to match (use `case`)
+  ([a ..b]): [1],
+  ^
+== e0505
+e0505.rana:1:1: type error [E0505]: `e` is declared with a hole, so write its implementations as `e @Type: ...`
+  e: _a,
+  ^
+== e0506
+e0506.rana:2:1: type error [E0506]: orphan implementation: `A.f @Num` must be written in the namespace that defines `Num`, or in the one that declares `A.f` (or inside them)
+  A.f @Num: \x. x,
+  ^
+== e0508
+e0508.rana:1:6: type error [E0508]: `Num` is a core type of the language and cannot be the name of a namespace
+  A: { Num: List, },
+       ^
+== e0531
+e0531.rana:1:1: type error [E0531]: the right side of this destructuring refers to the names it binds, directly or through other bindings (only a right side starting with `\`, a constructor application or a list literal can refer to itself)
+  (Pair a b): c,
+  ^
+== e0533
+e0533.rana:1:4: type error [E0533]: the first argument of `Eff` is an effect row, like `{Io}` or `{(Fail e) ..r}`
+  f: Eff Num Num -> Num,
+     ^
+== e0535
+e0535.rana:1:9: type error [E0535]: `Num` is a type, not an effect (an effect row holds effects such as `Io` and `Fail e`)
+  f: Eff {Num} Num -> Num,
+          ^
+== e0536
+e0536.rana:1:9: type error [E0536]: the effect `a` is not defined
+  f: Eff {a} Num -> Num,
+          ^
+== e0539
+e0539.rana:2:4: type error [E0539]: `extern`: a function with effects is declared with the type `Eff {Io} a`
+  f: extern "ext/a.wasm" "f",
+     ^
+== e0540
+e0540.rana:3:1: type error [E0540]: the entry `Main.main` can raise the effect `Main.L`, which is not handled; an entry may leave only `Io`, `Http`, `Fail e` and `Random` (handle the others with `handle`)
+  main: do { L.a, Io.print "a", },
+  ^
+== e0543
+e0543.rana:2:18: type error [E0543]: `Foo.b` is not an operation of an effect
+  main: handle 1 | Foo.b -> 1 | pure x -> x,
+                   ^
+== e0545
+e0545.rana:1:18: type error [E0545]: the entry `Main.main` has the type `a -> a`, which is neither `Eff {Io} a` nor a type with `inspect`
+  project { entry: Main.main, },
+                   ^
+== e0547
+e0547.rana:3:19: type error [E0547]: `P.x` takes 1 argument, but 4 are given (its value with 1 is `Num`, not a function)
+  main: P.x (A 1 2) + P.z (B 3 4),
+                    ^
+== e0548
+e0548.rana:2:10: type error [E0548]: the elements of a list must have the same type: this element has the type `Text`, but the one before it has the type `Num`
+  main: [1 "a"],
+           ^
+== e0550
+e0550.rana:2:9: type error [E0550]: `+` is written before its arguments: `+ a b`, not `a + b`
+  main: 1 + "a",
+          ^
+== e0556
+e0556.rana:1:9: type error [E0556]: `(has foo)`: `foo` is not a name with per-type implementations
+  f: (has foo) -> Num,
+          ^
+== e0562
+e0562.rana:2:8: type error [E0562]: `List.length` is not part of Ranuncula 0.16 (use `length`)
+  f: \x. List.length x,
+         ^
+== e0563
+e0563.rana:2:1: type error [E0563]: the declaration of `Main.f` has 1 kinds of holes, so its implementation is written with 1 types after `@` (`f @T1: ...`)
+  f @Num @Text: \x. x,
+  ^
+== e0573
+e0573.rana:4:6: warning [W0013]: this item has no name and is not evaluated (to run steps in order, use `do { }`)
+  y: { 1, x, },
+       ^
+e0573.rana:2:18: type error [E0573]: the entry `Main.handler` is the handler of a server (`Request -> Eff {..} Response`); start it with `rana serve`, or make a Worker with `rana bundle --target workers`
+  project { entry: Main.handler, },
+                   ^
+== e0602
+other.rana:1:1: syntax error [E0602]: there are two `project { }`s (a program has at most one)
+  project { },
+  ^
+== e0608
+e0608.rana:1:29: syntax error [E0608]: `entry` is written twice in `project { }`
+  project { entry: Main.main, entry: Main.main, },
+                              ^
+== e0609
+e0609.rana:1:18: syntax error [E0609]: `entry` is the full name of a definition, such as `Main.main`
+  project { entry: main, },
+                   ^
+== e0610
+e0610.rana:1:17: syntax error [E0610]: `spec` is a version such as `0.16` or `0.16.1`
+  project { spec: abc, },
+                  ^
+== e0611
+other.rana:1:1: syntax error [E0611]: the namespace `A` is written in two files (write each namespace `Name: { }` in one file)
+  A: { x: 1, },
+  ^
+== e0613
+e0613.rana:2:1: syntax error [E0613]: the namespace `A` is written twice in this file (bindings outside a namespace are the namespace `Main`)
+  A: { y: 1, },
+  ^
+== e0614
+e0614.rana:1:11: syntax error [E0614]: unknown item `foo` in `project { }` (the items are `entry`, `spec` and `libs`)
+  project { foo: 1, },
+            ^
+== e0615
+other.rana:1:1: syntax error [E0615]: bindings outside a namespace are written in two files, `main.rana` and `other.rana` (only one file of a program can have them; wrap the bindings of the other file in `Name: { },`)
+  x: 1,
+  ^
+main.rana:2:1: note: the bindings outside a namespace of the other file begin here
+  main: 1,
+  ^
+== e0616
+main.rana:1:1: syntax error [E0616]: `Main: { }` binds the namespace `Main`, which already holds the bindings outside a namespace in `main.rana` (move those bindings into `Main: { }`, or use another name)
+  Main: { x: 1, },
+  ^
+main.rana:3:1: note: the bindings outside a namespace begin here
+  main: 1,
+  ^
+== e0617
+e0617.rana:1:17: syntax error [E0617]: `libs` is a list of folders, such as `libs: ["../geo-lib"]`
+  project { libs: a, },
+                  ^
+== e0618
+e0618.rana:1:18: syntax error [E0618]: the library folder `nope` does not exist (paths in `libs` start from the folder of the file with `project { }`)
+  project { libs: ["nope"], },
+                   ^
+== e0619
+main.rana:1:42: syntax error [E0619]: the library folder `../e0619/lib` is written twice in `libs`
+  project { entry: Main.main, libs: ["lib" "../e0619/lib"], },
+                                           ^
+== e0620
+e0620/lib/a.rana:2:1: syntax error [E0620]: a file of the library `lib` can only have namespace bindings `Name: { },` directly inside it (no `project { }` and no bindings of `Main`)
+  x: 1,
+  ^
+== e0621
+e0621/lib/a.rana:1:1: syntax error [E0621]: the namespace `Lib` of the library `lib` is also bound by the program
+  Lib: { x: 1, },
+  ^
+== e0622
+e0622/lib2/a.rana:1:1: syntax error [E0622]: the namespace `Lib` is bound by two libraries, `lib` and `lib2`
+  Lib: { x: 1, },
+  ^
+== e0623
+e0623/lib/a.rana:1:1: syntax error [E0623]: the alias `L: List,` directly in a file of the library `lib` would be a binding of `Main`; write it inside a namespace of the library, such as `Lib: { L: List, },`
+  L: List,
+  ^
+== ok_at_expr
+ok
+== ok_ats
+ok
+== ok_bang5
+ok
+== ok_bom
+ok
+== ok_bomshe
+ok
+== ok_crlf
+ok
+== ok_dep2
+ok
+== ok_dep_type
+ok
+== ok_derive_json1
+ok
+== ok_derive_json2
+ok
+== ok_derive_json3
+ok
+== ok_derive_json4
+ok
+== ok_destructure_self
+ok
+== ok_do_ok
+ok
+== ok_equal_recursive
+ok
+== ok_has1
+ok
+== ok_hole_head
+ok
+== ok_interp_nest
+ok
+== ok_list_64
+ok
+== ok_list_65
+ok
+== ok_nsalias_user
+ok
+== ok_open_row
+ok
+== ok_open_row_call
+ok
+== ok_open_row_io
+ok
+== ok_p_order
+ok
+== ok_proj_spec
+ok
+== ok_proj_spec6
+ok
+== ok_range_nested
+ok
+== ok_range_nested2
+ok
+== ok_record
+ok
+== ok_s4_3
+ok
+== ok_shebang
+ok
+== ok_where2
+ok
+== ok_where3
+ok
+== w0006
+w0006.rana:1:6: warning [W0006]: the alias `List` hides the namespace with the same name (`List.x` refers to names through the alias)
+  A: { List: Map, x: List.empty, },
+       ^
+ok
+== w0010
+w0010.rana:1:17: warning [W0010]: the project spec 1.2.3 differs from the version 0.16 of the running Rana
+  project { spec: 1.2.3, entry: Main.main, },
+                  ^
+ok
+== w0013
+w0013.rana:2:9: warning [W0013]: this item has no name and is not evaluated (to run steps in order, use `do { }`)
+  main: { 1, 2, 3, },
+          ^
+w0013.rana:2:12: warning [W0013]: this item has no name and is not evaluated (to run steps in order, use `do { }`)
+  main: { 1, 2, 3, },
+             ^
+ok
+== w0014
+w0014.rana:2:7: warning [W0014]: this `{ }` has no bindings, so it is the same as `( )` (write `( )`)
+  main: { 1, },
+        ^
+ok
+== w0017
+main.rana:1:36: warning [W0017]: `a.rncl` in the folder `lib` is not read: sources end with `.rana` since Rana 0.15 (rename it, such as with `git mv a.rncl a.rana`)
+  project { entry: Main.main, libs: ["lib"], },
+                                     ^
+ok

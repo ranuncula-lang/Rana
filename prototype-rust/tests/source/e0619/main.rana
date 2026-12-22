@@ -1,0 +1,2 @@
+project { entry: Main.main, libs: ["lib" "../e0619/lib"], },
+main: 1,

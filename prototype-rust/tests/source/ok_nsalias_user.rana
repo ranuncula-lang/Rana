@@ -1,0 +1,4 @@
+A: { B: { x: 1, }, },
+C: { D: A.B, x: D.x, },
+project { entry: Main.main, },
+main: C.x,

@@ -1,0 +1,4 @@
+f: _a -> Num,
+f @(List a): \x. 1,
+g: (m a) -> Num,
+g: \x. f x,

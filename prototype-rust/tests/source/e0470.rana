@@ -1,0 +1,5 @@
+f: _a -> Num,
+f @(Pair Num a): \x. 1,
+f @(Pair a Num): \x. 2,
+project { entry: Main.main, },
+main: f (Pair 1 2),

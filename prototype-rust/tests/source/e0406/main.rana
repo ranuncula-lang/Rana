@@ -1,0 +1,4 @@
+project { entry: Main.main, libs: ["lib"], },
+x: Shape,
+x: Lib.a,
+main: Lib.b x,

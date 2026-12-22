@@ -1,0 +1,3 @@
+f: _a -> Num,
+g: a -> Num,
+g: \x. f x,

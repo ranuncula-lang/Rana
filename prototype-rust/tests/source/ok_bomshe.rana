@@ -1,0 +1,3 @@
+﻿#!x
+project { entry: Main.main, },
+main: 1,

@@ -1,0 +1,3 @@
+A: { _x: 1, },
+project { entry: Main.main, },
+main: A._x,

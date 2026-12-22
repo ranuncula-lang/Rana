@@ -1,0 +1,2 @@
+project { entry: Main.main, },
+main: #record(p (x 1)),

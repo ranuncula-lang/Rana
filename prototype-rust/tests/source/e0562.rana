@@ -1,0 +1,4 @@
+f: List (has inspect) -> Num,
+f: \x. List.length x,
+project { entry: Main.main, },
+main: f [1 "a"],

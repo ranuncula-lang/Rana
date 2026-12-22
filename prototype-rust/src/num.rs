@@ -48,6 +48,11 @@ impl Q {
         Some(Q::new(n.parse().ok()?, d.parse().ok()?))
     }
 
+    /// The text that `exact` reads.
+    pub fn exact_text(&self) -> String {
+        if self.is_int() { self.n.to_string() } else { format!("{}/{}", self.n, self.d) }
+    }
+
     pub fn is_int(&self) -> bool {
         self.d.is_one()
     }
@@ -81,7 +86,7 @@ impl Q {
         if o.is_zero() { 0.into() } else { Q::new(&self.n * &o.d, &self.d * &o.n) }
     }
 
-    pub fn cmp(&self, o: &Q) -> Ordering {
+    pub fn compare(&self, o: &Q) -> Ordering {
         (&self.n * &o.d).cmp(&(&o.n * &self.d))
     }
 
@@ -256,6 +261,17 @@ pub fn float_text(x: f64) -> String {
     }
 }
 
+/// A Float as the Scala version writes it in some messages: with an exponent `E` from 1e7 on and below 1e-3.
+pub fn float_plain(x: f64) -> String {
+    if x == 0.0 || (1e-3..1e7).contains(&x.abs()) || !x.is_finite() {
+        return float_text(x);
+    }
+    let s = format!("{x:e}");
+    let (digits, exp) = s.split_once('e').unwrap();
+    let point = if digits.contains('.') { "" } else { ".0" };
+    format!("{digits}{point}E{exp}")
+}
+
 /// A Float as the program writes it.
 pub fn float_inspect(x: f64) -> String {
     if x.is_nan() {
@@ -273,12 +289,13 @@ pub fn float_inspect(x: f64) -> String {
 #[derive(Debug, PartialEq)]
 pub enum Literal {
     Num(Q),
-    Float,
+    Float(f64),
     TooBig,
+    ZeroDenominator,
     Bad,
 }
 
-const MAX_EXPONENT: u32 = 10000;
+pub const MAX_EXPONENT: u32 = 10000;
 
 /// Digits with single `_` between them from the start of s: the digits and the rest.
 fn digits(s: &str, radix: u32) -> Option<(String, &str)> {
@@ -317,7 +334,11 @@ fn parse(s: &str) -> Option<Literal> {
     if let Some(r) = rest.strip_prefix('/') {
         let (den, end) = digits(r, 10)?;
         let den: BigInt = den.parse().ok()?;
-        return if end.is_empty() && !den.is_zero() { num(Q::new(whole.parse().ok()?, den)) } else { None };
+        return match end {
+            "" if den.is_zero() => Some(Literal::ZeroDenominator),
+            "" => num(Q::new(whole.parse().ok()?, den)),
+            _ => None,
+        };
     }
     let mut fraction = String::new();
     if let Some(r) = rest.strip_prefix('.') {
@@ -338,7 +359,10 @@ fn parse(s: &str) -> Option<Literal> {
     }
     match rest {
         "" => {}
-        "f" => return Some(Literal::Float),
+        "f" => {
+            let x: f64 = format!("{whole}.{fraction}e{exponent}").parse().ok()?;
+            return Some(Literal::Float(if neg { -x } else { x }));
+        }
         _ => return None,
     }
     let mantissa: BigInt = (whole + &fraction).parse().ok()?;
@@ -372,10 +396,11 @@ mod tests {
         ] {
             assert_eq!(q(s).show(), shown, "{s}");
         }
-        for s in ["", "-", "1_", "_1", "1__0", "1/0", "1.", "1e", "0x", "1x", "1.5/2", " 1"] {
+        for s in ["", "-", "1_", "_1", "1__0", "1.", "1e", "0x", "1x", "1.5/2", " 1"] {
             assert_eq!(literal(s), Literal::Bad, "{s}");
         }
-        assert_eq!((literal("1.5f"), literal("1e10001")), (Literal::Float, Literal::TooBig));
+        assert_eq!((literal("1.5f"), literal("1e10001")), (Literal::Float(1.5), Literal::TooBig));
+        assert_eq!((literal("-1_2e1f"), literal("1/0")), (Literal::Float(-120.0), Literal::ZeroDenominator));
         assert_eq!(Q::new(1.into(), pow10(300)).show(), format!("0.{}1", "0".repeat(299)));
     }
 

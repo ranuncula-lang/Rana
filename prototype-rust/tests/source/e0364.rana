@@ -1,0 +1,1 @@
+A: { type P: | P (x Num), P: { x: 1, }, },

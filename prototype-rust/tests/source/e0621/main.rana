@@ -1,0 +1,3 @@
+project { entry: Main.main, libs: ["lib"], },
+main: 1,
+Lib: { x: 1, },

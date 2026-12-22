@@ -2,16 +2,19 @@
 #![forbid(unsafe_code)]
 
 pub mod builtins;
+pub mod cases;
 pub mod check;
 pub mod code;
 pub mod compile;
 pub mod console;
 pub mod diag;
+pub mod driver;
 pub mod effects;
 pub mod gc;
 pub mod heap;
 mod library;
 pub mod load;
+pub mod lower;
 pub mod machine;
 pub mod nest;
 pub mod num;
@@ -19,6 +22,9 @@ pub mod opt;
 mod path;
 mod prims;
 pub mod programs;
+pub mod project;
 pub mod run;
+pub mod source;
+pub mod syntax;
 pub mod text;
 mod unicode;

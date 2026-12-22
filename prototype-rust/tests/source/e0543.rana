@@ -1,0 +1,2 @@
+project { entry: Main.main, },
+main: handle 1 | Foo.b -> 1 | pure x -> x,

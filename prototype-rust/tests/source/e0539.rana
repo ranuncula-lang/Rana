@@ -1,0 +1,2 @@
+f: Num -> Eff {Random} Num,
+f: extern "ext/a.wasm" "f",

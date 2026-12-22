@@ -1,0 +1,3 @@
+effect L { a: Num, },
+project { entry: Main.main, },
+main: handle L.a | L.a -> resume 1 | pure x -> resume x,

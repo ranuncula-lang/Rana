@@ -1,0 +1,2 @@
+f: _a -> _a,
+f @Num @Text: \x. x,

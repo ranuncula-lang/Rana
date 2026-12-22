@@ -1,0 +1,2 @@
+f: (List _a) -> Num,
+f @Num: \x. 1,

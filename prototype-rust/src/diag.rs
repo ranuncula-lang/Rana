@@ -1,5 +1,7 @@
 //! Errors and warnings found before a program runs. Every message has a code (`docs/errors.md`).
 
+use crate::source::Sources;
+
 /// A place in a source, by the number of the source. The offset counts code points.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Pos {
@@ -62,4 +64,48 @@ pub struct Warning {
     pub pos: Pos,
     pub code: &'static str,
     pub msg: String,
+}
+
+/// Text from a program, safe for a terminal: control characters are written as escape sequences.
+fn safe(s: &str, keep_tabs: bool) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '\t' if keep_tabs => out.push(c),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{{{:X}}}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A message with its place, the line of the source, and a `^` below the place.
+fn at_place(pos: Pos, head: &str, msg: &str, sources: &Sources) -> String {
+    let source = sources.get(pos.source);
+    let (number, start) = source.line_of(pos.offset);
+    let line = source.line_at(start);
+    let column = pos.offset - start;
+    let before: String = line.chars().take(column).collect();
+    let pad: String = safe(&before, true).chars().map(|c| if c == '\t' { '\t' } else { ' ' }).collect();
+    let (name, msg, line) = (safe(&source.name, true), safe(msg, false), safe(&line, true));
+    format!("{name}:{number}:{}: {head}: {msg}\n  {line}\n  {pad}^", column + 1)
+}
+
+impl Error {
+    /// The error as `rana` shows it.
+    pub fn render(&self, sources: &Sources) -> String {
+        let head = format!("{} [{}]", self.kind.text(), self.code);
+        let Some(pos) = self.pos else { return format!("{head}: {}", safe(&self.msg, false)) };
+        let mut parts = vec![at_place(pos, &head, &self.msg, sources)];
+        parts.extend(self.notes.iter().map(|n| at_place(n.pos, "note", &n.msg, sources)));
+        parts.join("\n")
+    }
+}
+
+impl Warning {
+    pub fn render(&self, sources: &Sources) -> String {
+        at_place(self.pos, &format!("{} [{}]", Kind::Warning.text(), self.code), &self.msg, sources)
+    }
 }

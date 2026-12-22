@@ -113,7 +113,7 @@ const TABLE: &[Row] = &[
     ("#Num.gt?", "ww", Pure, |m| num_test(m, Ordering::is_gt)),
     ("#Num.le?", "ww", Pure, |m| num_test(m, Ordering::is_le)),
     ("#Num.ge?", "ww", Pure, |m| num_test(m, Ordering::is_ge)),
-    ("#Num.compare", "ww", Pure, |m| { let o = m.q(0)?.cmp(&m.q(1)?); m.give_order(o) }),
+    ("#Num.compare", "ww", Pure, |m| { let o = m.q(0)?.compare(&m.q(1)?); m.give_order(o) }),
     ("#Num.to-text", "w", Pure, |m| { let s = m.q(0)?.show(); m.give_text(&s) }),
     ("Num.to-float", "w", Pure, |m| { let x = m.q(0)?.to_f64(); m.give_float(x) }),
     ("Num.to-fixed", "ww", Pure, |m| { let s = m.q(1)?.to_fixed(digits(&m.q(0)?.trunc())?); m.give_text(&s) }),
@@ -941,7 +941,7 @@ fn num2(m: &mut Machine, f: fn(&Q, &Q) -> Q) -> Step {
 }
 
 fn num_test(m: &mut Machine, f: fn(Ordering) -> bool) -> Step {
-    let r = f(m.q(0)?.cmp(&m.q(1)?));
+    let r = f(m.q(0)?.compare(&m.q(1)?));
     m.give_bool(r)
 }
 

@@ -1,0 +1,5 @@
+x: Num,
+x: "a",
+h: Request -> Eff {Io} Response,
+h: \r. pure (Response.text 200 "a"),
+project { entry: Main.h, },

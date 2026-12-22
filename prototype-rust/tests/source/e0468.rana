@@ -1,0 +1,5 @@
+dflt: Num -> _a,
+dflt @Num: \x. x,
+dflt @Text: \x. "a",
+project { entry: Main.main, },
+main: inspect (dflt 1),

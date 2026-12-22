@@ -35,6 +35,9 @@ import scala.collection.mutable.ArrayBuffer
   *   base     = name                             the folder of the program, where the paths of modules start
   * A file of a program has only what the program adds to the prelude.
   *
+  * NAME.diag is what `rana` shows of a program before it runs: its warnings, then its error or `ok`. A program with an
+  * error before the check has only this file.
+  *
   * NAME.txt is the result, a line for each fact with fields separated by tabs. Type variables are numbered in the order
   * they appear in the line, and local variables in the order they appear in the code. In a message, `\`, a tab and an
   * end of line are written `\\`, `\t` and `\n`.
@@ -93,6 +96,8 @@ object DumpCheck:
     val isDir = Platform.isDir(path)
     val name = Paths.get(path).getFileName.toString.stripSuffix(".rana")
     val base = if isDir then path else Platform.dirOf(path)
+    def diagnostics(warnings: List[Diag.Warn], end: String): Unit =
+      Files.writeString(Paths.get(out, name + ".diag"), (warnings.map(_.render) :+ end).map(_ + "\n").mkString)
     try
       val sources = (if isDir then Platform.sourceFiles(path) else List(path)).map { f =>
         (Paths.get(f).getFileName.toString, CaseRunner.fillVersion(Driver.decode(f, Platform.readBytes(f))))
@@ -105,8 +110,13 @@ object DumpCheck:
       val needMain = mode == Driver.Mode.Run
       // the driver decides whether the program is valid up to the desugaring; its answer is compared with ours below
       val answer =
-        try Right(asErrors(Driver.load(sources, base, mode).report))
-        catch case e: Diag.Error => if e.kind == Diag.Kind.Syntax then throw e else Left(e.code)
+        try
+          val loaded = asErrors(Driver.load(sources, base, mode))
+          diagnostics(loaded.warnings, "ok")
+          Right(loaded.report)
+        catch case e: Diag.Error =>
+          diagnostics(e.warnings, e.render)
+          if e.kind == Diag.Kind.Syntax then throw e else Left(e.code)
       val (nss, entry) = namespaces(sources, base)
       val (ds, c, _) = Snapshot.read(snapshot, Driver.preludeSource.text, () => Driver.preludeSource).get
       val slots = c.codes.keySet.toSet
@@ -124,7 +134,9 @@ object DumpCheck:
       if ours != answer && answer != Left("E0573") then println(s"$name: DIFFERS FROM THE DRIVER")
       println(s"$name: ${ours.fold(code => s"error $code", _ => "ok")}")
     catch
-      case e: Diag.Error => println(s"$name: before the check, error ${e.code}")
+      case e: Diag.Error =>
+        if !Files.exists(Paths.get(out, name + ".diag")) then diagnostics(e.warnings, e.render)
+        println(s"$name: before the check, error ${e.code}")
       case _: StackOverflowError => println(s"$name: before the check, error E0601")
 
   /** An internal error (R0999) of the checker is a result like the others. */

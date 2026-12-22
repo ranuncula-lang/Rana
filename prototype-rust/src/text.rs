@@ -278,7 +278,7 @@ fn is_one_word(s: &str) -> bool {
     if number {
         let parts: Vec<&str> = s.split('.').collect();
         let version = parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()));
-        return version || matches!(crate::num::literal(s), crate::num::Literal::Num(_) | crate::num::Literal::Float);
+        return version || matches!(crate::num::literal(s), crate::num::Literal::Num(_) | crate::num::Literal::Float(_));
     }
     if ["->", "<-", "|", ">>"].contains(&s) || KEYWORDS.contains(&s) || b".%#".contains(&b[0]) {
         return false;

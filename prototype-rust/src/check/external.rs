@@ -38,7 +38,7 @@ impl Checker {
     fn check_extern(&mut self, declared: &Extern) -> Checked<TypeId> {
         let pos = declared.pos;
         let ty = self.annotation(&declared.ty)?;
-        if !self.types.generic_vars(ty).is_empty() {
+        if !self.types.free_vars(ty).is_empty() {
             return fail("E0433", pos, "`extern`: the type must be concrete (no type variables)");
         }
         let (params, result) = self.types.split_function(ty);

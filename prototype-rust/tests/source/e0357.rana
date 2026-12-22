@@ -1,0 +1,3 @@
+A: { x: 1 deprecated "use y", type T: | T deprecated "no", },
+project { entry: Main.main, },
+main: { y: A.x, z: A.T, y, },

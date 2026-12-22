@@ -1,0 +1,5 @@
+f: (_a Num) -> Num,
+f @Num: \x. 1,
+f @List: \x. 2,
+project { entry: Main.main, },
+main: f [1],

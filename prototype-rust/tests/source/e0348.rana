@@ -1,0 +1,2 @@
+project { entry: Main.main, },
+main: { x: _a, x: 1, x, },
