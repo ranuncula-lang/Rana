@@ -10,3 +10,4 @@ crate-type = ["cdylib"]
 
 [dependencies]
 rana-machine = { path = ".." }
+rana-prelude = { path = "../prelude" }

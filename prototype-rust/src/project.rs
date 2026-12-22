@@ -253,8 +253,18 @@ impl Reader<'_> {
     }
 }
 
+/// The warning about sources with the old extension: a file that is named, or files of a folder, which are not read.
+pub fn old_extension(target: &str, is_folder: bool) -> Option<String> {
+    if is_folder {
+        let msg = old_sources(target, &files_in(target, ".rncl"))?;
+        return Some(format!("warning [W0017]: {msg}"));
+    }
+    let msg = "sources end with `.rana` since Rana 0.15 (rename the file); it is read because it is named";
+    target.ends_with(".rncl").then(|| format!("warning [W0018]: `{target}`: {msg}"))
+}
+
 /// W0017: sources with the extension of 0.14 and before are not read.
-pub fn old_sources(folder: &str, files: &[String]) -> Option<String> {
+fn old_sources(folder: &str, files: &[String]) -> Option<String> {
     let names: Vec<&str> = files.iter().map(|f| f.rsplit('/').next().unwrap_or(f)).collect();
     let first = names.first()?;
     let (are, them) = if names.len() == 1 { ("is", "it") } else { ("are", "them") };

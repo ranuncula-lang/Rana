@@ -2,22 +2,27 @@
 //!
 //! This crate has no `unsafe` block, but it cannot forbid `unsafe_code`: the lint also counts `#[no_mangle]`.
 
-use rana_machine::{load::load, machine::Machine, programs, run::capture};
+use rana_machine::cases::Case;
+use rana_machine::diag::Error;
+use rana_machine::driver::{self, Mode};
+use rana_machine::run::{capture_sources, Answer};
+use rana_machine::{machine::Machine, programs, project};
 use std::cell::RefCell;
 
 #[derive(Default)]
 struct Last {
     text: String,
+    warnings: String,
     collections: u64,
     marked_words: u64,
 }
 
-/// Programs that the Scala version compiled, for hosts that only pass numbers.
-const FIB: &[u8] = include_bytes!("../../programs/fib32.rir");
-const RESUME: &[u8] = include_bytes!("../../programs/resume100k.rir");
+/// Programs for hosts that only pass numbers.
+const FIB: &[u8] = include_bytes!("../../programs/fib32.rana");
+const RESUME: &[u8] = include_bytes!("../../programs/resume100k.rana");
 
 thread_local! {
-    /// The bytes of the file, the arguments (each ends with a 0) and standard input for `run_file`.
+    /// What `run_sources` reads.
     static INPUT: RefCell<Vec<u8>> = RefCell::default();
     static LAST: RefCell<Last> = RefCell::default();
 }
@@ -55,39 +60,61 @@ pub extern "C" fn input(len: usize) -> *mut u8 {
     })
 }
 
-/// Run the .rir file in the first `file` bytes of the input. The next `args` bytes are the arguments, and the rest is
-/// standard input. `check`: 0, or collect before each `check`th allocation. The text is that of `run::capture`.
+/// Check and run a program from its sources. The input is a list of texts, each after its length in four bytes (the
+/// lowest first): standard input, the arguments (each ends with a 0), then the name and the text of each source.
+/// `mode`: 0 to run the entry, 1 to check, 2 to run the tests. `check`: 0, or collect before each `check`th allocation.
+/// The text is that of `run::capture_sources`, and the warnings are at `warnings_ptr()`, `warnings_len()`.
 #[no_mangle]
-pub extern "C" fn run_file(file: usize, args: usize, tests: u32, check: u32) {
+pub extern "C" fn run_sources(mode: u32, check: u32) {
     let input = INPUT.with(|i| i.take());
-    let (file, rest) = input.split_at(file);
-    let (args, stdin) = rest.split_at(args);
-    let args = String::from_utf8_lossy(args).split_terminator('\0').map(String::from).collect();
-    run_bytes(file, args, tests != 0, stdin.to_vec(), check);
+    let mut parts = split(&input).into_iter();
+    let stdin = parts.next().unwrap_or_default().to_vec();
+    let args = text(parts.next().unwrap_or_default()).split_terminator('\0').map(String::from).collect();
+    let mut texts = Vec::new();
+    while let (Some(name), Some(source)) = (parts.next(), parts.next()) {
+        texts.push((text(name), source));
+    }
+    let mode = [Mode::Run, Mode::Check, Mode::Test][mode as usize];
+    answer(texts, mode, args, stdin, check);
 }
 
-fn run_bytes(file: &[u8], args: Vec<String>, tests: bool, stdin: Vec<u8>, check: u32) {
-    let last = match load(file) {
-        Err(e) => Last { text: format!("not loaded: {e}"), ..Last::default() },
-        Ok(p) => {
-            let mut m = Machine::new(&p, check > 0);
-            if check > 0 {
-                m.set_check_interval(check);
-            }
-            m.program_args = args;
-            let (text, m) = capture(&p, m, tests, stdin);
-            let s = m.heap().stats();
-            Last { text, collections: s.collections, marked_words: s.marked_words }
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+fn split(mut input: &[u8]) -> Vec<&[u8]> {
+    let mut parts = Vec::new();
+    while let Some((len, rest)) = input.split_first_chunk() {
+        let (part, rest) = rest.split_at(u32::from_le_bytes(*len) as usize);
+        parts.push(part);
+        input = rest;
+    }
+    parts
+}
+
+fn answer(files: Vec<(String, &[u8])>, mode: Mode, args: Vec<String>, stdin: Vec<u8>, check: u32) {
+    let mut sources = driver::sources();
+    let texts: Result<Vec<_>, _> =
+        files.into_iter().map(|(name, bytes)| Ok((name.clone(), project::decode(&name, bytes, &mut sources)?))).collect();
+    let last = match texts {
+        Err(e) => Answer { text: format!("error {}", Error::render(&e, &sources)), ..Answer::default() },
+        Ok(texts) => {
+            let case = Case { texts, base: ".".into(), mode };
+            capture_sources(&rana_prelude::prelude(), &case, args, stdin, check)
         }
     };
-    LAST.with(|l| *l.borrow_mut() = last);
+    let warnings = last.warnings.join("\n");
+    LAST.with(|l| {
+        *l.borrow_mut() =
+            Last { text: last.text, warnings, collections: last.collections, marked_words: last.marked_words }
+    });
 }
 
-/// Run a program of the module itself: 0 is `programs/fib32.rir`, 1 is `programs/resume100k.rir`. The result is the
+/// Run a program of the module itself: 0 is `programs/fib32.rana`, 1 is `programs/resume100k.rana`. The result is the
 /// number that it prints, or a trap.
 #[no_mangle]
-pub extern "C" fn run_compiled(which: u32, check: u32) -> i64 {
-    run_bytes([FIB, RESUME][which as usize], Vec::new(), false, Vec::new(), check);
+pub extern "C" fn run_program(which: u32, check: u32) -> i64 {
+    answer(vec![("main.rana".into(), [FIB, RESUME][which as usize])], Mode::Run, Vec::new(), Vec::new(), check);
     LAST.with(|l| l.borrow().text.strip_prefix("output ").unwrap().parse().unwrap())
 }
 
@@ -106,6 +133,16 @@ pub extern "C" fn text_ptr() -> *const u8 {
 #[no_mangle]
 pub extern "C" fn text_len() -> usize {
     LAST.with(|l| l.borrow().text.len())
+}
+
+#[no_mangle]
+pub extern "C" fn warnings_ptr() -> *const u8 {
+    LAST.with(|l| l.borrow().warnings.as_ptr())
+}
+
+#[no_mangle]
+pub extern "C" fn warnings_len() -> usize {
+    LAST.with(|l| l.borrow().warnings.len())
 }
 
 #[no_mangle]

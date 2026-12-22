@@ -1,0 +1,12 @@
+[package]
+name = "rana-prelude"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Prototype: the checked prelude of Rana, made when Rana is built"
+
+[dependencies]
+rana-machine = { path = ".." }
+
+[build-dependencies]
+rana-machine = { path = ".." }

@@ -1,10 +1,16 @@
 <!doctype html>
 <meta charset="utf-8">
 <title>Rana machine prototype</title>
-<p>Runs rana_machine.wasm (no imports) in this page. <button id="go">Run</button></p>
+<p>Checks and runs a program with rana_machine.wasm (no imports) in this page.</p>
+<textarea id="source" rows="12" cols="80">project { entry: Main.main, },
+
+main: Io.println "Hello from Rana",
+</textarea>
+<p><button id="go">Run</button> <button id="measure">Measure</button></p>
 <pre id="out"></pre>
 <script type="module">
-// Every run gets a fresh instance, so the size of its memory is the most that run used.
+import { runSources } from "./rana.js";
+window.runSources = runSources;
 window.load = async () => {
   const bytes = await (await fetch("rana_machine.wasm")).arrayBuffer();
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -14,17 +20,23 @@ window.load = async () => {
   if (WebAssembly.Module.imports(module).length) throw new Error("the module has imports");
   return { module, compileMs, sha256: [...hash].map(b => b.toString(16).padStart(2, "0")).join("") };
 };
+// Every run gets a fresh instance, so the size of its memory is the most that run used.
 window.run = async (module, letter, n, check) => {
   const t = performance.now();
   const x = (await WebAssembly.instantiate(module, {})).exports;
-  // F and R: the programs that the Scala version compiled
-  const code = "FR".includes(letter) ? (x.run_compiled("FR".indexOf(letter), check), 0) : x.run(letter.charCodeAt(0), n, check);
+  // F and R: fib32.rana and resume100k.rana, from their sources
+  const code = "FR".includes(letter) ? (x.run_program("FR".indexOf(letter), check), 0) : x.run(letter.charCodeAt(0), n, check);
   const ms = performance.now() - t;
   const text = new TextDecoder().decode(new Uint8Array(x.memory.buffer, x.text_ptr(), x.text_len())).replace("output ", "");
   return { code, text, ms, memoryKiB: x.memory.buffer.byteLength / 1024, collections: Number(x.collections()) };
 };
+const out = document.getElementById("out");
 document.getElementById("go").onclick = async () => {
-  const out = document.getElementById("out");
+  const { module } = await load();
+  const { text, warnings } = runSources(module, { files: [["main.rana", document.getElementById("source").value]] });
+  out.textContent = [text.replace(/^(output|error) /, ""), warnings].filter(Boolean).join("\n");
+};
+document.getElementById("measure").onclick = async () => {
   const { module, compileMs, sha256 } = await load();
   out.textContent = `sha256 ${sha256}\ncompile ${compileMs.toFixed(1)} ms\n`;
   for (const [letter, n] of [["F", 0], ["R", 0], ["A", 32], ["B", 1000000], ["C", 1000000], ["D", 1000000]]) {

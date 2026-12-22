@@ -6,6 +6,7 @@
 
 use rana_machine::check::{read, Checker};
 use rana_machine::code::*;
+use rana_machine::stored::Library;
 use rana_machine::{compile, load, nest, opt};
 use std::collections::HashMap;
 use std::path::Path;
@@ -24,11 +25,12 @@ fn compare_all(args: &[String]) -> bool {
     let tree = |path: &str, first| read::read(&std::fs::read(path).expect(path), first).expect(path);
     let mut checker = Checker::new();
     checker.check_prelude(tree(prelude, 0)).expect("a prelude without errors");
-    let none = HashMap::new();
+    let none = Library::default();
     let mut optimizer = opt::Optimizer::new(&checker, &none);
     let order = checker.slots.order.clone();
-    let optimized: HashMap<_, _> = order.iter().filter_map(|k| Some((k.clone(), optimizer.global(k)?))).collect();
+    let optimized = order.iter().filter_map(|k| Some((k.clone(), optimizer.global(k)?))).collect();
     checker.locals = optimizer.locals;
+    let optimized = Library::of(optimized);
 
     let (mut same, mut different, mut skipped) = (0, 0, 0);
     for path in programs {

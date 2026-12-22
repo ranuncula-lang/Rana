@@ -18,6 +18,7 @@ use crate::check::types::Name;
 use crate::check::Checker;
 use crate::diag::Pos;
 use crate::nest;
+use crate::stored::Library;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -33,7 +34,7 @@ type Subst = Rc<HashMap<LocalId, CoreRef>>;
 pub struct Optimizer<'a> {
     checker: &'a Checker,
     /// the code of the prelude, already simplified
-    prelude: &'a HashMap<Name, CoreRef>,
+    prelude: &'a Library,
     /// the code of the globals without holes
     filled: HashMap<Name, CoreRef>,
     /// the globals that were asked for, with their code if it may be inlined
@@ -43,7 +44,7 @@ pub struct Optimizer<'a> {
 }
 
 impl<'a> Optimizer<'a> {
-    pub fn new(checker: &'a Checker, prelude: &'a HashMap<Name, CoreRef>) -> Self {
+    pub fn new(checker: &'a Checker, prelude: &'a Library) -> Self {
         Optimizer { checker, prelude, filled: HashMap::new(), inlinable: HashMap::new(), locals: checker.locals }
     }
 

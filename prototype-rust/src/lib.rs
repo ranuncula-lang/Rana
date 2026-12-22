@@ -25,6 +25,7 @@ pub mod programs;
 pub mod project;
 pub mod run;
 pub mod source;
+pub mod stored;
 pub mod syntax;
 pub mod text;
 mod unicode;

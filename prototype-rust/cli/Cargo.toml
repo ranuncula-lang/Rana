@@ -1,0 +1,14 @@
+[package]
+name = "rana-cli"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Prototype: the command `rana` in Rust"
+
+[[bin]]
+name = "rana"
+path = "src/main.rs"
+
+[dependencies]
+rana-machine = { path = ".." }
+rana-prelude = { path = "../prelude" }

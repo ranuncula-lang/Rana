@@ -7,6 +7,7 @@ const [wasm, repeat] = [process.argv[2], Number(process.argv[3])];
 const jobs = JSON.parse(fs.readFileSync(0, "utf8"));
 const files = {
   "/": ["text/html", path.join(__dirname, "../web/index.html")],
+  "/rana.js": ["text/javascript", path.join(__dirname, "../web/rana.js")],
   "/rana_machine.wasm": ["application/wasm", wasm],
 };
 const server = http.createServer((q, r) => {

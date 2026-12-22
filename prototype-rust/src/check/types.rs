@@ -6,7 +6,7 @@
 //! Sum types are named types. Only when one is unified with a function type (at the head of an application) is it
 //! unfolded one level into the function that takes an arm for each constructor: `arm1 -> arm2 -> ... -> r`.
 
-use super::arena::{ids, Arena};
+use super::arena::{ids, Arena, Id};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -216,6 +216,20 @@ impl Types {
     pub fn view(&mut self, t: TypeId) -> Type {
         let t = self.prune(t);
         self.nodes[t].clone()
+    }
+
+    pub fn node(&self, t: TypeId) -> &Type {
+        &self.nodes[t]
+    }
+
+    /// The end of the links of each bound variable.
+    pub fn links(&self) -> HashMap<TypeId, TypeId> {
+        let link = |t: TypeId| match &self.nodes[t] {
+            Type::Var(v) => v.link,
+            _ => None,
+        };
+        let end = |t: TypeId| std::iter::successors(link(t), |t| link(*t)).last().map(|end| (t, end));
+        (0..self.nodes.len()).map(TypeId::from_index).filter_map(end).collect()
     }
 
     pub fn is_bound(&self, t: TypeId) -> bool {

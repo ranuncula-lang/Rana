@@ -1,8 +1,7 @@
 //! From sources to a checked program: reads and parses them, desugars them, and checks them after the prelude.
 
 use crate::check::program::Outcome;
-use crate::check::types::Name;
-use crate::check::core::CoreRef;
+use crate::cases::Case;
 use crate::check::Checker;
 use crate::code::Program;
 use crate::compile;
@@ -13,8 +12,9 @@ use crate::source::{Source, Sources};
 use crate::syntax::ast::Ident;
 use crate::syntax::lexer::{self, Tok, Token};
 use crate::syntax::parser;
+use crate::stored::{self, Library};
 use crate::{lower, nest};
-use std::collections::HashMap;
+use std::borrow::Cow;
 
 pub const PRELUDE: &str = include_str!("../../rana/shared/src/main/rana/prelude.rana");
 
@@ -30,7 +30,7 @@ pub enum Mode {
 pub struct Prelude {
     checker: Checker,
     /// its optimized code, by slot
-    code: HashMap<Name, CoreRef>,
+    code: Library,
     /// how many names desugaring has made
     fresh: usize,
 }
@@ -40,6 +40,14 @@ pub struct Loaded {
     pub checker: Checker,
     pub outcome: Outcome,
     pub warnings: Vec<Warning>,
+}
+
+impl Loaded {
+    /// The names of the program and their types, as `rana check` prints them.
+    pub fn report(&self) -> String {
+        let lines: Vec<_> = self.outcome.report.iter().map(|(name, text)| format!("{name}: {text}")).collect();
+        lines.join("\n")
+    }
 }
 
 /// An error, and the warnings found before it.
@@ -63,8 +71,31 @@ pub fn sources() -> Sources {
 }
 
 impl Prelude {
-    /// Checks and optimizes the prelude.
+    /// Checks and optimizes the prelude, for `read`.
+    pub fn build() -> Result<Vec<u8>, Error> {
+        let (mut checker, fresh) = Self::check()?;
+        checker.read_builtin_types()?;
+        let nothing = Library::default();
+        let mut optimizer = Optimizer::new(&checker, &nothing);
+        let slots = checker.slots.order.iter();
+        let code = slots.filter_map(|slot| Some((slot.clone(), optimizer.global(slot)?))).collect();
+        checker.locals = optimizer.locals;
+        nest::check()?;
+        Ok(stored::write(&checker, &code, fresh))
+    }
+
+    /// The prelude that `build` returned.
+    pub fn read(bytes: impl Into<Cow<'static, [u8]>>) -> Self {
+        let (checker, code, fresh) = stored::read(bytes.into());
+        Prelude { checker, code, fresh }
+    }
+
     pub fn new() -> Result<Self, Error> {
+        Self::build().map(Self::read)
+    }
+
+    /// Checks the prelude from its source. Also returns how many names desugaring has made.
+    pub fn check() -> Result<(Checker, usize), Error> {
         let mut sources = Sources::default();
         let number = sources.add(Source::new("<prelude>", PRELUDE));
         let tokens = lexer::tokens(sources.get(number), number, true)?;
@@ -74,42 +105,42 @@ impl Prelude {
         let (tree, fresh) = lower::prelude_tree(items, &mut sources)?;
         let mut checker = Checker::new();
         checker.check_prelude(tree)?;
-        let nothing = HashMap::new();
-        let mut optimizer = Optimizer::new(&checker, &nothing);
-        let slots = checker.slots.order.iter();
-        let code = slots.filter_map(|slot| Some((slot.clone(), optimizer.global(slot)?))).collect();
-        checker.locals = optimizer.locals;
-        nest::check()?;
-        Ok(Prelude { checker, code, fresh })
+        Ok((checker, fresh))
     }
 
     pub fn checker(&self) -> &Checker {
         &self.checker
     }
 
-    /// Checks a program: the names of its sources and their texts, and the folder where the paths of libraries and
-    /// modules start. `sources` is what `sources()` returns, and gets the sources of the program.
-    pub fn load(&self, texts: &[(String, String)], base: &str, mode: Mode, sources: &mut Sources) -> Result<Loaded, Failed> {
+    /// Checks a program. `sources` is what `sources()` returns, and gets the sources of the program.
+    pub fn load(&self, case: &Case, sources: &mut Sources) -> Result<Loaded, Failed> {
+        self.load_with(case, sources, || ())
+    }
+
+    /// `load` that says when the program is parsed and desugared.
+    pub fn load_with(&self, case: &Case, sources: &mut Sources, parsed: impl FnOnce()) -> Result<Loaded, Failed> {
         let first = sources.len();
-        self.load_once(texts, base, mode, sources).map_err(|mut failed| {
+        self.load_once(case, sources, parsed).map_err(|mut failed| {
             let e = &mut failed.error;
             let is_suspect = ["E0296", "E0451", "E0407", "E0262", "E0408", "E0409"].contains(&e.code);
             if let Some(pos) = e.pos.filter(|_| is_suspect) {
-                e.notes.extend(self.annotation_hint(texts, base, sources, first, pos));
+                e.notes.extend(self.annotation_hint(case, sources, first, pos));
             }
             failed
         })
     }
 
-    fn load_once(&self, texts: &[(String, String)], base: &str, mode: Mode, sources: &mut Sources) -> Result<Loaded, Failed> {
+    fn load_once(&self, case: &Case, sources: &mut Sources, parsed: impl FnOnce()) -> Result<Loaded, Failed> {
+        let Case { texts, base, mode } = case;
         let first = sources.len();
         let Project { namespaces, entry, mut warnings } = project::read(texts, base, sources)?;
         let names = sources.names().skip(first).collect();
         let (mut tree, found) = lower::program(namespaces, self.fresh, names)?;
         warnings.extend(found);
         tree.entry = entry.clone().map(|e| (e.name, e.pos));
-        tree.needs_entry = mode == Mode::Run;
-        tree.base = base.into();
+        tree.needs_entry = *mode == Mode::Run;
+        tree.base = base.as_str().into();
+        parsed();
         let mut checker = self.checker.clone();
         let result = checker.check_program(tree).and_then(|outcome| nest::check().map(|()| outcome));
         warnings.extend(checker.warnings.iter().cloned());
@@ -117,7 +148,7 @@ impl Prelude {
             Ok(outcome) => outcome,
             Err(error) => return Err(Failed { error, warnings }),
         };
-        if let Some(Ident { name, pos }) = entry.filter(|_| mode == Mode::Run && outcome.is_server) {
+        if let Some(Ident { name, pos }) = entry.filter(|_| *mode == Mode::Run && outcome.is_server) {
             let msg = format!("the entry `{name}` is the handler of a server (`Request -> Eff {{..}} Response`); start it with `rana serve`, or make a Worker with `rana bundle --target workers`");
             return Err(Failed { error: Error::new(Kind::Type, "E0573", pos, msg), warnings });
         }
@@ -134,8 +165,8 @@ impl Prelude {
 
     /// If the program checks once the right side of the binding `name: Type ...` at or before `error` is in
     /// parentheses, a note that says so. `first` is the number of the first source of the program.
-    fn annotation_hint(&self, texts: &[(String, String)], base: &str, sources: &Sources, first: usize, error: Pos) -> Option<Note> {
-        let (name, text) = texts.get(error.source.checked_sub(first)?)?;
+    fn annotation_hint(&self, case: &Case, sources: &Sources, first: usize, error: Pos) -> Option<Note> {
+        let (name, text) = case.texts.get(error.source.checked_sub(first)?)?;
         let source = Source::new(name, text);
         let tokens = lexer::tokens(&source, error.source, false).ok()?;
         let binding = suspect_binding(&tokens, error.offset)?;
@@ -147,10 +178,10 @@ impl Prelude {
         let right = source.slice(start, end);
         let fixed = format!("{}({right}){}", source.slice(0, start), source.slice(end, source.len()));
         let fix = |(n, t): &(String, String)| (n.clone(), if n == name { fixed.clone() } else { t.clone() });
-        let fixed_texts: Vec<_> = texts.iter().map(fix).collect();
+        let fixed_case = Case { texts: case.texts.iter().map(fix).collect(), base: case.base.clone(), mode: Mode::Check };
         let mut fixed_sources = self::sources();
         debug_assert!(sources.len() >= fixed_sources.len());
-        self.load_once(&fixed_texts, base, Mode::Check, &mut fixed_sources).ok()?;
+        self.load_once(&fixed_case, &mut fixed_sources, || ()).ok()?;
         let words: Vec<&str> = right.split([' ', '\t', '\n', '\r']).filter(|w| !w.is_empty()).collect();
         let mut shown = words.join(" ");
         if shown.chars().count() > 40 {

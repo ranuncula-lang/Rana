@@ -282,20 +282,30 @@ impl Checker {
 
     /// The type of a built-in, with new variables.
     pub fn builtin_type(&mut self, name: &str) -> Checked<Option<TypeId>> {
-        let builtins = self.builtins.clone();
-        let Some(builtin) = builtins.get(name) else { return Ok(None) };
-        let generic = match self.builtin_schemes.get(name) {
-            Some(t) => *t,
-            None => {
-                let around = self.space.take();
-                let t = self.annotation(&builtin.ty);
-                self.space = around;
-                let t = t?;
-                self.builtin_schemes.insert(name.into(), t);
-                t
-            }
-        };
+        let Some(generic) = self.generic_builtin_type(name)? else { return Ok(None) };
         Ok(Some(self.instantiate_type(generic).ty))
+    }
+
+    /// Reads the types of all built-ins.
+    pub fn read_builtin_types(&mut self) -> Checked<()> {
+        let names: Vec<_> = self.builtins.keys().cloned().collect();
+        names.iter().try_for_each(|n| self.generic_builtin_type(n).map(|_| ()))
+    }
+
+    fn generic_builtin_type(&mut self, name: &str) -> Checked<Option<TypeId>> {
+        let written = match self.builtins.get(name).map(|b| &b.ty) {
+            None => return Ok(None),
+            Some(BuiltinType::Read(t)) => return Ok(Some(*t)),
+            Some(BuiltinType::Written(ty)) => ty.clone(),
+        };
+        let around = self.space.take();
+        let t = self.annotation(&written);
+        self.space = around;
+        let t = t?;
+        if let Some(b) = self.builtins.get_mut(name) {
+            b.ty = BuiltinType::Read(t);
+        }
+        Ok(Some(t))
     }
 
     // ---- type definitions ----

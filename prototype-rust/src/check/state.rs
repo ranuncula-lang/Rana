@@ -3,7 +3,7 @@
 use super::arena::{ids, Arena, Id};
 use super::core::{Core, CoreRef, HoleId, LocalId};
 use super::names::Space;
-use super::tree::{Builtin, ExprRef, Extern, Pos, SumType};
+use super::tree::{ExprRef, Extern, Pos, SumType};
 use super::types::*;
 use crate::diag::{Error, Kind, Warning};
 use std::collections::{HashMap, HashSet};
@@ -115,6 +115,23 @@ pub struct Implementation {
     pub dicts: Option<DictsId>,
 }
 
+impl Implementation {
+    /// An implementation of the prelude, whose code is known.
+    pub fn done(slot: Name, scheme: Scheme) -> Self {
+        Implementation {
+            slot,
+            scheme,
+            generics: Vec::new(),
+            rigids: Vec::new(),
+            state: ImplState::Done,
+            body: None,
+            pending: Vec::new(),
+            self_uses: Vec::new(),
+            dicts: None,
+        }
+    }
+}
+
 /// A use of a name with implementations, or of a definition that is being checked. The hole in the code is filled
 /// with the implementation (or a dictionary argument) at the end of the definition.
 #[derive(Clone)]
@@ -213,6 +230,21 @@ pub enum TypeDef {
     Alias(usize, TypeId),
 }
 
+/// A built-in.
+#[derive(Clone)]
+pub struct BuiltinValue {
+    /// an operation of `Io` that a handler can handle
+    pub is_io: bool,
+    pub ty: BuiltinType,
+}
+
+/// The type of a built-in, which is read when it is first used.
+#[derive(Clone)]
+pub enum BuiltinType {
+    Written(ExprRef),
+    Read(TypeId),
+}
+
 /// A constructor: its type and its number there.
 #[derive(Clone)]
 pub struct CtorRef {
@@ -226,10 +258,16 @@ pub struct Slots {
     pub order: Vec<Name>,
     pub code: HashMap<Name, CoreRef>,
     used: HashSet<Name>,
-    counter: usize,
+    /// the last number that was added to a name
+    pub counter: usize,
 }
 
 impl Slots {
+    /// The slots of the prelude, without their code.
+    pub fn with_names(order: Vec<Name>, counter: usize) -> Self {
+        Slots { code: HashMap::new(), used: order.iter().cloned().collect(), order, counter }
+    }
+
     /// A new slot. If the name is taken, it gets a number.
     pub fn add(&mut self, name: String) -> Name {
         let slot: Name = if self.used.contains(&*name) {
@@ -268,8 +306,7 @@ pub struct Checker {
     pub ctors: HashMap<Name, CtorRef>,
     pub operations: HashSet<Name>,
     pub uncommon_fields: HashSet<Name>,
-    pub builtins: Rc<HashMap<Name, Builtin>>,
-    pub builtin_schemes: HashMap<Name, TypeId>,
+    pub builtins: HashMap<Name, BuiltinValue>,
     pub externs: Vec<Extern>,
     /// the declarations with `extern` that are checked
     pub extern_code: HashMap<usize, super::infer::Typed>,
@@ -364,8 +401,7 @@ impl Checker {
             ctors: HashMap::new(),
             operations: HashSet::new(),
             uncommon_fields: HashSet::new(),
-            builtins: Rc::default(),
-            builtin_schemes: HashMap::new(),
+            builtins: HashMap::new(),
             externs: Vec::new(),
             extern_code: HashMap::new(),
             modules: super::external::Modules::default(),

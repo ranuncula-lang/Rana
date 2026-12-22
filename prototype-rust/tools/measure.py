@@ -4,9 +4,10 @@
 usage: measure.py RANA WASMTIME [REPEAT] [PROGRAMS]
   RANA      bin/rana of the unpacked release (the JVM version)
   WASMTIME  the wasmtime command
-  PROGRAMS  letters: A to D (built in programs.rs), F and R (fib32 and resume100k as the Scala version compiled them)
+  PROGRAMS  letters: A to D (built in programs.rs), F and R (programs/fib32.rana and resume100k.rana,
+            from their sources)
 Needs GNU time (/usr/bin/time) for the peak memory, Node.js with Playwright for the browser, and these builds:
-  cargo build --release
+  cargo build --release --workspace
   cargo build --release -p rana-machine-wasm --target wasm32-unknown-unknown
 Times are wall-clock times of whole processes, median (min-max); in the browser, of instantiation and the run.
 """
@@ -18,6 +19,7 @@ repeat = int(sys.argv[3]) if len(sys.argv) > 3 else 5
 letters = sys.argv[4] if len(sys.argv) > 4 else "FRABCD"
 compiled = {"F": "fib32", "R": "resume100k"}
 native = f"{here}/target/release/rana-machine"
+sources = f"{here}/target/release/rana"
 wasm = f"{here}/target/wasm32-unknown-unknown/release/rana_machine_wasm.wasm"
 # the settings of this machine for Java would add messages and time
 env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS")}
@@ -39,13 +41,16 @@ def once(cmd):
 def on_wasmtime(letter, n, check=0, module=None):
     pre = ["--allow-precompiled", cwasm] if module == cwasm else [wasm]
     if letter in compiled:
-        return [wasmtime, "run", "--invoke", "run_compiled"] + pre + [str("FR".index(letter)), str(check)]
+        return [wasmtime, "run", "--invoke", "run_program"] + pre + [str("FR".index(letter)), str(check)]
     return [wasmtime, "run", "--invoke", "run_int"] + pre + [str(ord(letter)), str(n), str(check)]
 
 
 def on_native(letter, n, check=0):
     options = [f"--check-gc={check}"] if check else []
-    return [native] + options + ([f"{here}/programs/{compiled[letter]}.rir"] if letter in compiled else [letter, str(n)])
+    if letter in compiled:
+        # the command `rana` has no checking mode
+        return [native] + options + [f"{here}/programs/{compiled[letter]}.rir"] if check else [sources, f"{here}/programs/{compiled[letter]}.rana"]
+    return [native] + options + [letter, str(n)]
 
 
 def on_rana(letter, n):
@@ -106,6 +111,7 @@ sha = hashlib.sha256(open(wasm, "rb").read()).hexdigest()
 print(f"\nwasm {sha[:16]}, the same file in the browser: {sha == browser['sha256']}; "
       f"compile in the browser {statistics.median(browser['compileMs']):.1f} ms")
 for letter, n in programs:
-    r = subprocess.run([native, "--stats"] + on_native(letter, n)[1:], capture_output=True, text=True)
+    rest = [f"{here}/programs/{compiled[letter]}.rir"] if letter in compiled else [letter, str(n)]
+    r = subprocess.run([native, "--stats"] + rest, capture_output=True, text=True)
     print(f"native {letter} {n}: {r.stderr.strip()}")
 sys.exit(not ok)

@@ -21,9 +21,8 @@ impl Checker {
         }
         self.operations.extend(tree.operations.drain(..));
         self.uncommon_fields.extend(tree.uncommon_fields.drain(..));
-        if !tree.builtins.is_empty() {
-            self.builtins = Rc::new(tree.builtins.drain(..).map(|b| (b.name.clone(), b)).collect());
-        }
+        let builtins = tree.builtins.drain(..);
+        self.builtins.extend(builtins.map(|b| (b.name, BuiltinValue { is_io: b.is_io, ty: BuiltinType::Written(b.ty) })));
         self.externs.append(&mut tree.externs);
         self.list_ctors();
     }

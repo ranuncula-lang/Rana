@@ -65,12 +65,13 @@ fn check_sources(out: &Path, programs: &[String]) {
     make_folder(out);
     let prelude = Prelude::new().unwrap_or_else(|e| stop(&format!("the prelude has an error: {}", e.render(&driver::sources()))));
     let slots = prelude.checker().slots.order.len();
-    write_result(out, "prelude", "txt", prelude.checker().clone().result_text(0, None));
+    let (mut checked, _) = Prelude::check().expect("the prelude was checked");
+    write_result(out, "prelude", "txt", checked.result_text(0, None));
     for path in programs {
         let mut sources = driver::sources();
         let (warnings, end) = match cases::read(path, &mut sources) {
             Err(e) => (Vec::new(), e.render(&sources)),
-            Ok(case) => match prelude.load(&case.texts, &case.base, case.mode, &mut sources) {
+            Ok(case) => match prelude.load(&case, &mut sources) {
                 Err(failed) => (failed.warnings, failed.error.render(&sources)),
                 Ok(mut loaded) => {
                     let text = loaded.checker.result_text(slots, Some(&loaded.outcome));

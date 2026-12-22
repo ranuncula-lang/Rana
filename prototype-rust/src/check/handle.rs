@@ -124,9 +124,9 @@ impl Checker {
                 }
                 (key, self.instantiate(self.current.level, scheme).ty)
             }
-            None => match self.builtins.get(name).filter(|b| b.is_io && !self.hidden_prelude(name)).map(|b| b.name.clone()) {
-                Some(key) => (key, self.builtin_type(name)?.expect("a built-in")),
-                None => return not_an_operation(arm),
+            None => match self.builtins.get(name).is_some_and(|b| b.is_io && !self.hidden_prelude(name)) {
+                true => (name.into(), self.builtin_type(name)?.expect("a built-in")),
+                false => return not_an_operation(arm),
             },
         };
         let is_io = !self.operations.contains(&key);

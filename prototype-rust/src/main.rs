@@ -57,19 +57,13 @@ fn main() {
         (0, m)
     } else {
         let o = run::run(&program, m, flag("--test"));
-        let code = match &o.result {
-            Ok(text) if text.is_empty() => 0,
-            Ok(text) => {
-                println!("{text}");
-                0
-            }
-            Err(Error::Exit(n)) => *n,
-            Err(e) => {
-                eprintln!("{e}");
-                3
-            }
-        };
-        (code, o.machine)
+        match &o.result {
+            Ok(text) if text.is_empty() => (),
+            Ok(text) => println!("{text}"),
+            Err(Error::Exit(_)) => (),
+            Err(e) => eprintln!("{e}"),
+        }
+        (o.code, o.machine)
     };
     if flag("--stats") {
         let time = start.elapsed();

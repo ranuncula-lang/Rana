@@ -2,7 +2,7 @@
 //! warnings of the Scala version, from `rana.DumpCheck`. `tools/source_cases.py` also compares the types that are found.
 
 use rana_machine::driver::{self, Prelude};
-use rana_machine::{cases, nest};
+use rana_machine::{cases, nest, run};
 use std::path::{Path, PathBuf};
 
 fn with_stack(f: impl FnOnce() + Send + 'static) {
@@ -19,7 +19,7 @@ fn check(prelude: &Prelude, path: &Path) -> String {
     let mut sources = driver::sources();
     let (warnings, end) = match cases::read(path, &mut sources) {
         Err(e) => (Vec::new(), e.render(&sources)),
-        Ok(case) => match prelude.load(&case.texts, &case.base, case.mode, &mut sources) {
+        Ok(case) => match prelude.load(&case, &mut sources) {
             Err(failed) => (failed.warnings, failed.error.render(&sources)),
             Ok(loaded) => (loaded.warnings, "ok".into()),
         },
@@ -71,4 +71,37 @@ fn the_tests_of_the_scala_version_have_the_error_that_they_name() {
         }
         assert!(count > 900);
     });
+}
+
+/// Marks of the tests that need files, modules, standard input or regular expressions. `tools/cases.py` runs them all.
+const NEEDS_MORE: [&str; 9] =
+    ["extern", "Regex", "#re(", "cases/", "-file", "list-dir", "real-path", ";; stdin", ";; args"];
+
+#[test]
+fn the_tests_of_the_scala_version_give_the_same_results_from_their_sources() {
+    with_stack(|| {
+        let prelude = Prelude::new().unwrap();
+        let mut count = 0;
+        for entry in std::fs::read_dir(folder("../tests/cases")).unwrap() {
+            let path = entry.unwrap().path();
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            if NEEDS_MORE.iter().any(|mark| text.contains(mark)) {
+                continue;
+            }
+            let lines = |start: &str| text.lines().filter_map(|l| l.strip_prefix(start)).collect::<Vec<_>>();
+            let (expected, written) = (lines(";; expect: "), lines(";; out: "));
+            let want = if written.is_empty() { expected.first().map(|e| e.to_string()) } else { Some(written.join("\n")) };
+            let Some(want) = want.filter(|w| !w.contains("{VERSION}") && !w.contains("{LANGUAGE_VERSION}")) else { continue };
+            let case = cases::read(path.to_str().unwrap(), &mut driver::sources()).unwrap();
+            let found = run::capture_sources(&prelude, &case, Vec::new(), Vec::new(), 0);
+            assert_eq!(found.text, format!("output {want}"), "{}", path.display());
+            count += 1;
+        }
+        assert!(count > 400, "{count}");
+    });
+}
+
+#[test]
+fn the_stored_prelude_is_always_the_same() {
+    with_stack(|| assert!(Prelude::build().unwrap() == Prelude::build().unwrap()));
 }
