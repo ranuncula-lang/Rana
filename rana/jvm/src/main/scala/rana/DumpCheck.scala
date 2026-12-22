@@ -105,7 +105,7 @@ object DumpCheck:
       val needMain = mode == Driver.Mode.Run
       // the driver decides whether the program is valid up to the desugaring; its answer is compared with ours below
       val answer =
-        try Right(Driver.load(sources, base, mode).report)
+        try Right(asErrors(Driver.load(sources, base, mode).report))
         catch case e: Diag.Error => if e.kind == Diag.Kind.Syntax then throw e else Left(e.code)
       val (nss, entry) = namespaces(sources, base)
       val (ds, c, _) = Snapshot.read(snapshot, Driver.preludeSource.text, () => Driver.preludeSource).get
@@ -115,7 +115,7 @@ object DumpCheck:
       Files.write(Paths.get(out, name + ".rct"), tree.file(Nil, xns, entry, needMain, base, withPrims = false))
       val (text, ours) =
         try
-          val r = c.checkSources(xns, entry, needMain)
+          val r = asErrors(c.checkSources(xns, entry, needMain))
           (new ResultWriter(c, slots).text(Some(r)), Right(c.report.toList))
         catch case e: Diag.Error =>
           (new ResultWriter(c, slots).error(e), Left(e.code))
@@ -126,6 +126,11 @@ object DumpCheck:
     catch
       case e: Diag.Error => println(s"$name: before the check, error ${e.code}")
       case _: StackOverflowError => println(s"$name: before the check, error E0601")
+
+  /** An internal error (R0999) of the checker is a result like the others. */
+  private def asErrors[A](f: => A): A =
+    try f
+    catch case e: Diag.Runtime => throw new Diag.Error(Diag.Kind.Run, e.code, e.msg, None)
 
   /** the namespaces of a program and its entry, as Driver.loadOnce finds them in a valid program */
   private def namespaces(sources: List[(String, String)], base: String): (List[(String, Pos, List[Item])], Option[(String, Pos)]) =

@@ -1,2 +1,2 @@
-rana-check-result 1
-error	E0462	bug3_block70.rana	754
+rana-check-result 2
+error	E0462	type error	resolving the implementation of `inspect` does not terminate (the type required by the implementation is not smaller than the original type)	bug3_block70.rana	754
