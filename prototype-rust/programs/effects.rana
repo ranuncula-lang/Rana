@@ -1,0 +1,52 @@
+; Handlers inside handlers: the frames that an operation cuts off hold other handlers, results of `collect` and thunks
+; that nothing else refers to.
+project { entry: Main.main, },
+
+effect State { get: Unit -> Num, put: Num -> Unit, },
+effect Log { log: Text -> Unit, },
+effect Stop { stop: Text -> a, },
+
+; the state is the argument of the function that a handled computation becomes
+with-state: \s c. do {
+  f <- handle c
+    | State.get _ -> \n. do { g <- resume n, g n, }
+    | State.put n -> \_. do { g <- resume Unit, g n, }
+    | pure x -> \n. pure (Pair x n),
+  f s,
+},
+with-log: \c. handle c
+  | Log.log t -> do {
+    r <- resume Unit,
+    (Pair ts x): r,
+    pure (Pair (flatten [[t] ts]) x),
+  }
+  | pure x -> Pair [] x,
+with-stop: \c. handle c
+  | Stop.stop t -> Err t
+  | pure x -> Ok x,
+
+step: \k. do {
+  n <- State.get Unit,
+  Log.log "\(inspect k): \(inspect n)",
+  State.put (+ n (* k k)),
+  pure (List.range k (+ k 2)),
+},
+main: do {
+  r <- with-log (with-state 10 (collect (map step (List.range 1 4)))),
+  Io.println (inspect r),
+  ; the inner handler is dropped with the rest of the computation
+  s <- with-stop (with-state 1 (do {
+    State.put 5,
+    n <- State.get Unit,
+    Stop.stop "stopped at \(inspect n)",
+    State.put 6,
+  })),
+  Io.println (inspect s),
+  Io.println (inspect (Test.run-io ["a" "b"] (do {
+    x <- Io.read-line,
+    Io.println (inspect x),
+    y <- Io.read-line,
+    z <- Io.read-line,
+    pure [y z],
+  }))),
+},

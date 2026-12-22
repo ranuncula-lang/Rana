@@ -1,27 +1,35 @@
 //! The measured programs. Each is the code `rana.DumpIr` prints for `programs/*.rana` (saved beside them as `*.ir`),
 //! with these differences, which `tests/programs.rs` states and checks:
 //!
-//! 1. `Select` is not a node of the prototype. `(select x t | f)` on a `Bool` is `(switch x True => t | f)`, and
+//! 1. `Select` is not used. `(select x t | f)` on a `Bool` is `(switch x True => t | f)`, and
 //!    `(select x n | (\2. c))` on a `List` is `(switch x Cons/2 => c | n)`. The machine takes the same steps.
-//! 2. `a < b` is compiled to `#Num.compare` and a `Select` with the arms of `Order`, where the arms for `Equal`
-//!    and `Greater` are the same code. Here it is the built-in `<` and one `Switch`.
-//! 3. `main` is only the number: `Io.println` and the conversion to text are not part of the prototype.
+//! 2. `a < b` is compiled to `#Num.compare` and a `Select` with the arms of `Order`, where the arms for `Eq` and
+//!    `Gt` are the same code. Here it is the built-in `#Num.lt?` and one `Switch`.
+//! 3. `main` is only the number, without `Io.println` and the conversion to text.
+//!
+//! `load.rs` reads the code of the Scala version without any of these differences.
 
-use crate::code::{Prim::*, Program, CONS, NIL, TRUE};
+use crate::code::{Program, CONS, NIL, TRUE};
+
+pub const ADD: &str = "#Num.add";
+pub const SUB: &str = "#Num.sub";
+pub const MUL: &str = "#Num.mul";
+pub const LT: &str = "#Num.lt?";
+pub const EQ: &str = "#Num.eq?";
 
 /// A: `fib n`.
 pub fn fib(n: i64) -> Program {
     let mut p = Program::new();
     let main = p.declare("Main.main");
     let fib = p.declare("Main.fib");
-    let test = { let (v, two) = (p.var(0, 0), p.num(2)); p.prim(Lt, v, two) };
+    let test = { let (v, two) = (p.var(0, 0), p.num(2)); p.prim(LT, &[v, two]) };
     let call = |p: &mut Program, k: i64| {
         let (f, v, k) = (p.glob(fib), p.var(0, 0), p.num(k));
-        let arg = p.prim(Sub, v, k);
+        let arg = p.prim(SUB, &[v, k]);
         p.app(f, &[arg])
     };
     let (a, b) = (call(&mut p, 1), call(&mut p, 2));
-    let sum = p.prim(Add, a, b);
+    let sum = p.prim(ADD, &[a, b]);
     let v = p.var(0, 0);
     let body = p.switch(test, TRUE, v, sum);
     let lam = p.lam(1, body);
@@ -39,8 +47,8 @@ pub fn sum(n: i64) -> Program {
     let range = p.declare("Main.range");
     let sum = p.declare("Main.sum");
     {
-        let test = { let (b, a) = (p.var(0, 1), p.var(0, 0)); p.prim(Lt, b, a) };
-        let next = { let (a, one) = (p.var(0, 0), p.num(1)); p.prim(Add, a, one) };
+        let test = { let (b, a) = (p.var(0, 1), p.var(0, 0)); p.prim(LT, &[b, a]) };
+        let next = { let (a, one) = (p.var(0, 0), p.num(1)); p.prim(ADD, &[a, one]) };
         let (f, b) = (p.glob(range), p.var(0, 1));
         let rest = p.app(f, &[next, b]);
         let a = p.var(0, 0);
@@ -51,8 +59,8 @@ pub fn sum(n: i64) -> Program {
         p.define(range, lam);
     }
     {
-        let added = { let (acc, x) = (p.var(2, 0), p.var(1, 0)); p.prim(Add, acc, x) };
-        let test = { let (s, z) = (p.var(0, 0), p.num(0)); p.prim(Eq, s, z) };
+        let added = { let (acc, x) = (p.var(2, 0), p.var(1, 0)); p.prim(ADD, &[acc, x]) };
+        let test = { let (s, z) = (p.var(0, 0), p.num(0)); p.prim(EQ, &[s, z]) };
         let (f, z, r) = (p.glob(sum), p.num(0), p.var(1, 1));
         let on_zero = p.app(f, &[z, r]);
         let (f, s, r) = (p.glob(sum), p.var(0, 0), p.var(1, 1));
@@ -77,12 +85,12 @@ pub fn cycle(n: i64) -> Program {
     let mut p = Program::new();
     let main = p.declare("Main.main");
     let looop = p.declare("Main.loop");
-    let is_zero = |p: &mut Program| { let (v, z) = (p.var(0, 0), p.num(0)); p.prim(Eq, v, z) };
+    let is_zero = |p: &mut Program| { let (v, z) = (p.var(0, 0), p.num(0)); p.prim(EQ, &[v, z]) };
     let go = {
         let test = is_zero(&mut p);
         let n = p.var(3, 0);
         let (k, one) = (p.var(0, 0), p.num(1));
-        let less = p.prim(Sub, k, one);
+        let less = p.prim(SUB, &[k, one]);
         let f = p.var(1, 0);
         let again = p.app(f, &[less]);
         let body = p.switch(test, TRUE, n, again);
@@ -93,7 +101,7 @@ pub fn cycle(n: i64) -> Program {
     let made = p.let_(&[go], call);
     let again = |p: &mut Program, depth: u32, idx: u32| {
         let (f, n, one) = (p.glob(looop), p.var(1, 0), p.num(1));
-        let less = p.prim(Sub, n, one);
+        let less = p.prim(SUB, &[n, one]);
         let acc = p.var(depth, idx);
         p.app(f, &[less, acc])
     };
@@ -116,12 +124,12 @@ pub fn deep(n: i64) -> Program {
     let mut p = Program::new();
     let main = p.declare("Main.main");
     let count = p.declare("Main.count");
-    let test = { let (v, z) = (p.var(0, 0), p.num(0)); p.prim(Eq, v, z) };
-    let less = { let (v, one) = (p.var(0, 0), p.num(1)); p.prim(Sub, v, one) };
+    let test = { let (v, z) = (p.var(0, 0), p.num(0)); p.prim(EQ, &[v, z]) };
+    let less = { let (v, one) = (p.var(0, 0), p.num(1)); p.prim(SUB, &[v, one]) };
     let f = p.glob(count);
     let rest = p.app(f, &[less]);
     let one = p.num(1);
-    let more = p.prim(Add, one, rest);
+    let more = p.prim(ADD, &[one, rest]);
     let z = p.num(0);
     let body = p.switch(test, TRUE, z, more);
     let lam = p.lam(1, body);
@@ -139,7 +147,7 @@ pub fn live(n: i64) -> Program {
     let both = p.declare("Main.both");
     let mut total = || { let (f, z, xs) = (p.glob(sum), p.num(0), p.var(0, 0)); p.app(f, &[z, xs]) };
     let (a, b) = (total(), total());
-    let body = p.prim(Add, a, b);
+    let body = p.prim(ADD, &[a, b]);
     let lam = p.lam(1, body);
     p.define(both, lam);
     let (f, one, n) = (p.glob(range), p.num(1), p.num(n));

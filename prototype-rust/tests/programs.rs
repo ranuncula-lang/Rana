@@ -1,6 +1,6 @@
 //! The hand-built code has the shape of the code the released Rana makes (`programs/*.ir`, from `rana.DumpIr`).
 
-use rana_machine::{code::*, programs};
+use rana_machine::{code::*, programs::{self, *}};
 
 fn global(p: &Program, name: &str) -> String {
     p.show(p.globals.iter().find(|g| g.name == name).unwrap().code)
@@ -10,7 +10,7 @@ fn global(p: &Program, name: &str) -> String {
 fn classes(shown: &str) -> String {
     let spaced = shown.replace('(', "( ").replace(')', " )").replace(';', " ;");
     let words = spaced.split(' ').map(|w| match w {
-        "+" | "-" | "<" | "=" => "<PrimV>",
+        w if w.starts_with("#Num.") => "<PrimV>",
         "Nil" => "prelude:Nil",
         w if w.parse::<i64>().is_ok() => "<Small>",
         w => w,
@@ -78,6 +78,6 @@ fn show_prints_literals_and_iflit() {
     let (x, a, b) = (p.num(3), p.num(1), p.con(NIL, &[]));
     let c = p.if_lit(x, 3, a, b);
     assert_eq!(p.show(c), "(iflit 3 => 1 | Nil)");
-    let c = p.prim(Prim::Mul, x, a);
-    assert_eq!(p.show(c), "(* 3 1)");
+    let c = p.prim(MUL, &[x, a]);
+    assert_eq!(p.show(c), "(#Num.mul 3 1)");
 }

@@ -2,62 +2,93 @@
 //!
 //! Evaluation is call-by-need. The stack is a vector, so the depth of the program's recursion is limited by
 //! memory only and never uses the stack of Rust. The registers are the mode, the current code and environment
-//! (`c`, `e`), the value (`v`), the thunk to force (`th`) and the frame of arguments being built or used (`args`).
+//! (`c`, `e`), the value (`v`), the thunk to force (`th`), the frame of arguments being built or used (`args`), and
+//! the computation to run or the result of one (`io`, see `effects.rs`).
 //!
 //! An allocation may free every object that is not reachable from the stack, the registers and the globals. So no
-//! function keeps the index of an object only in a local variable across `alloc`.
+//! function keeps the index of an object only in a local variable across `alloc`. Built-ins keep their new objects
+//! in `tmp`.
 
-use crate::code::{self, Code, CodeId, List, Lit, Prim, Program};
+use crate::code::{Code, CodeId, List, Lit, Program};
+use crate::console::Console;
 use crate::heap::{kind, Heap, Id, MAX_SLOTS};
+use crate::library;
+use crate::num::Q;
+use crate::prims::{self, Fast, PrimInfo};
 use num_bigint::{BigInt, BigUint, Sign};
 use std::cmp::Ordering;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Why a run ended without a value.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// R0004 of Rana.
-    InfiniteLoop,
-    /// R0005 of Rana.
-    NotAFunction,
-    NotAConstructor,
-    NotANumber,
-    Overflow,
+    /// A runtime error of Rana: its code and message.
+    Run(&'static str, String),
+    /// `Io.exit`.
+    Exit(i32),
+    /// The program used a built-in that this prototype does not have.
+    Unsupported(String),
+}
+
+impl Error {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Error::Run(code, _) => code,
+            _ => "",
+        }
+    }
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str(match self {
-            Error::InfiniteLoop => "the value requires its own result to be computed (infinite loop)",
-            Error::NotAFunction => "tried to apply arguments to a value that is not a function",
-            Error::NotAConstructor => "`case` expected a value built by a constructor",
-            Error::NotANumber => "a built-in function or a literal pattern expected a number",
-            Error::Overflow => "a number is too large",
-        })
+        match self {
+            Error::Run(code, msg) => write!(f, "runtime error [{code}]: {}", prims::show::safe(msg)),
+            Error::Exit(n) => write!(f, "exit {n}"),
+            Error::Unsupported(what) => write!(f, "not supported by this prototype: {what}"),
+        }
     }
 }
 
-type Step = Result<(), Error>;
+pub type Step = Result<(), Box<Error>>;
+
+/// A runtime error with the code R0001.
+pub fn fail<T>(msg: impl Into<String>) -> Result<T, Box<Error>> {
+    fail_code("R0001", msg)
+}
+
+pub fn fail_code<T>(code: &'static str, msg: impl Into<String>) -> Result<T, Box<Error>> {
+    Err(Box::new(Error::Run(code, msg.into())))
+}
+
+pub fn unsupported<T>(what: impl Into<String>) -> Result<T, Box<Error>> {
+    Err(Box::new(Error::Unsupported(what.into())))
+}
 
 /// A value in weak head normal form. Integers stay out of the heap until they are stored in a thunk.
 #[derive(Clone, Copy, Debug)]
-enum Val {
+pub enum Val {
     Int(i64),
     Obj(Id),
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Mode {
+pub(crate) enum Mode {
     /// Evaluate the code `c` in `e`.
     Eval,
     /// Evaluate the thunk `th` in tail position.
     Force,
     /// Give the value `v` to the frame on top.
     Return,
+    /// Run the computation `io`.
+    Exec,
+    /// A computation finished with the result `io` (a thunk).
+    Finish,
 }
 
-/// What waits for a value.
-#[derive(Clone, Copy)]
-enum Frame {
+/// What waits for a value, or for the result of a computation.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Frame {
     /// Store the value in this thunk.
     Update(Id),
     /// Apply the value to this frame of arguments.
@@ -65,103 +96,354 @@ enum Frame {
     /// Apply the value to the arguments of this `App`, from `skip` on, still to be made into thunks.
     Args { skip: u16, app: CodeId, env: Id },
     /// The strict argument `i` of a built-in is known: go on with the next.
-    Prim { prim: Prim, i: u8, args: Id },
-    /// `Switch` or `IfLit`.
+    Prim { prim: u16, i: u8, args: Id },
+    /// A part of the list `i` of a built-in is known: go on from this cell (a thunk). `heads`: evaluating the
+    /// elements, after the cells.
+    PrimList { prim: u16, i: u8, heads: bool, args: Id, cell: Id },
+    /// A part of the argument `i` of a built-in that is evaluated in full is known: go on with `deeps`.
+    PrimDeep { prim: u16, i: u8, args: Id },
+    /// `Switch`, `IfLit`, `Select` or `Seq`.
     Match { code: CodeId, env: Id },
+    /// Run the value, a computation.
+    Exec,
+    /// The value is the result of a computation (an arm of a handler that is wrapped in `pure`).
+    Pure,
+    /// Give the result of the computation to this function, and run what it returns.
+    Then(Id),
+    /// A handler (an `IO` object of the kind `HANDLE`) around a computation.
+    Handle(Id),
+    /// The bottom of the computations: what the host may do for them.
+    Base(Host),
+    /// `Io.all`: the computations still to run, and the results so far, last first.
+    All { rest: Id, results: Id },
+    /// The value is what this operation of the host returned.
+    Acted(u16),
+    /// The end of `Test.run-io`.
+    Console,
+}
+
+/// Which operations of `Io` the host does.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Host {
+    /// `Eff.run`.
+    None,
+    /// The entry.
+    All,
+    /// `Test.run-io`.
+    Stdio,
+}
+
+/// A value being evaluated in full.
+#[derive(Default)]
+struct Deep {
+    work: Vec<Id>,
+    seen: HashSet<Id>,
+}
+
+/// The parts of a `handle` that the machine needs to run it.
+pub(crate) struct HandlerInfo {
+    comp: CodeId,
+    arms: Vec<CodeId>,
+    pub(crate) keys: Vec<u32>,
+    pub(crate) wraps: Vec<bool>,
+    /// The arm after the others is for the result; whether its value is wrapped.
+    pub(crate) pure: Option<bool>,
+}
+
+pub(crate) struct CtorInfo {
+    pub(crate) name: String,
+    pub(crate) tag: u16,
+    pub(crate) arity: u16,
+    pub(crate) list: bool,
+    pub(crate) fields: Option<Vec<String>>,
+}
+
+/// The constructors that the built-ins make: indexes in `Machine::ctors`.
+#[derive(Clone, Copy)]
+pub(crate) struct Known {
+    pub(crate) cons: u32,
+    pub(crate) some: u32,
+    pub(crate) pair: u32,
+    pub(crate) ok: u32,
+    pub(crate) err: u32,
+}
+
+/// Constants: always reachable.
+#[derive(Clone, Copy)]
+pub(crate) struct Consts {
+    pub(crate) unit: Id,
+    pub(crate) bools: [Id; 2],
+    pub(crate) nil: Id,
+    pub(crate) none: Id,
+    pub(crate) orders: [Id; 3],
+    pub(crate) tip: Id,
 }
 
 pub struct Machine {
     lists: Vec<CodeId>,
     /// The program's nodes; `Lit`, `Glob` and `IfLit` name heap objects here, not entries of the program's tables.
     nodes: Vec<Code>,
-    ctors: Vec<code::Ctor>,
+    /// Places in the source and keys of operations.
+    pub(crate) texts: Vec<String>,
+    pub(crate) handlers: Vec<HandlerInfo>,
+    pub(crate) ctors: Vec<CtorInfo>,
+    pub(crate) prelude: HashMap<String, u32>,
+    pub(crate) known: Known,
+    pub(crate) prims: Vec<PrimInfo>,
     /// The thunks of the globals and the literals: always reachable.
     globals: Vec<Id>,
     lits: Vec<Id>,
-    /// `False` and `True`.
-    bools: [Id; 2],
+    pub(crate) consts: Consts,
 
-    heap: Heap,
-    stack: Vec<Frame>,
-    mode: Mode,
+    pub(crate) heap: Heap,
+    pub(crate) stack: Vec<Frame>,
+    /// Where the `Handle` and `Base` frames are in the stack.
+    pub(crate) handles: Vec<u32>,
+    deeps: Vec<Deep>,
+    pub(crate) mode: Mode,
     c: CodeId,
     e: Id,
-    v: Val,
+    pub(crate) v: Val,
     th: Id,
-    args: Id,
+    pub(crate) args: Id,
+    pub(crate) io: Id,
+    /// New objects of the built-in that is running.
+    pub(crate) tmp: Vec<Id>,
+    /// The built-in that is running.
+    pub(crate) prim: u16,
     max_stack: usize,
+
+    /// Standard input and output; `Test.run-io` puts its own on top.
+    pub consoles: Vec<Console>,
+    /// The arguments of the program.
+    pub program_args: Vec<String>,
 }
 
 impl Machine {
     /// `check`: the checking mode of the garbage collector. It runs before every allocation and wipes what it
     /// frees, so that an object missing from the roots is noticed at once.
     pub fn new(p: &Program, check: bool) -> Self {
+        let mut p = p.clone();
+        let functions = library::link(&mut p);
+        let known = |name: &str| p.prelude[name];
         let mut m = Machine {
-            lists: p.lists.clone(),
+            lists: std::mem::take(&mut p.lists),
             nodes: Vec::new(),
-            ctors: p.ctors.clone(),
+            texts: std::mem::take(&mut p.texts),
+            handlers: Vec::new(),
+            ctors: Vec::new(),
+            known: Known { cons: known("Cons"), some: known("Some"), pair: known("Pair"), ok: known("Ok"), err: known("Err") },
+            prelude: HashMap::new(),
+            prims: prims::table(),
             globals: Vec::new(),
             lits: Vec::new(),
-            bools: [0; 2],
+            consts: Consts { unit: 0, bools: [0; 2], nil: 0, none: 0, orders: [0; 3], tip: 0 },
             heap: Heap::new(check),
             stack: Vec::new(),
+            handles: Vec::new(),
+            deeps: Vec::new(),
             mode: Mode::Return,
             c: 0,
             e: 0,
             v: Val::Int(0),
             th: 0,
             args: 0,
+            io: 0,
+            tmp: Vec::new(),
+            prim: 0,
             max_stack: 0,
+            consoles: vec![Console::default()],
+            program_args: Vec::new(),
         };
-        for l in &p.lits {
-            let id = match l {
-                Lit::Num(n) => m.number(n),
-                Lit::Prim(f) => m.alloc(kind::PRIM, *f as u32, 0),
-                Lit::Con(c) => m.constructor(*c),
-            };
-            m.lits.push(id);
+        for c in &p.ctors {
+            let list = c.type_name == "List";
+            m.ctors.push(CtorInfo { name: c.name.clone(), tag: c.tag, arity: c.arity, list, fields: c.fields.clone() });
         }
-        for (i, c) in [code::FALSE, code::TRUE].into_iter().enumerate() {
-            m.bools[i] = m.constructor(c);
+        for h in &p.handlers {
+            let arms = h.ops.iter().map(|o| o.arm).chain(h.pure.map(|(c, _)| c));
+            m.handlers.push(HandlerInfo {
+                comp: h.comp,
+                arms: arms.collect(),
+                keys: h.ops.iter().map(|o| o.key).collect(),
+                wraps: h.ops.iter().map(|o| o.wrap).collect(),
+                pure: h.pure.map(|(_, wrap)| wrap),
+            });
         }
+        for i in 0..m.prims.len() {
+            let name = m.prims[i].name;
+            m.prims[i].key = m.key(name);
+        }
+        m.consts.unit = m.constant(known("Unit"));
+        m.consts.bools = ["False", "True"].map(|n| m.constant(known(n)));
+        m.consts.nil = m.constant(known("Nil"));
+        m.consts.none = m.constant(known("None"));
+        m.consts.orders = ["Lt", "Eq", "Gt"].map(|n| m.constant(known(n)));
+        m.consts.tip = m.alloc(kind::TREE, 0, 0);
+        m.lits.push(m.consts.tip);
+        // the globals first: a literal can be a function of the library
         for g in &p.globals {
             assert!((g.code as usize) < p.nodes.len(), "{} is not defined", g.name);
             let id = m.alloc(kind::DELAY, g.code, 1);
             m.globals.push(id);
         }
-        m.nodes = p.nodes.iter().map(|&n| match n {
-            Code::Lit(i) => Code::Lit(m.lits[i as usize]),
-            Code::Glob(g) => Code::Glob(m.globals[g as usize]),
-            Code::IfLit { scrut, lit, on_match, on_fail } => {
-                Code::IfLit { scrut, lit: m.lits[lit as usize], on_match, on_fail }
+        let by_name: HashMap<&str, usize> = m.prims.iter().enumerate().map(|(i, p)| (p.name, i)).collect();
+        let mut lits = Vec::new();
+        m.nodes = p.nodes.clone();
+        for l in &p.lits {
+            let id = match l {
+                Lit::Num(n) => m.int_object(n).expect("a literal that fits in the heap"),
+                Lit::Ratio(n, d) => m.new_q(&Q { n: n.clone(), d: d.clone() }).expect("a literal that fits in the heap"),
+                Lit::Float(bits) => m.new_float(*bits),
+                Lit::Text(s) => m.new_text(s).expect("a literal that fits in the heap"),
+                Lit::Con(c) if p.ctors[*c as usize].arity > 0 => m.alloc(kind::CONFN, *c, 0),
+                // `#Map.empty` in the code of the library
+                Lit::Con(c) if p.ctors[*c as usize].name == library::TIP => m.consts.tip,
+                Lit::Con(c) => m.constant(*c),
+                Lit::Op { key, arity } => m.operation(*key, *arity),
+                Lit::Prim(i) => {
+                    let prim = &p.prims[*i as usize];
+                    match (functions.get(prim.name.as_str()), by_name.get(prim.name.as_str())) {
+                        (Some(&g), _) => m.globals[g as usize],
+                        (_, Some(&i)) => m.built_in(i),
+                        _ => prims::dynamic(&mut m, &prim.name, prim.arity),
+                    }
+                }
+            };
+            m.lits.push(id);
+            m.tmp.clear();
+            lits.push(id);
+        }
+        m.prelude = p.prelude;
+        // the nodes after those of the program (`delayed_call`) name objects already
+        for n in &mut m.nodes[..p.nodes.len()] {
+            match n {
+                Code::Lit(i) => *i = lits[*i as usize],
+                Code::Glob(g) => *g = m.globals[*g as usize],
+                Code::IfLit { lit, .. } => *lit = lits[*lit as usize],
+                _ => {}
             }
-            n => n,
-        }).collect();
+        }
         m
     }
 
-    /// A constructor without fields as a value, or one with fields as a function.
-    fn constructor(&mut self, c: u32) -> Id {
-        let (tag, arity) = (self.ctors[c as usize].tag, self.ctors[c as usize].arity);
-        if arity == 0 { self.alloc(kind::CON, c << 16 | tag as u32, 0) } else { self.alloc(kind::CONFN, c, 0) }
+    /// The index in `texts` of the key of an operation.
+    pub(crate) fn key(&mut self, name: &str) -> u32 {
+        self.texts.iter().position(|t| t == name).unwrap_or_else(|| {
+            self.texts.push(name.to_string());
+            self.texts.len() - 1
+        }) as u32
     }
 
-    /// Evaluate a global to weak head normal form and return its text. After an error the machine can be used again.
+    /// A constructor without fields, one object for each.
+    fn constant(&mut self, c: u32) -> Id {
+        let aux = c << 16 | self.ctors[c as usize].tag as u32;
+        let known = self.lits.iter().find(|&&id| self.heap.kind(id) == kind::CON && self.heap.aux(id) == aux);
+        if let Some(&id) = known {
+            return id;
+        }
+        let id = self.alloc(kind::CON, aux, 0);
+        self.lits.push(id);
+        id
+    }
+
+    /// Evaluate a global to weak head normal form and return its text (`<function>` for a function). After an
+    /// error the machine can be used again.
     pub fn run(&mut self, global: usize) -> Result<String, Error> {
         self.th = self.globals[global];
         self.mode = Mode::Force;
-        match self.run_loop() {
-            Ok(()) => Ok(self.show()),
-            Err(e) => {
-                self.unwind();
-                Err(e)
-            }
+        self.finish()?;
+        Ok(match self.v {
+            Val::Obj(id) => match self.heap.kind(id) {
+                kind::CON => self.ctors[(self.heap.aux(id) >> 16) as usize].name.clone(),
+                kind::BIG | kind::RATIO => self.q_of(self.v).unwrap().show(),
+                kind::TEXT => self.str_of(id),
+                _ => "<function>".to_string(),
+            },
+            Val::Int(n) => n.to_string(),
+        })
+    }
+
+    /// Evaluate a global in full and return its text as `inspect` writes it; a text is returned as it is.
+    pub fn show(&mut self, global: usize) -> Result<String, Error> {
+        self.call_built_in(prims::DISPLAY, &[self.globals[global]]);
+        self.finish()?;
+        let Val::Obj(id) = self.v else { unreachable!() };
+        Ok(self.str_of(id))
+    }
+
+    /// Run a global that is a computation: the operations of `Io` go to the host.
+    pub fn run_io(&mut self, global: usize) -> Result<(), Error> {
+        self.push_base(Host::All);
+        self.push(Frame::Exec);
+        self.th = self.globals[global];
+        self.mode = Mode::Force;
+        self.finish()
+    }
+
+    /// Evaluate a global of the type `Test`: `None` when it passed, else the reason (which can be empty).
+    pub fn run_test(&mut self, global: usize) -> Result<Option<String>, Error> {
+        self.run(global)?;
+        let Val::Obj(k) = self.v else { return Ok(Some(String::new())) };
+        if self.heap.kind(k) != kind::CON || self.heap.aux(k) as u16 == 0 {
+            return Ok(None);
         }
+        if self.heap.len(k) != 1 {
+            return Ok(Some(String::new()));
+        }
+        self.th = self.heap.slot(k, 0);
+        self.mode = Mode::Force;
+        self.finish()?;
+        Ok(Some(match self.v {
+            Val::Obj(id) if self.heap.kind(id) == kind::TEXT => prims::show::safe(&self.str_of(id)),
+            _ => String::new(),
+        }))
+    }
+
+    /// Run until the stack is empty.
+    fn finish(&mut self) -> Result<(), Error> {
+        self.run_loop().map_err(|e| {
+            self.unwind();
+            *e
+        })
+    }
+
+    /// Set the registers to call a built-in.
+    pub(crate) fn call_built_in(&mut self, prim: usize, args: &[Id]) {
+        self.tmp.extend_from_slice(args);
+        self.args = self.alloc(kind::FRAME, 0, args.len());
+        for (i, &a) in args.iter().enumerate() {
+            self.heap.set(self.args, i, a as u64);
+        }
+        self.v = Val::Obj(self.lits_prim(prim));
+        self.tmp.clear();
+        self.push(Frame::Apply(self.args));
+        self.mode = Mode::Return;
+    }
+
+    /// A thunk that calls the built-in `prim` with one argument, `()`: a constant that fails when it is used.
+    pub(crate) fn delayed_call(&mut self, prim: u32) -> Id {
+        let f = self.lits_prim(prim as usize);
+        self.lits.push(f);
+        self.nodes.extend([Code::Lit(f), Code::Lit(self.consts.unit)]);
+        let n = self.nodes.len() as u32;
+        self.lists.push(n - 1);
+        self.nodes.push(Code::App { f: n - 2, args: List { start: self.lists.len() as u32 - 1, len: 1 } });
+        self.alloc(kind::DELAY, n, 1)
+    }
+
+    fn lits_prim(&mut self, prim: usize) -> Id {
+        self.alloc(kind::PRIM, prim as u32, 0)
     }
 
     /// The heap may grow to this many times what the last collection found alive.
     pub fn set_gc_factor(&mut self, factor: f64) {
         self.heap.gc.factor = factor;
+    }
+
+    /// Let the checking mode collect before each `n`th allocation only, for programs that would take hours.
+    pub fn set_check_interval(&mut self, n: u32) {
+        assert!(self.heap.checking() && n > 0);
+        self.heap.gc.check = n;
     }
 
     pub fn max_stack(&self) -> usize {
@@ -172,24 +454,20 @@ impl Machine {
         &self.heap
     }
 
-    fn show(&self) -> String {
-        match self.v {
-            Val::Int(n) => n.to_string(),
-            Val::Obj(id) => match self.heap.kind(id) {
-                kind::CON => self.ctors[(self.heap.aux(id) >> 16) as usize].name.to_string(),
-                kind::BIG => self.big(self.v).unwrap().to_string(),
-                _ => "<function>".to_string(),
-            },
-        }
-    }
-
     /// Restore the thunks that were being evaluated, so that a failure leaves them evaluable again.
     fn unwind(&mut self) {
         while let Some(f) = self.stack.pop() {
-            if let Frame::Update(t) = f {
-                self.heap.set_kind(t, kind::DELAY);
+            match f {
+                Frame::Update(t) => self.heap.set_kind(t, kind::DELAY),
+                Frame::Console => {
+                    self.consoles.pop();
+                }
+                _ => {}
             }
         }
+        self.handles.clear();
+        self.deeps.clear();
+        self.tmp.clear();
     }
 
     fn run_loop(&mut self) -> Step {
@@ -201,18 +479,20 @@ impl Machine {
                     Some(f) => self.return_step(f)?,
                     None => return Ok(()),
                 },
+                Mode::Exec => self.exec_step()?,
+                Mode::Finish => self.finish_step()?,
             }
         }
     }
 
     #[inline(always)]
-    fn push(&mut self, f: Frame) {
+    pub(crate) fn push(&mut self, f: Frame) {
         self.stack.push(f);
         self.max_stack = self.max_stack.max(self.stack.len());
     }
 
     #[inline(always)]
-    fn alloc(&mut self, kind: u8, aux: u32, len: usize) -> Id {
+    pub(crate) fn alloc(&mut self, kind: u8, aux: u32, len: usize) -> Id {
         match self.heap.alloc(kind, aux, len) {
             Some(id) => id,
             None => self.alloc_slow(kind, aux, len),
@@ -223,7 +503,7 @@ impl Machine {
     #[inline(never)]
     fn alloc_slow(&mut self, kind: u8, aux: u32, len: usize) -> Id {
         let size = 1 + len;
-        if self.heap.checking() || !self.heap.next_run(size) {
+        if self.heap.check_is_due() || !self.heap.next_run(size) {
             self.collect();
             if !self.heap.next_run(size) {
                 self.heap.raise_limit(size);
@@ -237,16 +517,15 @@ impl Machine {
         id
     }
 
-    /// Free every object that cannot be reached from the globals, the literals, the registers and the stack. The
-    /// built-ins need no roots of their own: their arguments are in the frame `args`, and big integers are copied
-    /// out of the heap while they are computed with.
+    /// Free every object that cannot be reached from the globals, the literals, the registers, the stack and the
+    /// new objects of a built-in. Texts and big integers are copied out of the heap while they are computed with.
     fn collect(&mut self) {
         let start = self.heap.begin();
-        for &id in self.globals.iter().chain(&self.lits).chain(&self.bools) {
+        for &id in self.globals.iter().chain(&self.lits).chain(&self.tmp) {
             self.heap.mark_from(id);
         }
         // `th` is no root: the step after the one that sets it takes it before anything is allocated
-        for id in [self.e, self.args] {
+        for id in [self.e, self.args, self.io] {
             self.heap.mark_from(id);
         }
         if let Val::Obj(id) = self.v {
@@ -254,9 +533,24 @@ impl Machine {
         }
         for f in &self.stack {
             match *f {
-                Frame::Update(id) | Frame::Apply(id) => self.heap.mark_from(id),
+                Frame::Update(id) | Frame::Apply(id) | Frame::Then(id) | Frame::Handle(id) => self.heap.mark_from(id),
                 Frame::Args { env, .. } | Frame::Match { env, .. } => self.heap.mark_from(env),
-                Frame::Prim { args, .. } => self.heap.mark_from(args),
+                Frame::Prim { args, .. } | Frame::PrimDeep { args, .. } => self.heap.mark_from(args),
+                Frame::PrimList { args, cell, .. } => {
+                    self.heap.mark_from(args);
+                    self.heap.mark_from(cell);
+                }
+                Frame::All { rest, results } => {
+                    self.heap.mark_from(rest);
+                    self.heap.mark_from(results);
+                }
+                Frame::Exec | Frame::Pure | Frame::Base(_) | Frame::Acted(_) | Frame::Console => {}
+            }
+        }
+        // `seen` needs no roots: its objects are values that the argument of the built-in reaches
+        for d in &self.deeps {
+            for &id in &d.work {
+                self.heap.mark_from(id);
             }
         }
         self.heap.finish(start);
@@ -269,13 +563,13 @@ impl Machine {
     }
 
     #[inline(always)]
-    fn force(&mut self, th: Id) {
+    pub(crate) fn force(&mut self, th: Id) {
         self.th = th;
         self.mode = Mode::Force;
     }
 
     #[inline(always)]
-    fn give(&mut self, v: Val) {
+    pub(crate) fn give(&mut self, v: Val) {
         self.v = v;
         self.mode = Mode::Return;
     }
@@ -325,7 +619,7 @@ impl Machine {
 
     /// The value of an object that is already evaluated.
     #[inline(always)]
-    fn evaluated(&self, id: Id) -> Option<Val> {
+    pub(crate) fn evaluated(&self, id: Id) -> Option<Val> {
         let id = self.heap.resolve(id);
         match self.heap.kind(id) {
             kind::DELAY | kind::BUSY => None,
@@ -340,7 +634,7 @@ impl Machine {
     fn quick(&self, c: CodeId) -> Option<Val> {
         match self.nodes[c as usize] {
             Code::Ref { depth, idx } => self.evaluated(self.lookup(depth, idx)),
-            Code::Glob(id) => self.evaluated(id),
+            Code::Glob(id) | Code::Lit(id) => self.evaluated(id),
             _ => None,
         }
     }
@@ -354,7 +648,7 @@ impl Machine {
                 Code::Lam { arity, .. } => Some(arity as usize - (len - 1)),
                 _ => unreachable!("a closure without a Lam"),
             },
-            kind::PRIM => Some(Prim::ARITY - len),
+            kind::PRIM => Some(self.prims[aux as usize].arity as usize - len),
             kind::CONFN => Some(self.ctors[aux as usize].arity as usize - len),
             _ => None,
         }
@@ -375,6 +669,12 @@ impl Machine {
                 let n = args.len as usize;
                 match known.and_then(|f| Some((f, self.missing(f)?))) {
                     Some((f, m)) => {
+                        if n == 2 && m == 2 && self.heap.kind(f) == kind::PRIM {
+                            if let Some(v) = self.fast_call(f, args) {
+                                self.give(v);
+                                return Ok(());
+                            }
+                        }
                         if n > m {
                             self.push(Frame::Args { skip: m as u16, app: c, env: self.e });
                         }
@@ -390,7 +690,10 @@ impl Machine {
                     }
                 }
             }
-            Code::Switch { scrut, .. } | Code::IfLit { scrut, .. } => match self.quick(scrut) {
+            Code::Switch { scrut, .. }
+            | Code::IfLit { scrut, .. }
+            | Code::Select { scrut, .. }
+            | Code::Seq { first: scrut, .. } => match self.quick(scrut) {
                 Some(v) => {
                     self.v = v;
                     self.match_value(c)?;
@@ -423,8 +726,52 @@ impl Machine {
                 self.fill_args(args, 0, args.len as usize);
                 self.give(Val::Obj(self.args));
             }
+            Code::MkHandle(h) => {
+                let n = self.handlers[h as usize].arms.len();
+                self.args = self.alloc(kind::IO, crate::effects::io::HANDLE | h << 8, 1 + n);
+                for i in 0..1 + n {
+                    let h = &self.handlers[h as usize];
+                    let x = self.delay(if i == 0 { h.comp } else { h.arms[i - 1] });
+                    self.heap.set(self.args, i, x as u64);
+                }
+                self.give(Val::Obj(self.args));
+            }
+            Code::NoMatch(place) => {
+                return fail(format!("no arm of `case` matched the value ({})", self.texts[place as usize]));
+            }
         }
         Ok(())
+    }
+
+    /// A built-in on two integers that are both known: no thunks and no frame of arguments.
+    #[inline(always)]
+    fn fast_call(&self, f: Id, args: List) -> Option<Val> {
+        let fast = self.prims[self.heap.aux(f) as usize].fast?;
+        match (self.quick(self.item(args, 0))?, self.quick(self.item(args, 1))?) {
+            (Val::Int(a), Val::Int(b)) => self.compute(fast, a, b),
+            _ => None,
+        }
+    }
+
+    /// `None` when the result does not fit in i64.
+    #[inline(always)]
+    fn compute(&self, fast: Fast, a: i64, b: i64) -> Option<Val> {
+        Some(match fast {
+            Fast::Add => Val::Int(a.checked_add(b)?),
+            Fast::Sub => Val::Int(a.checked_sub(b)?),
+            Fast::Mul => Val::Int(a.checked_mul(b)?),
+            Fast::Eq => self.bool(a == b),
+            Fast::Lt => self.bool(a < b),
+            Fast::Gt => self.bool(a > b),
+            Fast::Le => self.bool(a <= b),
+            Fast::Ge => self.bool(a >= b),
+            Fast::Compare => self.order(a.cmp(&b)),
+        })
+    }
+
+    #[inline(always)]
+    pub(crate) fn order(&self, o: Ordering) -> Val {
+        Val::Obj(self.consts.orders[(o as i8 + 1) as usize])
     }
 
     #[inline(always)]
@@ -443,7 +790,9 @@ impl Machine {
                 self.e = env;
                 self.eval(c);
             }
-            kind::BUSY => return Err(Error::InfiniteLoop),
+            kind::BUSY => {
+                return fail_code("R0004", "the value requires its own result to be computed (infinite loop)");
+            }
             _ => {
                 let v = self.evaluated(t).unwrap();
                 self.give(v);
@@ -475,24 +824,48 @@ impl Machine {
                 self.args = args;
                 self.prim_from(prim, i as usize + 1)?;
             }
+            Frame::PrimList { prim, i, heads, args, cell } => {
+                self.args = args;
+                if self.prim_list(prim, i, heads, cell) {
+                    self.prim_from(prim, i as usize + 1)?;
+                }
+            }
+            Frame::PrimDeep { prim, i, args } => {
+                self.args = args;
+                if self.prim_deep(prim, i) {
+                    self.prim_from(prim, i as usize + 1)?;
+                }
+            }
             Frame::Match { code, env } => {
                 self.e = env;
                 self.match_value(code)?;
             }
+            f => self.return_to_effect(f)?,
         }
         Ok(())
     }
 
-    /// Go on with the arm of the `Switch` or `IfLit` that the value `v` selects, in the environment `e`.
+    /// The tag of a value that `case` can take apart.
+    #[inline(always)]
+    fn tag(&self, v: Val) -> Option<(Id, u16)> {
+        let Val::Obj(k) = v else { return None };
+        match self.heap.kind(k) {
+            kind::CON => Some((k, self.heap.aux(k) as u16)),
+            // to the code of the library a tree is a value of two constructors
+            kind::TREE => Some((k, (self.heap.len(k) > 0) as u16)),
+            _ => None,
+        }
+    }
+
+    /// Go on with the arm of the `Switch`, `IfLit` or `Select` that the value `v` selects, in the environment `e`.
     #[inline(always)]
     fn match_value(&mut self, code: CodeId) -> Step {
         let next = match self.nodes[code as usize] {
             Code::Switch { tag, nfields, on_match, on_fail, .. } => {
-                let Val::Obj(k) = self.v else { return Err(Error::NotAConstructor) };
-                if self.heap.kind(k) != kind::CON {
-                    return Err(Error::NotAConstructor);
-                }
-                if self.heap.aux(k) as u16 != tag {
+                let Some((k, t)) = self.tag(self.v) else {
+                    return fail(format!("`case` expected a value built by a constructor but got {}", self.kind_name(self.v)));
+                };
+                if t != tag {
                     on_fail
                 } else {
                     if nfields > 0 {
@@ -503,10 +876,35 @@ impl Machine {
                     on_match
                 }
             }
+            Code::Select { arms, .. } => {
+                let Some((k, tag)) = self.tag(self.v) else {
+                    // a function in the form of its arms
+                    self.args = self.alloc(kind::FRAME, 0, arms.len as usize);
+                    self.fill_args(arms, 0, arms.len as usize);
+                    return self.apply();
+                };
+                let n = self.heap.len(k);
+                let arm = self.item(arms, tag as usize);
+                match self.nodes[arm as usize] {
+                    _ if n == 0 => arm,
+                    Code::Lam { arity, body } if arity as usize == n => {
+                        self.e = self.alloc(kind::FRAME, self.e, n);
+                        self.heap.copy(k, 0, self.e, 0, n);
+                        body
+                    }
+                    _ => {
+                        let fields = self.alloc(kind::FRAME, 0, n);
+                        self.heap.copy(k, 0, fields, 0, n);
+                        self.push(Frame::Apply(fields));
+                        arm
+                    }
+                }
+            }
             Code::IfLit { lit, on_match, on_fail, .. } => {
                 let lit = self.evaluated(lit).unwrap();
                 if self.equal(self.v, lit)? { on_match } else { on_fail }
             }
+            Code::Seq { then, .. } => then,
             _ => unreachable!(),
         };
         self.eval(next);
@@ -515,9 +913,10 @@ impl Machine {
 
     /// Apply the function `v` to the frame `args`, which nothing else refers to.
     #[inline(always)]
-    fn apply(&mut self) -> Step {
-        let Val::Obj(f) = self.v else { return Err(Error::NotAFunction) };
-        let Some(missing) = self.missing(f) else { return Err(Error::NotAFunction) };
+    pub(crate) fn apply(&mut self) -> Step {
+        let no_function = "tried to apply arguments to a value that is not a function";
+        let Val::Obj(f) = self.v else { return fail_code("R0005", no_function) };
+        let Some(missing) = self.missing(f) else { return fail_code("R0005", no_function) };
         let (kind, aux, len, n) = (self.heap.kind(f), self.heap.aux(f), self.heap.len(f), self.heap.len(self.args));
         if n < missing {
             let g = self.alloc(kind, aux, len + n);
@@ -547,7 +946,13 @@ impl Machine {
                 self.e = self.args;
                 self.eval(body);
             }
-            kind::PRIM => self.prim_from(Prim::ALL[aux as usize], 0)?,
+            kind::PRIM if self.prims[aux as usize].action => {
+                // the frame of arguments becomes the computation
+                self.heap.set_kind(self.args, kind::IO);
+                self.heap.set_aux(self.args, crate::effects::io::ACT | aux << 8);
+                self.give(Val::Obj(self.args));
+            }
+            kind::PRIM => self.prim_from(aux as u16, 0)?,
             _ => {
                 // the frame of arguments becomes the constructor's value
                 self.heap.set_kind(self.args, kind::CON);
@@ -560,79 +965,131 @@ impl Machine {
 
     /// Evaluate the arguments of a built-in in the frame `args` from position `i`, then call it.
     #[inline(always)]
-    fn prim_from(&mut self, prim: Prim, i: usize) -> Step {
-        for i in i..Prim::ARITY {
-            let t = self.heap.slot(self.args, i);
-            if self.evaluated(t).is_none() {
-                self.push(Frame::Prim { prim, i: i as u8, args: self.args });
-                self.force(t);
-                return Ok(());
+    pub(crate) fn prim_from(&mut self, prim: u16, i: usize) -> Step {
+        let info = self.prims[prim as usize];
+        if info.modes != 0 {
+            for i in i..info.arity as usize {
+                let t = self.heap.slot(self.args, i);
+                match info.modes >> (4 * i) & 15 {
+                    prims::LAZY => {}
+                    prims::WHNF => {
+                        if self.evaluated(t).is_none() {
+                            self.push(Frame::Prim { prim, i: i as u8, args: self.args });
+                            self.force(t);
+                            return Ok(());
+                        }
+                    }
+                    prims::DEEP => {
+                        self.deeps.push(Deep { work: vec![t], ..Deep::default() });
+                        if !self.prim_deep(prim, i as u8) {
+                            return Ok(());
+                        }
+                    }
+                    prims::CELLS | prims::ELEMENTS => {
+                        if !self.prim_list(prim, i as u8, false, t) {
+                            return Ok(());
+                        }
+                    }
+                    _ => unreachable!(),
+                }
             }
         }
-        let a = self.evaluated(self.heap.slot(self.args, 0)).unwrap();
-        let b = self.evaluated(self.heap.slot(self.args, 1)).unwrap();
-        let v = self.call(prim, a, b)?;
-        self.give(v);
+        if let Some(fast) = info.fast {
+            let arg = |i| self.evaluated(self.heap.slot(self.args, i));
+            if let (Some(Val::Int(a)), Some(Val::Int(b))) = (arg(0), arg(1)) {
+                if let Some(v) = self.compute(fast, a, b) {
+                    self.give(v);
+                    return Ok(());
+                }
+            }
+        }
+        self.prim = prim;
+        (info.call)(self)?;
+        self.tmp.clear();
         Ok(())
     }
 
-    #[inline(always)]
-    fn call(&mut self, prim: Prim, a: Val, b: Val) -> Result<Val, Error> {
-        if let (Val::Int(x), Val::Int(y)) = (a, b) {
-            let r = match prim {
-                Prim::Add => x.checked_add(y),
-                Prim::Sub => x.checked_sub(y),
-                Prim::Mul => x.checked_mul(y),
-                Prim::Lt => return Ok(self.bool(x < y)),
-                Prim::Eq => return Ok(self.bool(x == y)),
+    /// Evaluate the list `i` of a built-in from this cell on. `false`: something has to be evaluated first.
+    fn prim_list(&mut self, prim: u16, i: u8, mut heads: bool, mut cell: Id) -> bool {
+        let elements = self.prims[prim as usize].modes >> (4 * i) & 15 == prims::ELEMENTS;
+        loop {
+            let wait = match self.evaluated(cell) {
+                None => cell,
+                Some(Val::Obj(k)) if self.heap.len(k) == 2 => {
+                    let head = self.heap.slot(k, 0);
+                    if heads && self.evaluated(head).is_none() {
+                        head
+                    } else {
+                        cell = self.heap.slot(k, 1);
+                        continue;
+                    }
+                }
+                Some(_) if elements && !heads => {
+                    heads = true;
+                    cell = self.heap.slot(self.args, i as usize);
+                    continue;
+                }
+                Some(_) => return true,
             };
-            if let Some(n) = r {
-                return Ok(Val::Int(n));
+            self.push(Frame::PrimList { prim, i, heads, args: self.args, cell });
+            self.force(wait);
+            return false;
+        }
+    }
+
+    /// Evaluate what is left of the last of `deeps`. `false`: something has to be evaluated first.
+    fn prim_deep(&mut self, prim: u16, i: u8) -> bool {
+        let mut d = self.deeps.pop().unwrap();
+        while let Some(id) = d.work.pop() {
+            match self.evaluated(id) {
+                None => {
+                    d.work.push(id);
+                    self.deeps.push(d);
+                    self.push(Frame::PrimDeep { prim, i, args: self.args });
+                    self.force(id);
+                    return false;
+                }
+                Some(Val::Int(_)) => {}
+                Some(Val::Obj(x)) => match self.heap.kind(x) {
+                    kind::CON | kind::ARRAY if self.heap.len(x) > 0 && d.seen.insert(x) => {
+                        d.work.extend((0..self.heap.len(x)).rev().map(|i| self.heap.slot(x, i)));
+                    }
+                    // left, key, value, right
+                    kind::TREE if self.heap.len(x) > 0 && d.seen.insert(x) => {
+                        d.work.extend([3, 1, 0, 2].map(|i| self.heap.slot(x, i)));
+                    }
+                    _ => {}
+                },
             }
         }
-        self.call_big(prim, a, b)
+        true
     }
 
-    /// The built-ins on integers that do not fit in i64, or whose result does not.
-    #[cold]
-    #[inline(never)]
-    fn call_big(&mut self, prim: Prim, a: Val, b: Val) -> Result<Val, Error> {
-        let (x, y) = (self.big(a)?, self.big(b)?);
-        // `x` and `y` are copies outside the heap: the allocation of the result may free `a` and `b`
-        match prim {
-            Prim::Add => self.integer(&(x + y)),
-            Prim::Sub => self.integer(&(x - y)),
-            Prim::Mul => self.integer(&(x * y)),
-            Prim::Lt => Ok(self.bool(x.cmp(&y) == Ordering::Less)),
-            Prim::Eq => Ok(self.bool(x == y)),
-        }
-    }
+    // ---------------- numbers ----------------
 
     /// A copy of an integer as a big integer.
-    fn big(&self, v: Val) -> Result<BigInt, Error> {
+    pub(crate) fn big(&self, v: Val) -> Option<BigInt> {
         match v {
-            Val::Int(n) => Ok(n.into()),
+            Val::Int(n) => Some(n.into()),
             Val::Obj(id) if self.heap.kind(id) == kind::BIG => {
                 let digits = (0..self.heap.len(id)).flat_map(|i| {
                     let w = self.heap.word(id, i);
                     [w as u32, (w >> 32) as u32]
                 });
                 let sign = if self.heap.aux(id) == 1 { Sign::Minus } else { Sign::Plus };
-                Ok(BigInt::from_biguint(sign, BigUint::new(digits.collect())))
+                Some(BigInt::from_biguint(sign, BigUint::new(digits.collect())))
             }
-            Val::Obj(_) => Err(Error::NotANumber),
+            Val::Obj(_) => None,
         }
     }
 
     /// The value of a big integer: a `BIG` object only if it does not fit in i64, so equal integers have one form.
-    fn integer(&mut self, n: &BigInt) -> Result<Val, Error> {
+    pub(crate) fn integer(&mut self, n: &BigInt) -> Result<Val, Box<Error>> {
         if let Ok(n) = i64::try_from(n) {
             return Ok(Val::Int(n));
         }
         let (sign, digits) = n.to_u64_digits();
-        if digits.len() > MAX_SLOTS {
-            return Err(Error::Overflow);
-        }
+        self.check_room(digits.len())?;
         let id = self.alloc(kind::BIG, (sign == Sign::Minus) as u32, digits.len());
         for (i, d) in digits.into_iter().enumerate() {
             self.heap.set(id, i, d);
@@ -640,28 +1097,34 @@ impl Machine {
         Ok(Val::Obj(id))
     }
 
-    #[inline(always)]
-    fn bool(&self, b: bool) -> Val {
-        Val::Obj(self.bools[b as usize])
+    /// An error if an object cannot have this many slots.
+    pub(crate) fn check_room(&self, slots: usize) -> Step {
+        if slots > MAX_SLOTS { fail("out of memory") } else { Ok(()) }
     }
 
     #[inline(always)]
-    fn equal(&self, a: Val, b: Val) -> Result<bool, Error> {
-        match (a, b) {
-            (Val::Int(x), Val::Int(y)) => Ok(x == y),
-            _ => Ok(self.big(a)? == self.big(b)?),
+    pub(crate) fn bool(&self, b: bool) -> Val {
+        Val::Obj(self.consts.bools[b as usize])
+    }
+
+    /// Whether a value is the literal of a pattern.
+    #[inline(always)]
+    fn equal(&self, a: Val, lit: Val) -> Result<bool, Box<Error>> {
+        if let (Val::Int(x), Val::Int(y)) = (a, lit) {
+            return Ok(x == y);
         }
-    }
-
-    /// An object for a literal.
-    fn number(&mut self, n: &BigInt) -> Id {
-        match self.integer(n).expect("a literal that fits in the heap") {
-            Val::Obj(id) => id,
-            Val::Int(n) => {
-                let id = self.alloc(kind::INT, 0, 1);
-                self.heap.set(id, 0, n as u64);
-                id
+        if let (Some(x), Some(y)) = (self.q_of(a), self.q_of(lit)) {
+            return Ok(x == y);
+        }
+        if let (Val::Obj(x), Val::Obj(y)) = (a, lit) {
+            match (self.heap.kind(x), self.heap.kind(y)) {
+                (kind::TEXT, kind::TEXT) => return Ok(self.heap.same_text(x, y)),
+                (kind::FLOAT, kind::FLOAT) => {
+                    return Ok(f64::from_bits(self.heap.word(x, 0)) == f64::from_bits(self.heap.word(y, 0)));
+                }
+                _ => {}
             }
         }
+        fail(format!("`case` compared {} with a literal", self.kind_name(a)))
     }
 }

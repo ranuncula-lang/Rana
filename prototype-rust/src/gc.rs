@@ -40,14 +40,17 @@ pub(crate) struct State {
     live: usize,
     limit: usize,
     pub(crate) factor: f64,
-    check: bool,
+    /// The checking mode: collect before every allocation, or before each `check`th. 0: off.
+    pub(crate) check: u32,
+    /// Allocations until the next collection of the checking mode.
+    wait: u32,
     stats: Stats,
 }
 
 impl State {
     pub(crate) fn new(check: bool) -> Self {
         let limit = if check { CHECK_STEP } else { MIN_LIMIT };
-        State { marks: vec![0], todo: Vec::new(), live: 0, limit, factor: FACTOR, check, stats: Stats::default() }
+        State { marks: vec![0], todo: Vec::new(), live: 0, limit, factor: FACTOR, check: check as u32, wait: 1, stats: Stats::default() }
     }
 }
 
@@ -62,7 +65,17 @@ impl Heap {
     }
 
     pub fn checking(&self) -> bool {
-        self.gc.check
+        self.gc.check > 0
+    }
+
+    /// Whether the checking mode wants a collection before this allocation.
+    pub(crate) fn check_is_due(&mut self) -> bool {
+        self.gc.wait -= self.checking() as u32;
+        let due = self.gc.wait == 0;
+        if due {
+            self.gc.wait = self.gc.check;
+        }
+        due
     }
 
     // ---------------- mark ----------------
@@ -84,6 +97,14 @@ impl Heap {
             if self.kind(id) == kind::FRAME {
                 self.mark(self.aux(id));
             }
+            if self.kind(id) == kind::RESUME {
+                for i in (1..self.len(id)).step_by(2) {
+                    let pair = self.word(id, i);
+                    self.mark(pair as Id);
+                    self.mark((pair >> 32) as Id);
+                }
+                continue;
+            }
             for i in 0..self.len(id) {
                 let child = self.slot(id, i);
                 let value = self.resolve(child);
@@ -104,7 +125,9 @@ impl Heap {
         self.gc.marks[word] |= bit;
         self.gc.live += 1 + self.len(id);
         match self.kind(id) {
-            kind::INT | kind::BIG => {}
+            kind::FIRST_PLAIN.. => {}
+            // a used resumption never reads its frames again
+            kind::RESUME if self.aux(id) == 1 => {}
             kind::FREE => panic!("object {id} was freed while it was in use"),
             _ => self.gc.todo.push(id),
         }
@@ -115,7 +138,7 @@ impl Heap {
         self.next = 1;
         self.run_end = 1;
         self.gc.limit = self.gc.limit.max((self.gc.factor * self.gc.live as f64) as usize);
-        if self.gc.check {
+        if self.checking() {
             let mut pos = 1;
             while let Some((from, to)) = self.free_run(pos) {
                 self.words[from..to].fill(0);
@@ -168,7 +191,7 @@ impl Heap {
             }
         }
         let old = self.words.len();
-        let step = if self.gc.check { CHECK_STEP } else { STEP };
+        let step = if self.checking() { CHECK_STEP } else { STEP };
         let new = (old + step.max(size)).min(self.gc.limit);
         if new < old + size {
             return false;

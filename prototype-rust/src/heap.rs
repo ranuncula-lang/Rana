@@ -19,20 +19,43 @@ pub mod kind {
     pub const BUSY: u8 = 2;
     /// Same value as another object. slot 0: that object.
     pub const IND: u8 = 3;
-    /// An integer that fits in i64. slot 0: the integer.
-    pub const INT: u8 = 4;
-    /// Any other integer. aux: 1 if negative; slots: the magnitude, lowest digit first.
-    pub const BIG: u8 = 5;
     /// A function. aux: the code of its `Lam`; slot 0: environment; then the arguments already given.
-    pub const CLO: u8 = 6;
+    pub const CLO: u8 = 4;
     /// A built-in function. aux: its number; slots: the arguments already given.
-    pub const PRIM: u8 = 7;
+    pub const PRIM: u8 = 5;
     /// aux: constructor << 16 | tag; slots: the fields.
-    pub const CON: u8 = 8;
+    pub const CON: u8 = 6;
     /// A constructor as a function. aux: constructor; slots: the arguments already given.
-    pub const CONFN: u8 = 9;
+    pub const CONFN: u8 = 7;
     /// Arguments, bindings or fields: an environment. aux: the frame one step out.
-    pub const FRAME: u8 = 10;
+    pub const FRAME: u8 = 8;
+    /// A fraction. slots: numerator and denominator, each an `INT` or a `BIG`.
+    pub const RATIO: u8 = 9;
+    pub const ARRAY: u8 = 10;
+    /// A Map or a Set. aux: the number of keys; slots: key, value, left, right; no slots when empty.
+    pub const TREE: u8 = 11;
+    /// slot 0: the pattern.
+    pub const REGEX: u8 = 12;
+    /// A computation. aux: a number of `effects::io` | what it says << 8.
+    pub const IO: u8 = 13;
+    /// The frames cut from the stack by an operation, two words each: the second word holds two objects.
+    /// aux: 1 once it was resumed.
+    pub const RESUME: u8 = 14;
+
+    /// From here on the slots are not objects.
+    pub const FIRST_PLAIN: u8 = 20;
+    /// An integer that fits in i64. slot 0: the integer.
+    pub const INT: u8 = 20;
+    /// Any other integer. aux: 1 if negative; slots: the magnitude, lowest digit first.
+    pub const BIG: u8 = 21;
+    /// slot 0: the bits of an f64.
+    pub const FLOAT: u8 = 22;
+    /// aux: the number of bytes; slots: UTF-8, lowest byte first.
+    pub const TEXT: u8 = 23;
+    /// As `TEXT`, with any bytes.
+    pub const BYTES: u8 = 24;
+    /// The state of a random number generator: four words.
+    pub const SEED: u8 = 25;
 }
 
 pub const MAX_SLOTS: usize = 0xff_ffff;
@@ -129,6 +152,28 @@ impl Heap {
             let w = self.word(from, from_slot + i);
             self.set(to, to_slot + i, w);
         }
+    }
+
+    /// An object with the bytes `b` (`TEXT` or `BYTES`), of `b.len().div_ceil(8)` slots.
+    pub fn set_bytes(&mut self, id: Id, b: &[u8]) {
+        for (i, c) in b.chunks(8).enumerate() {
+            let mut w = [0; 8];
+            w[..c.len()].copy_from_slice(c);
+            self.set(id, i, u64::from_le_bytes(w));
+        }
+    }
+
+    /// A copy of the bytes of a `TEXT` or `BYTES`.
+    pub fn bytes(&self, id: Id) -> Vec<u8> {
+        let at = id as usize + 1;
+        let mut b: Vec<u8> = self.words[at..at + self.len(id)].iter().flat_map(|w| w.to_le_bytes()).collect();
+        b.truncate(self.aux(id) as usize);
+        b
+    }
+
+    /// Whether two `TEXT`s are the same.
+    pub fn same_text(&self, a: Id, b: Id) -> bool {
+        self.aux(a) == self.aux(b) && (0..self.len(a)).all(|i| self.word(a, i) == self.word(b, i))
     }
 
     /// The object behind any `IND`s.

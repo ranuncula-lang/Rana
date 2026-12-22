@@ -1,9 +1,9 @@
 //! The rules of the machine: sharing, updates, tail calls, failures and all nodes.
 
 use rana_machine::{
-    code::{Prim::*, *},
+    code::*,
     machine::{Error, Machine},
-    programs,
+    programs::{self, *},
 };
 
 /// The result, which must be the same in the checking mode of the garbage collector.
@@ -24,6 +24,11 @@ fn main_of(f: impl FnOnce(&mut Program) -> CodeId) -> Program {
 
 fn result(f: impl FnOnce(&mut Program) -> CodeId) -> Result<String, Error> {
     run(&main_of(f))
+}
+
+/// The code of a runtime error.
+fn code(r: Result<String, Error>) -> &'static str {
+    r.unwrap_err().code()
 }
 
 #[test]
@@ -49,9 +54,9 @@ fn tail_loop(n: i64) -> Program {
     let main = p.declare("main");
     let f = p.declare("loop");
     let (v, z) = (p.var(0, 0), p.num(0));
-    let test = p.prim(Eq, v, z);
+    let test = p.prim(EQ, &[v, z]);
     let one = p.num(1);
-    let less = p.prim(Sub, v, one);
+    let less = p.prim(SUB, &[v, one]);
     let g = p.glob(f);
     let again = p.app(g, &[less]);
     let body = p.switch(test, TRUE, z, again);
@@ -85,9 +90,9 @@ fn consecutive_update_frames_are_forwarded() {
         let main = p.declare("main");
         let f = p.declare("chain");
         let (v, z) = (p.var(0, 0), p.num(0));
-        let test = p.prim(Eq, v, z);
+        let test = p.prim(EQ, &[v, z]);
         let (n1, one) = (p.var(1, 0), p.num(1));
-        let less = p.prim(Sub, n1, one);
+        let less = p.prim(SUB, &[n1, one]);
         let (g, x1) = (p.glob(f), p.var(1, 1));
         let next = p.app(g, &[less, x1]);
         let bound = p.var(0, 0);
@@ -113,13 +118,13 @@ fn a_thunk_is_evaluated_once() {
     let main = p.declare("main");
     let d = p.declare("d");
     let (v, z) = (p.var(0, 0), p.num(0));
-    let test = p.prim(Eq, v, z);
+    let test = p.prim(EQ, &[v, z]);
     let (n1, one) = (p.var(1, 0), p.num(1));
-    let less = p.prim(Sub, n1, one);
+    let less = p.prim(SUB, &[n1, one]);
     let g = p.glob(d);
     let rec = p.app(g, &[less]);
     let x = p.var(0, 0);
-    let twice = p.prim(Add, x, x);
+    let twice = p.prim(ADD, &[x, x]);
     let other = p.let_(&[rec], twice);
     let body = p.switch(test, TRUE, one, other);
     let lam = p.lam(1, body);
@@ -133,22 +138,22 @@ fn a_thunk_is_evaluated_once() {
 #[test]
 fn a_value_that_needs_itself_is_an_error() {
     // let x = x in x
-    assert_eq!(result(|p| { let x = p.var(0, 0); p.let_(&[x], x) }), Err(Error::InfiniteLoop));
+    assert_eq!(code(result(|p| { let x = p.var(0, 0); p.let_(&[x], x) })), "R0004");
     // let x = x + 1 in x
     let strict = |p: &mut Program| {
         let (x, one) = (p.var(0, 0), p.num(1));
-        let rhs = p.prim(Add, x, one);
+        let rhs = p.prim(ADD, &[x, one]);
         p.let_(&[rhs], x)
     };
-    assert_eq!(result(strict), Err(Error::InfiniteLoop));
+    assert_eq!(code(result(strict)), "R0004");
     // let x = y; y = x in x
-    assert_eq!(result(|p| { let (x, y) = (p.var(0, 0), p.var(0, 1)); p.let_(&[y, x], x) }), Err(Error::InfiniteLoop));
+    assert_eq!(code(result(|p| { let (x, y) = (p.var(0, 0), p.var(0, 1)); p.let_(&[y, x], x) })), "R0004");
     // a global that is itself
     let mut p = Program::new();
     let main = p.declare("main");
     let c = p.glob(main);
     p.define(main, c);
-    assert_eq!(run(&p), Err(Error::InfiniteLoop));
+    assert_eq!(code(run(&p)), "R0004");
 }
 
 #[test]
@@ -172,14 +177,14 @@ fn a_failure_leaves_the_thunks_evaluable() {
     let c = p.app(one, &[two]);
     p.define(bad, c);
     let b = p.glob(bad);
-    let m = p.prim(Add, b, one);
+    let m = p.prim(ADD, &[b, one]);
     p.define(main, m);
     for check in [false, true] {
         let mut m = Machine::new(&p, check);
         for _ in 0..3 {
-            // not InfiniteLoop the second time
-            assert_eq!(m.run(0), Err(Error::NotAFunction));
-            assert_eq!(m.run(1), Err(Error::NotAFunction));
+            // not R0004 the second time
+            assert_eq!(code(m.run(0)), "R0005");
+            assert_eq!(code(m.run(1)), "R0005");
         }
     }
 }
@@ -189,8 +194,8 @@ fn partial_and_extra_arguments() {
     // (\2. (\1. - r1.0 (+ r1.1 r0.0))) 10 1 2 = 10 - (1 + 2)
     let f = |p: &mut Program| {
         let (a, b, c) = (p.var(1, 0), p.var(1, 1), p.var(0, 0));
-        let inner = p.prim(Add, b, c);
-        let body = p.prim(Sub, a, inner);
+        let inner = p.prim(ADD, &[b, c]);
+        let body = p.prim(SUB, &[a, inner]);
         let g = p.lam(1, body);
         p.lam(2, g)
     };
@@ -208,12 +213,12 @@ fn partial_and_extra_arguments() {
     let code = f(&mut p);
     p.define(g, code);
     let (h, n) = (p.glob(g), nums(&mut p));
-    let twice = { let a = p.app(h, &n); let b = p.app(h, &n); p.prim(Mul, a, b) };
+    let twice = { let a = p.app(h, &n); let b = p.app(h, &n); p.prim(MUL, &[a, b]) };
     p.define(main, twice);
     assert_eq!(run(&p).unwrap(), "49");
     // built-ins and constructors as functions
     let prim = |p: &mut Program| {
-        let (f, n) = (p.lit(Lit::Prim(Sub)), nums(p));
+        let (f, n) = ({ let i = p.prim_index(SUB, 2); p.lit(Lit::Prim(i)) }, nums(p));
         let g = p.app(f, &n[..1]);
         p.app(g, &n[1..2])
     };
@@ -223,7 +228,7 @@ fn partial_and_extra_arguments() {
         let g = p.app(f, &n[..1]);
         let k = p.app(g, &n[1..2]);
         let (x, y) = (p.var(0, 0), p.var(0, 1));
-        let on_cons = p.prim(Sub, x, y);
+        let on_cons = p.prim(SUB, &[x, y]);
         p.switch(k, CONS, on_cons, n[0])
     };
     assert_eq!(result(con).unwrap(), "9");
@@ -234,8 +239,8 @@ fn literals_and_type_errors() {
     let pick = |v: i64| move |p: &mut Program| { let (x, a, b) = (p.num(v), p.num(10), p.num(20)); p.if_lit(x, 5, a, b) };
     assert_eq!(result(pick(5)).unwrap(), "10");
     assert_eq!(result(pick(6)).unwrap(), "20");
-    assert_eq!(result(|p| { let n = p.num(1); p.switch(n, TRUE, n, n) }), Err(Error::NotAConstructor));
-    assert_eq!(result(|p| { let (t, n) = (p.con(TRUE, &[]), p.num(1)); p.if_lit(t, 1, n, n) }), Err(Error::NotANumber));
-    assert_eq!(result(|p| { let (t, n) = (p.con(TRUE, &[]), p.num(1)); p.prim(Add, n, t) }), Err(Error::NotANumber));
+    assert_eq!(code(result(|p| { let n = p.num(1); p.switch(n, TRUE, n, n) })), "R0001");
+    assert_eq!(code(result(|p| { let (t, n) = (p.con(TRUE, &[]), p.num(1)); p.if_lit(t, 1, n, n) })), "R0001");
+    assert_eq!(code(result(|p| { let (t, n) = (p.con(TRUE, &[]), p.num(1)); p.prim(ADD, &[n, t]) })), "R0999");
     assert_eq!(result(|p| { let x = p.var(0, 0); p.lam(1, x) }).unwrap(), "<function>");
 }

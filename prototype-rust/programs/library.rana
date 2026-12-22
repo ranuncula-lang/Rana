@@ -1,0 +1,24 @@
+; Built-ins that call functions of the program (`src/library.rs`) and built-ins that make many objects.
+project { entry: Main.main, },
+
+Main: {
+  next: \n. mod (+ (* n 73) 41) 211,
+  numbers: \n x. case n
+    | 0 -> []
+    | _ -> flatten [[x] (numbers (- n 1) (next x))],
+  main: do {
+    xs: numbers 60 7,
+    Io.println (inspect (List.sort-by compare xs)),
+    Io.println (inspect (List.sort-by (\a b. compare (mod b 5) (mod a 5)) (map (\x. mod x 20) xs))),
+    m: Map.of (map (\x. Pair (mod x 23) (inspect x)) xs),
+    Io.println (inspect m),
+    Io.println (inspect (fold (\t k. Map.remove k t) m (List.range 3 19))),
+    s: Set.of (map (\x. mod x 17) xs),
+    t: Set.of (List.range 10 30),
+    Io.println (inspect [(Set.union s t) (Set.intersection s t) (Set.difference s t)]),
+    Io.println (inspect (filter (\x. > x 150) xs)),
+    Io.println (Text.join ", " (map (\x. Text.pad-start 4 "." (inspect x)) xs)),
+    Io.println (inspect (map (\x. / (^ x 12) 7) (List.range 100 104))),
+    Io.println (inspect (map (\w. Text.upper w) (Text.words "the \u{e9}tude  of 日本 words"))),
+  },
+},

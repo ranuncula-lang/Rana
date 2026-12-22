@@ -1,6 +1,6 @@
 //! The garbage collector: cycles are freed, live data is kept, and marking does not use the stack of Rust.
 
-use rana_machine::{code::{Prim::*, *}, heap::{kind, Heap}, machine::Machine, programs};
+use rana_machine::{code::*, heap::{kind, Heap}, machine::Machine, programs::{self, *}};
 
 fn size_after(p: &Program, expected: &str) -> (usize, u64) {
     let mut m = Machine::new(p, false);
@@ -46,7 +46,7 @@ fn memory_freed_after_deep_recursion_is_used_again() {
         let mut main = p.app(f, &[n]);
         for _ in 1..times {
             let one = p.app(f, &[n]);
-            main = p.prim(Add, one, main);
+            main = p.prim(ADD, &[one, main]);
         }
         p.define(0, main);
         let mut m = Machine::new(&p, false);
@@ -67,7 +67,7 @@ fn frames_keep_their_objects() {
         let mut p = Program::new();
         let (main, adder) = (p.declare("main"), p.declare("adder"));
         let (x, one, y, z) = (p.var(1, 0), p.num(1), p.var(1, 0), p.var(0, 0));
-        let (more, sum) = (p.prim(Add, x, one), p.prim(Add, y, z));
+        let (more, sum) = (p.prim(ADD, &[x, one]), p.prim(ADD, &[y, z]));
         let g = p.lam(1, sum);
         let body = p.let_(&[more], g);
         let f = p.lam(1, body);
@@ -83,7 +83,7 @@ fn frames_keep_their_objects() {
     let args = |p: &mut Program, f| {
         let (one, two, three, y) = (p.num(1), p.num(2), p.num(3), p.var(0, 0));
         let call = p.app(f, &[one]);
-        let (six, arg) = (p.prim(Mul, two, three), p.prim(Add, y, y));
+        let (six, arg) = (p.prim(MUL, &[two, three]), p.prim(ADD, &[y, y]));
         let body = p.app(call, &[arg]);
         p.let_(&[six], body)
     };
@@ -132,7 +132,7 @@ fn live_data_survives_many_collections() {
     let xs = p.app(f, &[one, n]);
     let (g, z, x) = (p.glob(sum), p.num(0), p.var(0, 0));
     let (a, b) = (p.app(g, &[z, x]), p.app(g, &[z, x]));
-    let twice = p.prim(Add, a, b);
+    let twice = p.prim(ADD, &[a, b]);
     let main = p.let_(&[xs], twice);
     p.define(0, main);
     let mut m = Machine::new(&p, false);
@@ -147,9 +147,9 @@ fn big_integers_are_freed() {
     let (main, f) = (p.declare("main"), p.declare("f"));
     let (n, x) = (p.var(1, 0), p.var(1, 1));
     let (one, two, three) = (p.num(1), p.num(2), p.num(3));
-    let less = p.prim(Sub, n, one);
-    let (a, b) = (p.prim(Mul, x, three), p.prim(Mul, x, two));
-    let next = p.prim(Sub, a, b);
+    let less = p.prim(SUB, &[n, one]);
+    let (a, b) = (p.prim(MUL, &[x, three]), p.prim(MUL, &[x, two]));
+    let next = p.prim(SUB, &[a, b]);
     let (g, y) = (p.glob(f), p.var(0, 0));
     let again = p.app(g, &[less, y]);
     // force y before the next step
@@ -166,4 +166,30 @@ fn big_integers_are_freed() {
     let (size, collections) = size_after(&p, &big.to_string());
     assert!(collections > 5);
     assert_eq!(size, 1 << 18);
+}
+
+/// A value that is evaluated in full: a part that waits for its turn can be evaluated by another part, and then only
+/// the list of what is left still refers to its thunk.
+#[test]
+fn parts_waiting_to_be_evaluated_are_kept() {
+    // one n = [n + 1]; main = let y = one 1; x = case y of Cons a _ -> [one a] in Pair x y
+    let mut p = Program::new();
+    let (main, one) = (p.declare("main"), p.declare("one"));
+    let (n, k1, nil) = (p.var(0, 0), p.num(1), p.con(NIL, &[]));
+    let more = p.prim(ADD, &[n, k1]);
+    let body = p.con(CONS, &[more, nil]);
+    let lam = p.lam(1, body);
+    p.define(one, lam);
+    let g = p.glob(one);
+    let y = p.app(g, &[k1]);
+    let inner = p.app(g, &[n]);
+    let arm = p.con(CONS, &[inner, nil]);
+    let (vx, vy) = (p.var(0, 0), p.var(0, 1));
+    let x = p.switch(vy, CONS, arm, nil);
+    let pair = p.con(p.prelude["Pair"], &[vx, vy]);
+    let c = p.let_(&[x, y], pair);
+    p.define(main, c);
+    for check in [false, true] {
+        assert_eq!(Machine::new(&p, check).show(0).unwrap(), "Pair [[3]] [2]");
+    }
 }

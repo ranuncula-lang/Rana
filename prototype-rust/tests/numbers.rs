@@ -1,7 +1,7 @@
 //! Integers: i64 while they fit, big integers beyond, with the same results as num-bigint.
 
 use num_bigint::BigInt;
-use rana_machine::{code::{Prim::*, *}, machine::Machine};
+use rana_machine::{code::*, machine::Machine, programs::*};
 
 /// The result, which must be the same in the checking mode of the garbage collector.
 fn run(p: &Program) -> String {
@@ -10,11 +10,11 @@ fn run(p: &Program) -> String {
     r
 }
 
-fn eval(prim: Prim, a: &BigInt, b: &BigInt) -> String {
+fn eval(prim: &str, a: &BigInt, b: &BigInt) -> String {
     let mut p = Program::new();
     let main = p.declare("main");
     let (x, y) = (p.num(a.clone()), p.num(b.clone()));
-    let c = p.prim(prim, x, y);
+    let c = p.prim(prim, &[x, y]);
     p.define(main, c);
     run(&p)
 }
@@ -32,11 +32,11 @@ fn values() -> Vec<BigInt> {
 fn all_pairs_agree_with_num_bigint() {
     for a in &values() {
         for b in &values() {
-            assert_eq!(eval(Add, a, b), (a + b).to_string());
-            assert_eq!(eval(Sub, a, b), (a - b).to_string());
-            assert_eq!(eval(Mul, a, b), (a * b).to_string());
-            assert_eq!(eval(Lt, a, b), if a < b { "True" } else { "False" });
-            assert_eq!(eval(Eq, a, b), if a == b { "True" } else { "False" });
+            assert_eq!(eval(ADD, a, b), (a + b).to_string());
+            assert_eq!(eval(SUB, a, b), (a - b).to_string());
+            assert_eq!(eval(MUL, a, b), (a * b).to_string());
+            assert_eq!(eval(LT, a, b), if a < b { "True" } else { "False" });
+            assert_eq!(eval(EQ, a, b), if a == b { "True" } else { "False" });
         }
     }
 }
@@ -48,7 +48,7 @@ fn a_result_that_fits_again_equals_the_small_integer() {
     let mut p = Program::new();
     let main = p.declare("main");
     let (x, y) = (p.num(big.clone()), p.num(big.clone() - 5));
-    let five = p.prim(Sub, x, y);
+    let five = p.prim(SUB, &[x, y]);
     let (yes, no) = (p.num(1), p.num(0));
     let inner = p.if_lit(x, big, yes, no);
     let c = p.if_lit(five, 5, inner, no);
@@ -62,10 +62,10 @@ pub fn factorial(n: i64) -> Program {
     let main = p.declare("main");
     let f = p.declare("fact");
     let (v, one) = (p.var(0, 0), p.num(1));
-    let less = p.prim(Sub, v, one);
+    let less = p.prim(SUB, &[v, one]);
     let g = p.glob(f);
     let rec = p.app(g, &[less]);
-    let other = p.prim(Mul, v, rec);
+    let other = p.prim(MUL, &[v, rec]);
     let body = p.if_lit(v, 0, one, other);
     let lam = p.lam(1, body);
     p.define(f, lam);

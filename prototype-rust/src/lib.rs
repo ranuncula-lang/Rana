@@ -2,7 +2,17 @@
 #![forbid(unsafe_code)]
 
 pub mod code;
+pub mod console;
+pub mod effects;
 pub mod gc;
 pub mod heap;
+mod library;
+pub mod load;
 pub mod machine;
+pub mod num;
+mod path;
+mod prims;
 pub mod programs;
+pub mod run;
+pub mod text;
+mod unicode;
