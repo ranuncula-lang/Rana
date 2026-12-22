@@ -24,6 +24,7 @@ impl Checker {
         if !tree.builtins.is_empty() {
             self.builtins = Rc::new(tree.builtins.drain(..).map(|b| (b.name.clone(), b)).collect());
         }
+        self.externs.append(&mut tree.externs);
         self.list_ctors();
     }
 
@@ -45,7 +46,7 @@ impl Checker {
                 }
                 ItemKind::Declaration(ty) => {
                     let ty = self.declaration(ty, item.pos)?;
-                    let group = self.groups.add(Group { name: item.name.clone(), ty, impls: Vec::new() });
+                    let group = self.groups.add(Group { name: item.name.clone(), space: None, ty, impls: Vec::new() });
                     self.values.insert(item.name.clone(), Entry::Group(group));
                     for item in waiting.remove(&item.name).unwrap_or_default() {
                         self.check_prelude_implementation(group, item)?;
@@ -59,10 +60,12 @@ impl Checker {
                     let annotation = annotations.get(&item.name).map(|(scheme, needs)| (scheme.clone(), &needs[..]));
                     self.check_prelude_definition(item, value, annotation)?;
                 }
+                ItemKind::Deprecated(_) => (),
                 ItemKind::Namespace(_) => unreachable!("the names of the prelude are flat"),
             }
         }
         assert!(waiting.is_empty(), "an implementation in the prelude has no declaration");
+        self.in_prelude = false;
         Ok(())
     }
 
@@ -77,8 +80,8 @@ impl Checker {
         match annotation {
             Some((scheme, declared)) => {
                 let ctor = self.ctors.get(&item.name).filter(|c| c.sum.path.is_none()).cloned();
-                let ctor = ctor.map(|c| self.ctor_code(&c));
-                let d = Annotated { name: item.name.clone(), scheme, declared, value, slot, ctor };
+                let ctor = ctor.map(|c| self.ctor_code(&c, item.pos));
+                let d = Annotated { name: item.name.clone(), short_name: None, scheme, declared, value, slot, ctor };
                 let def = self.check_annotated(&d)?;
                 self.values.insert(item.name.clone(), Entry::Def(def));
             }
@@ -96,9 +99,9 @@ impl Checker {
         let value = self.expand_definition(value)?;
         let ty = self.implementation_type(group, ty, item.pos)?;
         let slot = self.slots.add(format!("{} @{}", item.name, self.types.show(ty)));
-        self.check_overlap(group, ty, item.pos)?;
+        self.check_overlap(group, &item.name, ty, item.pos)?;
         let id = self.new_implementation(group, ty, slot);
-        self.check_implementation(id, &value)?;
+        self.check_implementation(id, &item.name, &value)?;
         self.current.level = Level::DEFINITION;
         self.finish_implementation(id)?;
         self.current.level = Level::TOP;
@@ -106,18 +109,18 @@ impl Checker {
     }
 
     /// The code of a constructor: a constant or a function. Strict fields are evaluated when the value is made.
-    pub fn ctor_code(&mut self, c: &CtorRef) -> CoreRef {
+    pub fn ctor_code(&mut self, c: &CtorRef, pos: Pos) -> CoreRef {
         let ctor = &c.sum.ctors[c.index];
-        let make = Core::Con(ctor.name.clone());
+        let make = Core::Con(ctor.name.clone(), pos);
         if !ctor.strict.contains(&true) {
             return make.into();
         }
         let params: Vec<_> = (0..ctor.arity).map(|_| self.new_local()).collect();
-        let args = params.iter().map(|p| Core::Local(*p).into()).collect();
-        let mut code: CoreRef = Core::App(make.into(), args).into();
+        let args = params.iter().map(|p| Core::Local(*p, pos).into()).collect();
+        let mut code: CoreRef = Core::App(make.into(), args, pos).into();
         for (p, strict) in params.iter().zip(&ctor.strict).rev() {
             if *strict {
-                code = Core::App(Core::Prim("#strict".into()).into(), vec![Core::Local(*p).into(), code]).into();
+                code = Core::prim("#strict", vec![Core::Local(*p, pos).into(), code], pos);
             }
         }
         Core::Lam(params, code).into()

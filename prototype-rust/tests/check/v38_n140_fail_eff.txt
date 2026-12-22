@@ -1,16 +1,22 @@
-rana-check-result 1
+rana-check-result 2
 def	Main.bad	Main.bad	(Eff (row (Fail Text) {}) Num)
 def	Main.err	Main.err	(Result Text Num)
 def	Main.good	Main.good	(Eff (row (Fail Text) {}) Num)
 def	Main.main	Main.main	(List Text)
 def	Main.nn	Main.nn	(Maybe Num)
 def	Main.ok5	Main.ok5	(Result Text Num)
-code	Main.bad	(app (global "prelude:Fail.fail") (text "no"))
-code	Main.good	(app (global "pure @a -> Eff {..r} a") (num 3))
-code	Main.nn	(global "prelude:None")
-code	Main.ok5	(app (global "prelude:Ok") (num 5))
-code	Main.err	(app (global "prelude:Err") (text "bad"))
-code	Main.main	(app (global "prelude:Cons") (app (global "inspect @Num -> Text") (app (prim "Eff.run") (app (global "prelude:Fail.catch") (fn ( x0 ) (let ( (x1 x0) ) (num 0))) (global "Main.bad")))) (app (global "prelude:Cons") (app (app (global "inspect @Result a b -> Text") (global "inspect @Num -> Text") (global "inspect @Text -> Text")) (app (prim "Eff.run") (app (global "prelude:Fail.to-result") (global "Main.bad")))) (app (global "prelude:Cons") (app (app (global "inspect @Result a b -> Text") (global "inspect @Num -> Text") (global "inspect @Text -> Text")) (app (prim "Eff.run") (app (global "prelude:Fail.to-result") (global "Main.good")))) (app (global "prelude:Cons") (app (app (global "inspect @Result a b -> Text") (global "inspect @Num -> Text") (global "inspect @Text -> Text")) (app (prim "Eff.run") (app (global "prelude:Fail.to-result") (app (global "prelude:Fail.from-maybe") (text "none") (global "Main.nn"))))) (app (global "prelude:Cons") (app (app (global "inspect @Result a b -> Text") (global "inspect @Num -> Text") (global "inspect @Text -> Text")) (app (prim "Eff.run") (app (global "prelude:Fail.to-result") (app (global "prelude:Fail.from-result") (global "Main.ok5"))))) (app (global "prelude:Cons") (app (app (global "inspect @Result a b -> Text") (global "inspect @Num -> Text") (global "inspect @Text -> Text")) (app (prim "Eff.run") (app (global "prelude:Fail.to-result") (app (global "prelude:Fail.from-result") (global "Main.err"))))) (global "prelude:Nil")))))))
-code	#main-inspect	(app (app (global "inspect @List a -> Text") (global "inspect @Text -> Text")) (global "Main.main"))
+code	Main.bad	(app (global "prelude:Fail.fail")@v38_n140_fail_eff.rana:214 (text "no"))@214
+code	Main.good	(app (global "pure @a -> Eff {..r} a")@v38_n140_fail_eff.rana:269 (num 3))@269
+code	Main.nn	(global "prelude:None")@v38_n140_fail_eff.rana:300
+code	Main.ok5	(app (global "prelude:Ok")@v38_n140_fail_eff.rana:337 (num 5))@337
+code	Main.err	(app (global "prelude:Err")@v38_n140_fail_eff.rana:374 (text "bad"))@374
+code	Main.main	(app (global "prelude:Cons")@v38_n140_fail_eff.rana:400 (app (global "inspect @Num -> Text")@400 (app (prim "Eff.run")@409 (app (global "prelude:Fail.catch")@418 (fn ( x0 ) (let ( (x1 x0@431) ) (num 0))) (global "Main.bad")@437)@418)@409)@400 (app (global "prelude:Cons")@449 (app (app (global "inspect @Result a b -> Text")@449 (global "inspect @Num -> Text")@449 (global "inspect @Text -> Text")@449)@449 (app (prim "Eff.run")@458 (app (global "prelude:Fail.to-result")@467 (global "Main.bad")@482)@467)@458)@449 (app (global "prelude:Cons")@494 (app (app (global "inspect @Result a b -> Text")@494 (global "inspect @Num -> Text")@494 (global "inspect @Text -> Text")@494)@494 (app (prim "Eff.run")@503 (app (global "prelude:Fail.to-result")@512 (global "Main.good")@527)@512)@503)@494 (app (global "prelude:Cons")@540 (app (app (global "inspect @Result a b -> Text")@540 (global "inspect @Num -> Text")@540 (global "inspect @Text -> Text")@540)@540 (app (prim "Eff.run")@549 (app (global "prelude:Fail.to-result")@558 (app (global "prelude:Fail.from-maybe")@574 (text "none") (global "Main.nn")@597)@574)@558)@549)@540 (app (global "prelude:Cons")@609 (app (app (global "inspect @Result a b -> Text")@609 (global "inspect @Num -> Text")@609 (global "inspect @Text -> Text")@609)@609 (app (prim "Eff.run")@618 (app (global "prelude:Fail.to-result")@627 (app (global "prelude:Fail.from-result")@643 (global "Main.ok5")@660)@643)@627)@618)@609 (app (global "prelude:Cons")@673 (app (app (global "inspect @Result a b -> Text")@673 (global "inspect @Num -> Text")@673 (global "inspect @Text -> Text")@673)@673 (app (prim "Eff.run")@682 (app (global "prelude:Fail.to-result")@691 (app (global "prelude:Fail.from-result")@707 (global "Main.err")@724)@707)@691)@682)@673 (global "prelude:Nil")@393)@673)@609)@540)@494)@449)@400
+code	#main-inspect	(app (app (global "inspect @List a -> Text")@<main>:0 (global "inspect @Text -> Text")@0)@0 (global "Main.main")@0)@0
 entry	Main.main
 inspect	#main-inspect
+report	Main.bad	Eff {(Fail Text)} Num
+report	Main.good	Eff {(Fail Text)} Num
+report	Main.nn	Maybe Num
+report	Main.ok5	Result Text Num
+report	Main.err	Result Text Num
+report	Main.main	List Text

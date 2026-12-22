@@ -1,0 +1,15 @@
+rana-check-result 2
+def	List.x	List.x	Num
+def	Map.y	Map.y	Num
+def	Main.main	Main.main	Num
+code	List.x	(num 1)
+code	Map.y	(num 1)
+code	Main.main	(global "List.x")@n_w0005.rana:84
+code	#main-inspect	(app (global "inspect @Num -> Text")@<main>:0 (global "Main.main")@0)@0
+entry	Main.main
+inspect	#main-inspect
+report	List.x	Num
+report	Map.y	Num
+report	Main.main	Num
+warning	W0005	the namespace `List` hides the namespace `List` of the initial environment (`List.x` refers to names in this namespace)	n_w0005.rana	31
+warning	W0005	the namespace `Map` hides the namespace `Map` of the initial environment (`Map.x` refers to names in this namespace)	n_w0005.rana	50

@@ -1,0 +1,10 @@
+rana-check-result 2
+def	Main.f	Main.f	(-> (List '0) Num)
+def	Main.main	Main.main	(Eff (row Io {}) Unit)
+code	Main.f	(fn ( x0 ) (let ( (x1 x0@w0008b.rana:35) ) (let ( (x2 x1@43) ) (let ( (x3 (app (prim "#List.back-info")@38 (num 1) x2@38)@38) ) (let ( (x4 x4@38) ) (let ( (x5 (let ( (x6 (let ( (x7 (let ( (x8 (app (global "prelude:#List.back-split")@85 (num 1) x3@85 x2@85)@85) ) (match x8@83 x4@83 (fn ( x9 ) (let ( (x10 x9@83) ) (match x10@83 (fn ( x11 x12 ) (let ( (x13 x11@83) ) (let ( (x14 x12@83) ) (let ( (x15 x13@88) ) (match x14@83 x4@83 (fn ( x16 x17 ) (let ( (x18 x16@83) ) (let ( (x19 x17@83) ) (let ( (x20 x18@90) ) (match x19@83 (num 2) (fn ( x21 x22 ) x4@83))@83)))))@83)))))@83)))@83)) ) (match x2@73 (num 1) (fn ( x23 x24 ) x7@73))@73)) ) (match x2@60 x6@60 (fn ( x25 x26 ) (let ( (x27 x25@60) ) (let ( (x28 x26@60) ) (let ( (x29 x27@63) ) (match x28@60 x6@60 (fn ( x30 x31 ) (let ( (x32 x30@60) ) (let ( (x33 x31@60) ) (let ( (x34 x32@65) ) (match x33@60 (num 2) (fn ( x35 x36 ) x6@60))@60)))))@60)))))@60)) ) (match x2@45 x5@45 (fn ( x37 x38 ) (let ( (x39 x37@45) ) (let ( (x40 x38@45) ) (let ( (x41 x39@48) ) (let ( (x42 x40@52) ) (num 1)))))))@45))))))
+code	Main.main	(app (prim "Io.println")@w0008b.rana:105 (text "a"))@105
+entry	Main.main
+report	Main.f	List a -> Num
+report	Main.main	Eff {Io} Unit
+warning	W0008	this arm is unreachable (an earlier arm always matches first)	w0008b.rana	60
+warning	W0008	this arm is unreachable (an earlier arm always matches first)	w0008b.rana	83

@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0497	type error	`case` does not handle the case `Pair None (Ok _)`	e0497c.rana	38

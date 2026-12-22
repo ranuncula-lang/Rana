@@ -2,7 +2,9 @@
 //! is resolved: a type that is known where the declaration has its hole chooses an implementation, and a type
 //! variable there makes a dictionary argument of the definition.
 
+use super::annotate::with_types_after_at;
 use super::core::*;
+use super::names::last_part;
 use super::state::*;
 use super::tree::Pos;
 use super::types::*;
@@ -18,6 +20,14 @@ pub enum Deferrable {
     Rigid(Vec<TypeId>),
     /// none (the entry of a program)
     None,
+}
+
+/// What is at the hole of a declaration, for the errors.
+#[derive(Clone, Copy)]
+enum HoleKind {
+    Computation,
+    Function,
+    Other,
 }
 
 impl Checker {
@@ -56,14 +66,19 @@ impl Checker {
             }
         }
         if self.hole_is_variable(group, ty) {
-            if self.types.holes(self.groups[group].ty).len() > 1 {
-                return fail("E0565", pos);
+            let holes = self.types.holes(self.groups[group].ty).len();
+            if holes > 1 {
+                let (name, ty) = (&self.groups[group].name, self.types.show(ty));
+                let example = with_types_after_at(last_part(name), holes);
+                return fail("E0565", pos, format!("`{name}`: the types of its holes are not all decided here (the type is `{ty}`); write them with `@`, such as `{example}`, or write the type of the argument (`(x Num)` in the parameters of the lambda)"));
             }
             if !self.some_implementation_fits(group, ty) {
-                return fail("E0463", pos);
+                let (name, ty) = (&self.groups[group].name, self.types.show(ty));
+                return fail("E0463", pos, format!("no implementation of `{name}` matches the type `{ty}` (it matches none of the implementation types)"));
             }
             if !self.can_defer(ty, deferrable) {
-                return fail("E0464", pos);
+                let (name, ty) = (&self.groups[group].name, self.types.show(ty));
+                return fail("E0464", pos, format!("`{name}`: type variables remain in the type `{ty}`, so no implementation can be selected"));
             }
             self.pass_dictionary(p, group, ty, arguments);
             return Ok(());
@@ -75,9 +90,60 @@ impl Checker {
                 }
                 Ok(())
             }
-            [] => fail("E0466", pos),
-            _ => fail("E0467", pos),
+            [] => self.no_implementation(p, group, ty),
+            ref several => {
+                let (name, ty) = (&self.groups[group].name, self.types.show(ty));
+                fail("E0467", pos, format!("`{name}`: the type `{ty}` matches {} implementations, and one cannot be chosen", several.len()))
+            }
         }
+    }
+
+    /// The error for a type that no implementation fits.
+    fn no_implementation(&mut self, p: PlaceholderId, group: GroupId, ty: TypeId) -> Checked<()> {
+        let Placeholder { pos, packing, .. } = self.placeholders[p];
+        let name = self.groups[group].name.clone();
+        if !self.unifying(group, ty).is_empty() {
+            let ty = self.types.show(ty);
+            return fail("E0465", pos, format!("`{name}`: the type `{ty}` is not an instance of any implementation type, so no implementation can be selected"));
+        }
+        let (kind, at) = self.type_at_hole(group, ty);
+        if let Some(Packing { has, value }) = packing {
+            let (has, value) = (self.types.decls[has].name.clone(), self.types.show(value));
+            return if value == at {
+                fail("E0560", pos, format!("`{at}` has no implementation of `{name}`, so it cannot be packed as `{has}`"))
+            } else {
+                fail("E0561", pos, format!("`{at}` has no implementation of `{name}`, which `{value}` needs to be packed as `{has}`"))
+            };
+        }
+        match (kind, &*name, &*at) {
+            (HoleKind::Computation, ..) => fail("E0552", pos, format!("`{name}` has no implementation for the type `{at}` (an `Eff` value is a computation, not its result: take its result with `<-` in a `do`)")),
+            (HoleKind::Function, "inspect" | "display", _) => {
+                fail("E0554", pos, format!("`{name}` has no implementation for the function type `{at}` (is an argument missing?)"))
+            }
+            (_, "+", "Text") => fail("E0568", pos, "`+` adds only numbers (A68-27): join texts with `cat`"),
+            (_, "List.sum" | "Array.sum", "Text") => {
+                fail("E0569", pos, format!("`{name}` has no implementation for the type `Text`: join texts with `Text.join \"\"`"))
+            }
+            _ => fail("E0466", pos, format!("`{name}` has no implementation for the type `{at}`")),
+        }
+    }
+
+    /// The type where the declaration has its hole, or the whole type if there is no such place.
+    fn type_at_hole(&mut self, group: GroupId, ty: TypeId) -> (HoleKind, String) {
+        let declared = self.groups[group].ty;
+        let found = self.trial(|c| {
+            let instance = c.instantiate_type(declared);
+            c.types.unify(instance.ty, ty).ok()?;
+            let holes: Vec<_> = instance.vars.iter().filter(|(g, _)| c.types.is_hole(*g)).collect();
+            let [(_, at)] = holes[..] else { return None };
+            let kind = match c.types.view(*at) {
+                Type::Con(d, _) if d == c.builtin.eff => HoleKind::Computation,
+                Type::Fun(..) => HoleKind::Function,
+                _ => HoleKind::Other,
+            };
+            Some((kind, c.types.show(*at)))
+        });
+        found.unwrap_or_else(|| (HoleKind::Other, self.types.show(ty)))
     }
 
     /// The placeholder becomes a dictionary argument of the definition. Two uses at the same type share one.
@@ -87,9 +153,9 @@ impl Checker {
             arguments.push((group, ty));
             arguments.len() - 1
         });
-        let Placeholder { hole, dicts, .. } = self.placeholders[p];
+        let Placeholder { hole, dicts, pos, .. } = self.placeholders[p];
         let argument = self.dictionary(dicts, index);
-        self.fill(hole, Core::Local(argument).into());
+        self.fill(hole, Core::Local(argument, pos).into());
     }
 
     // ---- comparing a type with the implementations ----
@@ -173,33 +239,36 @@ impl Checker {
         }
         // implementations that use each other: what `chosen` needs is known from the round before
         let is_known = self.impls[chosen].state == ImplState::Done;
-        let Placeholder { hole, ty, pos, dicts, depth, .. } = self.placeholders[p];
+        let Placeholder { hole, ty, pos, dicts, depth, packing, .. } = self.placeholders[p];
         let scheme = self.impls[chosen].scheme.clone();
         let instance = self.instantiate(self.current.level, &scheme);
         self.types.unify(instance.ty, ty).expect("an implementation that matches");
         if is_known && !instance.needs.is_empty() && depth + 1 > MAX_DEPTH {
-            return fail("E0462", pos);
+            let name = &self.groups[instance.needs[0].0].name;
+            return fail("E0462", pos, format!("resolving the implementation of `{name}` does not terminate (the type required by the implementation is not smaller than the original type)"));
         }
         let mut needed = Vec::new();
         for (group, ty) in instance.needs {
             let q = self.new_placeholder(Some(group), ty, pos, depth + 1);
             self.placeholders[q].dicts = dicts;
+            self.placeholders[q].packing = packing;
             needed.push(q);
         }
         let args = needed.iter().map(|q| self.hole_of(*q)).collect();
-        self.fill(hole, Core::apply(Core::Global(self.impls[chosen].slot.clone()), args));
+        self.fill(hole, Core::apply(Core::Global(self.impls[chosen].slot.clone(), pos), args, pos));
         Ok(needed)
     }
 
     /// An implementation used in its own body gets its own dictionary arguments, so it must be at the same type.
     fn use_inside_itself(&mut self, p: PlaceholderId, own: ImplId) -> Checked<()> {
-        let Placeholder { ty, pos, .. } = self.placeholders[p];
+        let Placeholder { ty, pos, group, .. } = self.placeholders[p];
         let Implementation { scheme, generics, rigids, .. } = self.impls[own].clone();
         let instance = self.instantiate_type(scheme.ty);
         self.types.unify(instance.ty, ty).expect("an implementation that matches");
         for (g, r) in generics.iter().zip(rigids) {
             if instance.var(*g).is_some_and(|v| self.types.prune(v) != r) {
-                return fail("E0461", pos);
+                let name = &self.groups[group.expect("a use of a name with implementations")].name;
+                return fail("E0461", pos, format!("inside an implementation of `{name}`, it cannot call itself at a different type (polymorphic recursion; see the reference section on polymorphic recursion)"));
             }
         }
         self.impls[own].self_uses.push(p);
@@ -229,19 +298,21 @@ impl Checker {
 
     // ---- overlapping implementations ----
 
-    /// No type may have two implementations of a name.
-    pub fn check_overlap(&mut self, group: GroupId, ty: TypeId, pos: Pos) -> Checked<()> {
+    /// No type may have two implementations of a name. `name`: as it is written.
+    pub fn check_overlap(&mut self, group: GroupId, name: &str, ty: TypeId, pos: Pos) -> Checked<()> {
         for other in self.groups[group].impls.clone() {
             let other = self.impls[other].scheme.ty;
             if self.types.same_shape(other, ty) {
-                return fail("E0469", pos);
+                let ty = self.types.show(ty);
+                return fail("E0469", pos, format!("`{name}` has two implementations for the type `{ty}` (see the reference section on coherence)"));
             }
             let overlap = self.trial(|c| {
                 let (a, b) = (c.instantiate_type(other).ty, c.instantiate_type(ty).ty);
                 c.types.unify(a, b).is_ok()
             });
             if overlap {
-                return fail("E0470", pos);
+                let [ty, other] = [ty, other].map(|t| self.types.show(t));
+                return fail("E0470", pos, format!("`{name}`: the implementation `{ty}` overlaps with the implementation `{other}` (see the reference section on coherence)"));
             }
         }
         Ok(())

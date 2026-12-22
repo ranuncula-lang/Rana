@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0461	type error	inside an implementation of `Main.show`, it cannot call itself at a different type (polymorphic recursion; see the reference section on polymorphic recursion)	e0462.rana	103

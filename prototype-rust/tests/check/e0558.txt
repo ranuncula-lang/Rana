@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0558	type error	`pure` cannot be listed in `(has ...)`: the hole of its declaration `a -> _m a` must be one whole argument, and must not be in the result or another argument	e0558.rana	39

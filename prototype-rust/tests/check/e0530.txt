@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0530	type error	`f` refers to itself, directly or through other bindings, but its right side does not start with `\\`, a constructor application or a list literal	e0530.rana	31

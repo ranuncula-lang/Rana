@@ -1,4 +1,4 @@
-rana-check-result 1
+rana-check-result 2
 def	Geo.Circle	Geo.Circle	(-> Num Geo.Circle)
 def	Geo.Rect	Geo.Rect	(-> Num (-> Num Geo.Rect))
 group	Geo.area	(-> '0 Num)
@@ -28,35 +28,67 @@ impl	=	= @People.User -> People.User -> Bool	(-> People.User (-> People.User Boo
 impl	inspect	inspect @People.User -> Text	(-> People.User Text)
 impl	Geo.area	area @Geo.Rect -> Num	(-> Geo.Rect Num)
 impl	Geo.area	area @Geo.Circle -> Num	(-> Geo.Circle Num)
-code	Geo.Rect	(con "Geo.Rect")
-code	Geo.Circle	(con "Geo.Circle")
-code	area @Geo.Rect -> Num	(fn ( x0 ) (let ( (x1 x0) ) (let ( (x2 (let ( (x3 x3) ) (match x1 (fn ( x4 x5 ) (let ( (x6 x4) ) (let ( (x7 x5) ) (let ( (x8 x6) ) x8))))))) ) (let ( (x9 x2) ) (let ( (x10 (let ( (x11 x11) ) (match x1 (fn ( x12 x13 ) (let ( (x14 x12) ) (let ( (x15 x13) ) (let ( (x16 x15) ) x16))))))) ) (let ( (x17 x10) ) (app (global "* @Num -> Num -> Num") x9 x17)))))))
-code	area @Geo.Circle -> Num	(fn ( x0 ) (let ( (x1 x0) ) (let ( (x2 (let ( (x3 x3) ) (match x1 (fn ( x4 ) (let ( (x5 x4) ) (let ( (x6 x5) ) x6)))))) ) (let ( (x7 x2) ) (app (global "* @Num -> Num -> Num") (app (global "* @Num -> Num -> Num") x7 x7) (num 355/113))))))
-code	Geo.total-area	(fn ( x0 ) (fn ( x1 ) (let ( (x2 x1) ) (app (global "prelude:|>") (app (global "prelude:|>") x2 (app (global "map @(a -> b) -> List a -> List b") x0)) (global "List.sum @List Num -> Num")))))
-code	Geo.Rect.w	(fn ( x0 ) (let ( (x1 x0) ) (match x1 (fn ( x2 x3 ) (let ( (x4 x2) ) x4)))))
-code	Geo.Rect.h	(fn ( x0 ) (let ( (x1 x0) ) (match x1 (fn ( x2 x3 ) (let ( (x4 x3) ) x4)))))
-code	Geo.Circle.r	(fn ( x0 ) (let ( (x1 x0) ) (match x1 (fn ( x2 ) (let ( (x3 x2) ) x3)))))
-code	Lists.describe	(fn ( x0 ) (let ( (x1 x0) ) (let ( (x2 x1) ) (let ( (x3 (app (prim "#List.back-info") (num 1) x2)) ) (let ( (x4 x4) ) (let ( (x5 (let ( (x6 (let ( (x7 (let ( (x8 (app (global "prelude:#List.back-split") (num 1) x3 x2)) ) (match x8 x4 (fn ( x9 ) (let ( (x10 x9) ) (match x10 (fn ( x11 x12 ) (let ( (x13 x11) ) (let ( (x14 x12) ) (match x13 x4 (fn ( x15 x16 ) (let ( (x17 x15) ) (let ( (x18 x16) ) (let ( (x19 x17) ) (let ( (x20 x18) ) (match x14 x4 (fn ( x21 x22 ) (let ( (x23 x21) ) (let ( (x24 x22) ) (let ( (x25 x23) ) (match x24 (app (prim "#Text.concat") (app (prim "#Text.concat") (app (prim "#Text.concat") (app (prim "#Text.concat") (app (prim "#Text.concat") (app (global "display @Num -> Text") x19) (text " to ")) (app (global "display @Num -> Text") x25)) (text ", ")) (app (global "display @Num -> Text") (app (global "length @List a -> Num") x20))) (text " between")) (fn ( x26 x27 ) x4)))))))))))))))))))))) ) (match x2 x7 (fn ( x28 x29 ) (let ( (x30 x28) ) (let ( (x31 x29) ) (let ( (x32 x30) ) (match x31 x7 (fn ( x33 x34 ) (let ( (x35 x33) ) (let ( (x36 x34) ) (let ( (x37 x35) ) (match x36 (app (prim "#Text.concat") (app (prim "#Text.concat") (app (prim "#Text.concat") (text "two: ") (app (global "display @Num -> Text") x32)) (text " and ")) (app (global "display @Num -> Text") x37)) (fn ( x38 x39 ) x7)))))))))))))) ) (match x2 x6 (fn ( x40 x41 ) (let ( (x42 x40) ) (let ( (x43 x41) ) (let ( (x44 x42) ) (match x43 (app (prim "#Text.concat") (text "one: ") (app (global "display @Num -> Text") x44)) (fn ( x45 x46 ) x6))))))))) ) (match x2 (text "empty") (fn ( x47 x48 ) x5))))))))
-code	Lists.sum-pairs	(fn ( x0 ) (let ( (x1 x0) ) (let ( (x2 x1) ) (let ( (x3 x3) ) (let ( (x4 (let ( (x5 x2) ) x5)) ) (match x2 x4 (fn ( x6 x7 ) (let ( (x8 x6) ) (let ( (x9 x7) ) (let ( (x10 x8) ) (match x9 x4 (fn ( x11 x12 ) (let ( (x13 x11) ) (let ( (x14 x12) ) (let ( (x15 x13) ) (let ( (x16 x14) ) (app (global "prelude:Cons") (app (global "+ @Num -> Num -> Num") x10 x15) (app (global "Lists.sum-pairs") x16))))))))))))))))))
-code	Main.prices	(app (app (global "prelude:Map.of") (global "compare @Text -> Text -> Order")) (app (global "prelude:Cons") (app (global "prelude:Pair") (text "apple") (num 120)) (app (global "prelude:Cons") (app (global "prelude:Pair") (text "pear") (num 90)) (global "prelude:Nil"))))
-code	Main.add-texts	(fn ( x0 x1 ) (let ( (x2 x0) ) (let ( (x3 x1) ) (app (global "then @(a -> Result e b) -> Result e a -> Result e b") (fn ( x4 ) (let ( (x5 x4) ) (app (global "then @(a -> Result e b) -> Result e a -> Result e b") (fn ( x6 ) (let ( (x7 x6) ) (app (global "prelude:Ok") (app (global "+ @Num -> Num -> Num") x5 x7)))) (app (prim "Text.to-num") x3)))) (app (prim "Text.to-num") x2)))))
-code	Main.report	(fn ( x0 x1 ) (fn ( x2 ) (let ( (x3 x2) ) (let ( (x4 x3) ) (match x4 (fn ( x5 ) (let ( (x6 x5) ) (app (prim "Io.println") (app (prim "#Text.concat") (text "sum: ") (app x0 x6))))) (fn ( x7 ) (let ( (x8 x7) ) (app (prim "Io.println") (app (prim "#Text.concat") (text "error: ") (app x1 x8))))))))))
-code	Main.main	(let ( (x0 (app (global "People.make") (text "rei"))) ) (let ( (x1 x0) ) (app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b") (fn ( x2 ) (app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b") (fn ( x3 ) (app (app (global "Main.report") (global "display @Num -> Text") (global "display @Error -> Text")) (app (global "Main.add-texts") (text "1/3") (text "2/3")))) (app (prim "Io.println") (app (app (global "inspect @Maybe a -> Text") (global "inspect @Num -> Text")) (app (app (global "prelude:Map.get") (global "compare @Text -> Text -> Order")) (text "apple") (global "Main.prices")))))) (app (prim "Io.println") (app (global "People.User.greet") x1)))))
-code	Main.rect-area	(app (app (global "prelude:Test.eq") (global "= @Num -> Num -> Bool") (global "inspect @Num -> Text")) (text "rect") (app (global "area @Geo.Rect -> Num") (app (global "Geo.Rect") (num 2) (num 3))) (num 6))
-code	Main.adult	(app (global "prelude:Test.check") (text "rei is adult") (app (global "People.User.adult?") (app (global "People.make") (text "rei"))))
-code	Main.pairs	(app (app (global "prelude:Test.eq") (app (global "= @List a -> List a -> Bool") (global "= @Num -> Num -> Bool")) (app (global "inspect @List a -> Text") (global "inspect @Num -> Text"))) (text "pairs") (app (global "Lists.sum-pairs") (app (global "prelude:Cons") (num 1) (app (global "prelude:Cons") (num 2) (app (global "prelude:Cons") (num 3) (app (global "prelude:Cons") (num 4) (app (global "prelude:Cons") (num 5) (global "prelude:Nil"))))))) (app (global "prelude:Cons") (num 3) (app (global "prelude:Cons") (num 7) (app (global "prelude:Cons") (num 5) (global "prelude:Nil")))))
-code	People.User	(con "People.User")
-code	= @People.User -> People.User -> Bool	(fn ( x0 x1 ) (let ( (x2 x0) ) (let ( (x3 x1) ) (match x2 (fn ( x4 x5 ) (let ( (x6 x4) ) (let ( (x7 x5) ) (match x3 (fn ( x8 x9 ) (app (global "prelude:and") (app (global "= @Text -> Text -> Bool") x6 x8) (app (global "= @Num -> Num -> Bool") x7 x9)))))))))))
-code	inspect @People.User -> Text	(fn ( x0 ) (let ( (x1 x0) ) (let ( (x2 (let ( (x3 x3) ) (match x1 (fn ( x4 x5 ) (let ( (x6 x4) ) (let ( (x7 x5) ) (let ( (x8 x6) ) x8))))))) ) (let ( (x9 x2) ) (let ( (x10 (let ( (x11 x11) ) (match x1 (fn ( x12 x13 ) (let ( (x14 x12) ) (let ( (x15 x13) ) (let ( (x16 x15) ) x16))))))) ) (let ( (x17 x10) ) (app (prim "#Text.concat") (app (prim "#Text.concat") (app (prim "#Text.concat") (app (global "display @Text -> Text") x9) (text " (")) (app (global "display @Num -> Text") x17)) (text ")"))))))))
+code	Geo.Rect	(con "Geo.Rect")@geo.rana:33
+code	Geo.Circle	(con "Geo.Circle")@geo.rana:72
+code	area @Geo.Rect -> Num	(fn ( x0 ) (let ( (x1 x0@geo.rana:124) ) (let ( (x2 (let ( (x3 x3@129) ) (match x1@129 (fn ( x4 x5 ) (let ( (x6 x4@129) ) (let ( (x7 x5@129) ) (let ( (x8 x6@129) ) x8@129)))))@129)) ) (let ( (x9 x2@129) ) (let ( (x10 (let ( (x11 x11@131) ) (match x1@131 (fn ( x12 x13 ) (let ( (x14 x12@131) ) (let ( (x15 x13@131) ) (let ( (x16 x15@131) ) x16@131)))))@131)) ) (let ( (x17 x10@131) ) (app (global "* @Num -> Num -> Num")@135 x9@137 x17@139)@135))))))
+code	area @Geo.Circle -> Num	(fn ( x0 ) (let ( (x1 x0@geo.rana:160) ) (let ( (x2 (let ( (x3 x3@167) ) (match x1@167 (fn ( x4 ) (let ( (x5 x4@167) ) (let ( (x6 x5@167) ) x6@167))))@167)) ) (let ( (x7 x2@167) ) (app (global "* @Num -> Num -> Num")@171 (app (global "* @Num -> Num -> Num")@174 x7@176 x7@178)@174 (num 355/113))@171))))
+code	Geo.total-area	(fn ( x0 ) (fn ( x1 ) (let ( (x2 x1@geo.rana:252) ) (app (global "prelude:|>")@271 (app (global "prelude:|>")@259 x2@256 (app (global "map @(a -> b) -> List a -> List b")@262 x0@266)@262)@259 (global "List.sum @List Num -> Num")@274)@271)))
+code	Geo.Rect.w	(fn ( x0 ) (let ( (x1 x0@geo.rana:25) ) (match x1@25 (fn ( x2 x3 ) (let ( (x4 x2@33) ) x4@33)))@25))
+code	Geo.Rect.h	(fn ( x0 ) (let ( (x1 x0@geo.rana:25) ) (match x1@25 (fn ( x2 x3 ) (let ( (x4 x3@33) ) x4@33)))@25))
+code	Geo.Circle.r	(fn ( x0 ) (let ( (x1 x0@geo.rana:62) ) (match x1@62 (fn ( x2 ) (let ( (x3 x2@72) ) x3@72)))@62))
+code	Lists.describe	(fn ( x0 ) (let ( (x1 x0@lists.rana:65) ) (let ( (x2 x1@74) ) (let ( (x3 (app (prim "#List.back-info")@69 (num 1) x2@69)@69) ) (let ( (x4 x4@69) ) (let ( (x5 (let ( (x6 (let ( (x7 (let ( (x8 (app (global "prelude:#List.back-split")@164 (num 1) x3@164 x2@164)@164) ) (match x8@162 x4@162 (fn ( x9 ) (let ( (x10 x9@162) ) (match x10@162 (fn ( x11 x12 ) (let ( (x13 x11@162) ) (let ( (x14 x12@162) ) (match x13@162 x4@162 (fn ( x15 x16 ) (let ( (x17 x15@162) ) (let ( (x18 x16@162) ) (let ( (x19 x17@165) ) (let ( (x20 x18@173) ) (match x14@162 x4@162 (fn ( x21 x22 ) (let ( (x23 x21@162) ) (let ( (x24 x22@162) ) (let ( (x25 x23@177) ) (match x24@162 (app (prim "#Text.concat")@186 (app (prim "#Text.concat")@186 (app (prim "#Text.concat")@186 (app (prim "#Text.concat")@186 (app (prim "#Text.concat")@186 (app (global "display @Num -> Text")@187 x19@189)@187 (text " to "))@186 (app (global "display @Num -> Text")@199 x25@201)@199)@186 (text ", "))@186 (app (global "display @Num -> Text")@208 (app (global "length @List a -> Num")@210 x20@217)@210)@208)@186 (text " between"))@186 (fn ( x26 x27 ) x4@162))@162)))))@162))))))@162))))@162)))@162)) ) (match x2@126 x7@126 (fn ( x28 x29 ) (let ( (x30 x28@126) ) (let ( (x31 x29@126) ) (let ( (x32 x30@129) ) (match x31@126 x7@126 (fn ( x33 x34 ) (let ( (x35 x33@126) ) (let ( (x36 x34@126) ) (let ( (x37 x35@131) ) (match x36@126 (app (prim "#Text.concat")@137 (app (prim "#Text.concat")@137 (app (prim "#Text.concat")@137 (text "two: ") (app (global "display @Num -> Text")@143 x32@145)@143)@137 (text " and "))@137 (app (global "display @Num -> Text")@152 x37@154)@152)@137 (fn ( x38 x39 ) x7@126))@126)))))@126)))))@126)) ) (match x2@101 x6@101 (fn ( x40 x41 ) (let ( (x42 x40@101) ) (let ( (x43 x41@101) ) (let ( (x44 x42@104) ) (match x43@101 (app (prim "#Text.concat")@110 (text "one: ") (app (global "display @Num -> Text")@116 x44@118)@116)@110 (fn ( x45 x46 ) x6@101))@101)))))@101)) ) (match x2@81 (text "empty") (fn ( x47 x48 ) x5@81))@81))))))
+code	Lists.sum-pairs	(fn ( x0 ) (let ( (x1 x0@lists.rana:282) ) (let ( (x2 x1@291) ) (let ( (x3 x3@286) ) (let ( (x4 (let ( (x5 x2@352) ) x5@360)) ) (match x2@298 x4@298 (fn ( x6 x7 ) (let ( (x8 x6@298) ) (let ( (x9 x7@298) ) (let ( (x10 x8@301) ) (match x9@298 x4@298 (fn ( x11 x12 ) (let ( (x13 x11@298) ) (let ( (x14 x12@298) ) (let ( (x15 x13@303) ) (let ( (x16 x14@307) ) (app (global "prelude:Cons")@316 (app (global "+ @Num -> Num -> Num")@322 x10@324 x15@326)@322 (app (global "Lists.sum-pairs")@330 x16@340)@330)@316))))))@298)))))@298)))))
+code	Main.prices	(app (app (global "prelude:Map.of")@main.rana:214 (global "compare @Text -> Text -> Order")@214)@214 (app (global "prelude:Cons")@216 (app (global "prelude:Pair")@216 (text "apple") (num 120))@216 (app (global "prelude:Cons")@228 (app (global "prelude:Pair")@228 (text "pear") (num 90))@228 (global "prelude:Nil")@214)@228)@216)@214
+code	Main.add-texts	(fn ( x0 x1 ) (let ( (x2 x0@main.rana:302) ) (let ( (x3 x1@304) ) (app (global "then @(a -> Result e b) -> Result e a -> Result e b")@316 (fn ( x4 ) (let ( (x5 x4@316) ) (app (global "then @(a -> Result e b) -> Result e a -> Result e b")@340 (fn ( x6 ) (let ( (x7 x6@340) ) (app (global "prelude:Ok")@364 (app (global "+ @Num -> Num -> Num")@368 x5@370 x7@372)@368)@364)) (app (prim "Text.to-num")@345 x3@357)@345)@340)) (app (prim "Text.to-num")@321 x2@333)@321)@316)))
+code	Main.report	(fn ( x0 x1 ) (fn ( x2 ) (let ( (x3 x2@main.rana:393) ) (let ( (x4 x3@401) ) (match x4@396 (fn ( x5 ) (let ( (x6 x5@412) ) (app (prim "Io.println")@417 (app (prim "#Text.concat")@428 (text "sum: ") (app x0@434 x6@436)@434)@428)@417)) (fn ( x7 ) (let ( (x8 x7@450) ) (app (prim "Io.println")@455 (app (prim "#Text.concat")@466 (text "error: ") (app x1@474 x8@476)@474)@466)@455)))@396))))
+code	Main.main	(let ( (x0 (app (global "People.make")@main.rana:504 (text "rei"))@504) ) (let ( (x1 x0@499) ) (app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b")@527 (fn ( x2 ) (app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b")@557 (fn ( x3 ) (app (app (global "Main.report")@608 (global "display @Num -> Text")@608 (global "display @Error -> Text")@608)@608 (app (global "Main.add-texts")@616 (text "1/3") (text "2/3"))@616)@608) (app (prim "Io.println")@557 (app (app (global "inspect @Maybe a -> Text")@569 (global "inspect @Num -> Text")@569)@569 (app (app (global "prelude:Map.get")@578 (global "compare @Text -> Text -> Order")@578)@578 (text "apple") (global "Main.prices")@594)@578)@569)@557)@557) (app (prim "Io.println")@527 (app (global "People.User.greet")@539 x1@547)@539)@527)@527))
+code	Main.rect-area	(app (app (global "prelude:Test.eq")@main.rana:659 (global "= @Num -> Num -> Bool")@659 (global "inspect @Num -> Text")@659)@659 (text "rect") (app (global "area @Geo.Rect -> Num")@675 (app (global "Geo.Rect")@685 (num 2) (num 3))@685)@675 (num 6))@659
+code	Main.adult	(app (global "prelude:Test.check")@main.rana:712 (text "rei is adult") (app (global "People.User.adult?")@739 (app (global "People.make")@749 (text "rei"))@749)@739)@712
+code	Main.pairs	(app (app (global "prelude:Test.eq")@main.rana:779 (app (global "= @List a -> List a -> Bool")@779 (global "= @Num -> Num -> Bool")@779)@779 (app (global "inspect @List a -> Text")@779 (global "inspect @Num -> Text")@779)@779)@779 (text "pairs") (app (global "Lists.sum-pairs")@796 (app (global "prelude:Cons")@813 (num 1) (app (global "prelude:Cons")@815 (num 2) (app (global "prelude:Cons")@817 (num 3) (app (global "prelude:Cons")@819 (num 4) (app (global "prelude:Cons")@821 (num 5) (global "prelude:Nil")@812)@821)@819)@817)@815)@813)@796 (app (global "prelude:Cons")@826 (num 3) (app (global "prelude:Cons")@828 (num 7) (app (global "prelude:Cons")@830 (num 5) (global "prelude:Nil")@825)@830)@828)@826)@779
+code	People.User	(con "People.User")@people.rana:39
+code	= @People.User -> People.User -> Bool	(fn ( x0 x1 ) (let ( (x2 x0@people.rana:31) ) (let ( (x3 x1@31) ) (match x2@31 (fn ( x4 x5 ) (let ( (x6 x4@31) ) (let ( (x7 x5@31) ) (match x3@31 (fn ( x8 x9 ) (app (global "prelude:and")@31 (app (global "= @Text -> Text -> Bool")@31 x6@31 x8@31)@31 (app (global "= @Num -> Num -> Bool")@31 x7@31 x9@31)@31)@31))@31))))@31)))
+code	inspect @People.User -> Text	(fn ( x0 ) (let ( (x1 x0@people.rana:253) ) (let ( (x2 (let ( (x3 x3@264) ) (match x1@264 (fn ( x4 x5 ) (let ( (x6 x4@264) ) (let ( (x7 x5@264) ) (let ( (x8 x6@264) ) x8@264)))))@264)) ) (let ( (x9 x2@264) ) (let ( (x10 (let ( (x11 x11@272) ) (match x1@272 (fn ( x12 x13 ) (let ( (x14 x12@272) ) (let ( (x15 x13@272) ) (let ( (x16 x15@272) ) x16@272)))))@272)) ) (let ( (x17 x10@272) ) (app (prim "#Text.concat")@277 (app (prim "#Text.concat")@277 (app (prim "#Text.concat")@277 (app (global "display @Text -> Text")@278 x9@280)@278 (text " ("))@277 (app (global "display @Num -> Text")@284 x17@286)@284)@277 (text ")"))@277))))))
 code	People._default-age	(num 20)
-code	People.make	(fn ( x0 ) (let ( (x1 x0) ) (app (global "People.User") x1 (global "People._default-age"))))
-code	People.birthday	(fn ( x0 ) (let ( (x1 x0) ) (let ( (x2 x1) ) (match x2 (fn ( x3 x4 ) (app (global "People.User") x3 (app (global "+ @Num -> Num -> Num") (app (global "People.User.age") x1) (num 1))))))))
-code	People.User.name	(fn ( x0 ) (let ( (x1 x0) ) (match x1 (fn ( x2 x3 ) (let ( (x4 x2) ) x4)))))
-code	People.User.age	(fn ( x0 ) (let ( (x1 x0) ) (match x1 (fn ( x2 x3 ) (let ( (x4 x3) ) x4)))))
-code	People.User.adult?	(fn ( x0 ) (let ( (x1 x0) ) (let ( (x2 (let ( (x3 x3) ) (match x1 (fn ( x4 x5 ) (let ( (x6 x4) ) (let ( (x7 x5) ) (let ( (x8 x7) ) x8))))))) ) (let ( (x9 x2) ) (app (app (global "prelude:<=") (global "partial-compare @Num -> Num -> Maybe Order")) (num 20) x9)))))
-code	People.User.greet	(fn ( x0 ) (let ( (x1 x0) ) (app (prim "#Text.concat") (text "hello, ") (app (global "display @Text -> Text") (app (global "People.User.name") x1)))))
-code	People.User.hello	(global "People.User.greet")
+code	People.make	(fn ( x0 ) (let ( (x1 x0@people.rana:322) ) (app (global "People.User")@333 x1@344 (global "People._default-age")@352)@325))
+code	People.birthday	(fn ( x0 ) (let ( (x1 x0@people.rana:381) ) (let ( (x2 x1@395) ) (match x2@384 (fn ( x3 x4 ) (app (global "People.User")@384 x3@384 (app (global "+ @Num -> Num -> Num")@403 (app (global "People.User.age")@406 x1@415)@406 (num 1))@403)@384))@384)))
+code	People.User.name	(fn ( x0 ) (let ( (x1 x0@people.rana:31) ) (match x1@31 (fn ( x2 x3 ) (let ( (x4 x2@39) ) x4@39)))@31))
+code	People.User.age	(fn ( x0 ) (let ( (x1 x0@people.rana:31) ) (match x1@31 (fn ( x2 x3 ) (let ( (x4 x3@39) ) x4@39)))@31))
+code	People.User.adult?	(fn ( x0 ) (let ( (x1 x0@people.rana:105) ) (let ( (x2 (let ( (x3 x3@115) ) (match x1@115 (fn ( x4 x5 ) (let ( (x6 x4@115) ) (let ( (x7 x5@115) ) (let ( (x8 x7@115) ) x8@115)))))@115)) ) (let ( (x9 x2@115) ) (app (app (global "prelude:<=")@120 (global "partial-compare @Num -> Num -> Maybe Order")@120)@120 (num 20) x9@126)@120))))
+code	People.User.greet	(fn ( x0 ) (let ( (x1 x0@people.rana:141) ) (app (prim "#Text.concat")@144 (text "hello, ") (app (global "display @Text -> Text")@152 (app (global "People.User.name")@154 x1@164)@154)@152)@144))
+code	People.User.hello	(global "People.User.greet")@people.rana:180
 entry	Main.main
 test	Main.rect-area	Main.rect-area
 test	Main.adult	Main.adult
 test	Main.pairs	Main.pairs
+report	Geo.Rect	Type
+report	Geo.Circle	Type
+report	Geo.Rect	Num -> Num -> Geo.Rect
+report	Geo.Circle	Num -> Geo.Circle
+report	Geo.area	_a -> Num   ;; declaration
+report	Geo.area	Geo.Rect -> Num   ;; implementation
+report	Geo.area	Geo.Circle -> Num   ;; implementation
+report	Geo.total-area	List a -> Num   ;; required implementations: Geo.area: a -> Num
+report	Geo.Rect.w	Geo.Rect -> Num
+report	Geo.Rect.h	Geo.Rect -> Num
+report	Geo.Circle.r	Geo.Circle -> Num
+report	Lists.describe	List Num -> Text
+report	Lists.sum-pairs	List Num -> List Num
+report	Main.prices	Map Text Num
+report	Main.add-texts	Text -> Text -> Result Error Num
+report	Main.report	Result a b -> Eff {Io} Unit   ;; required implementations: display: b -> Text, display: a -> Text
+report	Main.main	Eff {Io} Unit
+report	Main.rect-area	Test
+report	Main.adult	Test
+report	Main.pairs	Test
+report	People.User	Type
+report	People.User	Text -> Num -> People.User
+report	=	People.User -> People.User -> Bool   ;; implementation
+report	inspect	People.User -> Text   ;; implementation
+report	People._default-age	Num
+report	People.make	Text -> People.User
+report	People.birthday	People.User -> People.User
+report	People.User.name	People.User -> Text
+report	People.User.age	People.User -> Num
+report	People.User.adult?	People.User -> Bool
+report	People.User.greet	People.User -> Text
+report	People.User.hello	People.User -> Text

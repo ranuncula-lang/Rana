@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0568	type error	`+` adds only numbers (A68-27): join texts with `cat`	e0568.rana	37

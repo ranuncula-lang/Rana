@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0405	type error	the alias `A` contains itself; define recursive types with `Sum`	e0405.rana	62

@@ -1,22 +1,27 @@
 //! The expansion of the forms that need the constructors of types: `case`, destructuring, `#record(` and `#copy(`,
 //! and the marks where a value may have to become a `(has name...)` value. No types of values are needed.
 //!
-//! A `case` becomes applications of the value to one arm for each constructor of its type. The checks for missing and
-//! unreachable arms are not ported yet.
+//! A `case` becomes applications of the value to one arm for each constructor of its type. `cover.rs` finds missing and
+//! unreachable arms.
 
 use super::core::Literal;
+use super::cover::{Cover, Coverage};
 use super::names::*;
 use super::state::*;
 use super::tree::*;
 use super::types::Name;
 
 impl CtorRef {
-    fn ctor(&self) -> &Ctor {
+    pub fn ctor(&self) -> &Ctor {
         &self.sum.ctors[self.index]
     }
 
+    pub fn short_name(&self) -> &str {
+        last_part(&self.ctor().name)
+    }
+
     /// All constructors of its type.
-    fn all(&self) -> impl Iterator<Item = CtorRef> + '_ {
+    pub fn all(&self) -> impl Iterator<Item = CtorRef> + '_ {
         (0..self.sum.ctors.len()).map(|index| CtorRef { sum: self.sum.clone(), index })
     }
 
@@ -64,6 +69,34 @@ impl Pat {
         }
     }
 
+    /// What the pattern says about the values it matches, for the search for missing arms. None: it cannot be used
+    /// there, because it can fail for reasons that the search does not know.
+    fn cover(&self) -> Option<Cover> {
+        match self {
+            Pat::Wild | Pat::Var(..) => Some(Cover::Any),
+            Pat::Lit(l) => Some(Cover::Literal(l.clone())),
+            Pat::Ctor(c, ps) => Some(Cover::Ctor(c.clone(), ps.iter().map(Pat::cover).collect::<Option<_>>()?)),
+            // variables around the rest: the list has at least that many items
+            Pat::Back { split, .. } => {
+                let Pat::Ctor(_, pair) = &**split else { return None };
+                let [Pat::Ctor(_, parts)] = &pair[..] else { return None };
+                let mut list = Cover::Any;
+                for part in parts {
+                    let mut rest = part;
+                    while let Pat::Ctor(cons, fields) = rest {
+                        let [item, others] = &fields[..] else { break };
+                        if !item.is_wild() {
+                            return None;
+                        }
+                        list = Cover::Ctor(cons.clone(), vec![Cover::Any, list]);
+                        rest = others;
+                    }
+                }
+                Some(list)
+            }
+        }
+    }
+
     /// The pattern with only the variable `name` left.
     fn only(&self, name: &str) -> Pat {
         match self {
@@ -99,6 +132,13 @@ struct BackPatterns {
     max: usize,
 }
 
+/// `(field value)` in `#record(` or `#copy(`.
+struct FormField {
+    name: Name,
+    pos: Pos,
+    value: ExprRef,
+}
+
 type Locals = Vec<Name>;
 
 impl Checker {
@@ -118,7 +158,7 @@ impl Checker {
     }
 
     /// The constructor that a name refers to, if it is one.
-    fn ctor_named(&self, locals: &Locals, name: &Name, pos: Pos) -> Checked<Option<CtorRef>> {
+    fn ctor_named(&mut self, locals: &Locals, name: &Name, pos: Pos) -> Checked<Option<CtorRef>> {
         if locals.contains(name) {
             return Ok(None);
         }
@@ -223,7 +263,7 @@ impl Checker {
 
     // ---- patterns ----
 
-    fn resolve(&self, locals: &Locals, p: &Pattern, back: &mut BackPatterns) -> Checked<Pat> {
+    fn resolve(&mut self, locals: &Locals, p: &Pattern, back: &mut BackPatterns) -> Checked<Pat> {
         Ok(match &p.kind {
             PatternKind::Wild => Pat::Wild,
             PatternKind::Var(n) => Pat::Var(n.clone(), p.pos),
@@ -246,7 +286,7 @@ impl Checker {
 
     /// `[a b ..rest]` as `Cons a (Cons b rest)`.
     fn resolve_list(
-        &self,
+        &mut self,
         locals: &Locals,
         items: &[Pattern],
         rest: Option<&(Name, Pos)>,
@@ -264,47 +304,52 @@ impl Checker {
     }
 
     fn resolve_ctor(
-        &self,
+        &mut self,
         locals: &Locals,
         name: &Name,
         args: &[PatternArg],
         pos: Pos,
         back: &mut BackPatterns,
     ) -> Checked<Pat> {
-        let Some(c) = self.ctor_named(locals, name, pos)? else { return fail("E0491", pos) };
+        let Some(c) = self.ctor_named(locals, name, pos)? else {
+            return fail("E0491", pos, format!("`{}` in the pattern is not a constructor", from_root(name)));
+        };
+        let short = c.short_name();
         let is_field = |a: &PatternArg| matches!(a, PatternArg::Field(..));
         let is_named = args.iter().any(|a| matches!(a, PatternArg::Field(_, _, Some(_))));
-        let field = |f: &Name, at: Pos, p: &Option<Pattern>, back: &mut BackPatterns| match p {
-            None => Ok(Pat::Var(f.clone(), at)),
-            Some(p) => self.resolve(locals, p, back),
-        };
         match &c.ctor().fields {
             Some(names) if !args.is_empty() && args.iter().all(is_field) => {
                 let mut given: Vec<Option<Pat>> = vec![None; names.len()];
                 for a in args {
-                    let PatternArg::Field(f, at, p) = a else { continue };
-                    let Some(i) = names.iter().position(|n| n == f) else { return fail("E0487", *at) };
+                    let PatternArg::Field(f, at, _) = a else { continue };
+                    let Some(i) = names.iter().position(|n| n == f) else { return no_field(&c, f, *at) };
                     if given[i].is_some() {
-                        return fail("E0489", *at);
+                        return fail("E0489", *at, format!("the field `{f}` appears twice in the pattern"));
                     }
-                    given[i] = Some(field(f, *at, p, back)?);
+                    given[i] = Some(self.resolve_argument(locals, a, back)?);
                 }
-                let args = given.into_iter().map(|p| p.unwrap_or(Pat::Wild)).collect();
-                Ok(Pat::Ctor(c, args))
+                let fields = given.into_iter().map(|p| p.unwrap_or(Pat::Wild)).collect();
+                Ok(Pat::Ctor(c, fields))
             }
-            Some(_) if args.iter().any(is_field) => fail("E0488", pos),
-            _ if is_named => fail("E0503", pos),
-            _ if args.len() != c.ctor().arity => fail("E0481", pos),
+            Some(_) if args.iter().any(is_field) => {
+                fail("E0488", pos, format!("named and positional fields cannot be mixed in a pattern for the constructor `{short}`"))
+            }
+            _ if is_named => fail("E0503", pos, format!("the constructor `{short}` has no named fields")),
             _ => {
-                let mut resolved = Vec::new();
-                for a in args {
-                    resolved.push(match a {
-                        PatternArg::Positional(p) => self.resolve(locals, p, back)?,
-                        PatternArg::Field(f, at, p) => field(f, *at, p, back)?,
-                    });
+                let fields = args.iter().map(|a| self.resolve_argument(locals, a, back)).collect::<Checked<Vec<_>>>()?;
+                let (arity, given) = (c.ctor().arity, fields.len());
+                if given != arity {
+                    return fail("E0481", pos, format!("the constructor `{short}` has {arity} fields (the pattern has {given})"));
                 }
-                Ok(Pat::Ctor(c, resolved))
+                Ok(Pat::Ctor(c, fields))
             }
+        }
+    }
+
+    fn resolve_argument(&mut self, locals: &Locals, a: &PatternArg, back: &mut BackPatterns) -> Checked<Pat> {
+        match a {
+            PatternArg::Positional(p) | PatternArg::Field(_, _, Some(p)) => self.resolve(locals, p, back),
+            PatternArg::Field(f, at, None) => Ok(Pat::Var(f.clone(), *at)),
         }
     }
 
@@ -370,15 +415,13 @@ impl Checker {
         for arm in arms {
             let mut patterns = Vec::new();
             for p in &arm.patterns {
-                let p = self.resolve(locals, p, &mut back)?;
-                check_vars_once(&p)?;
-                patterns.push(p);
+                patterns.push(self.resolve(locals, p, &mut back)?);
             }
-            if patterns.iter().any(|p| sorted_vars(p) != sorted_vars(&patterns[0])) {
-                return fail("E0502", arm.pos);
-            }
+            patterns.iter().try_for_each(check_vars_once)?;
+            check_same_vars(&patterns, arm.pos)?;
             resolved.push(ResolvedArm { patterns, arm });
         }
+        self.check_coverage(&resolved, pos)?;
         let x = self.new_name("c");
         let first = resolved.iter().flat_map(|a| &a.patterns).find_map(|p| self.first_ctor(p));
         let direct = match &first {
@@ -390,6 +433,21 @@ impl Checker {
             None => self.arms_in_order(locals, &x, &resolved, &back, pos)?,
         };
         Ok(bind_value(x, value, first, body, pos))
+    }
+
+    fn check_coverage(&mut self, arms: &[ResolvedArm], pos: Pos) -> Checked<()> {
+        let mut coverage = Coverage::new(pos);
+        for ResolvedArm { patterns, arm } in arms {
+            for pattern in patterns.iter().filter_map(Pat::cover) {
+                if !coverage.is_reached(&pattern)? {
+                    self.warn(arm.pos, "W0008", "this arm is unreachable (an earlier arm always matches first)");
+                }
+                if arm.guard.is_none() {
+                    coverage.add(pattern);
+                }
+            }
+        }
+        coverage.check_complete()
     }
 
     /// The constructor that gives the type of the values that a pattern matches.
@@ -569,60 +627,77 @@ impl Checker {
 
     // ---- #record( and #copy( ----
 
-    /// The constructor at the start of the form.
-    fn form_ctor(&self, locals: &Locals, item: Option<&(ExprRef, bool)>, pos: Pos) -> Checked<CtorRef> {
-        let Some((e, _)) = item else { return fail("E0516", pos) };
-        let Some(name) = e.as_var() else { return fail("E0514", e.pos) };
-        match self.ctor_named(locals, name, e.pos)? {
-            None => fail("E0513", e.pos),
-            Some(c) if c.ctor().fields.is_none() => fail("E0512", e.pos),
+    /// The constructor at the start of the form `#kind(`.
+    fn form_ctor(&mut self, locals: &Locals, kind: &str, item: &ExprRef) -> Checked<CtorRef> {
+        let pos = item.pos;
+        let Some(name) = item.as_var() else {
+            return fail("E0514", pos, format!("`#{kind}(` must start with a constructor name"));
+        };
+        match self.ctor_named(locals, name, pos)? {
+            None => fail("E0513", pos, format!("`#{kind}(`: `{name}` is not a constructor")),
+            Some(c) if c.ctor().fields.is_none() => {
+                let short = c.short_name();
+                fail("E0512", pos, format!("`#{kind}(` can only be used with constructors that have named fields (the fields of `{short}` have no names)"))
+            }
             Some(c) => Ok(c),
         }
     }
 
-    /// The items `(field value)`, in the order of the fields of the constructor.
+    /// The items `(field value)`, in the order they are written.
     fn form_fields(
         &mut self,
         locals: &mut Locals,
+        kind: &str,
         ctor: &CtorRef,
         items: &[(ExprRef, bool)],
-    ) -> Checked<Vec<Option<(Pos, ExprRef)>>> {
-        let names = ctor.ctor().fields.as_deref().unwrap_or_default();
-        let mut given = vec![None; names.len()];
+    ) -> Checked<Vec<FormField>> {
+        let mut fields = Vec::new();
         for (item, is_field) in items {
-            let (f, value) = match &item.kind {
-                ExprKind::App(f, args) if *is_field && args.len() == 1 => (f, &args[0]),
-                _ => return fail("E0511", item.pos),
+            let (name, value) = match &item.kind {
+                ExprKind::App(f, args) if *is_field && args.len() == 1 && f.as_var().is_some() => (f, &args[0]),
+                _ => return fail("E0511", item.pos, format!("write the fields of `#{kind}(` as `(field expression)`")),
             };
             let value = self.expand(locals, value)?;
-            let Some(i) = names.iter().position(|n| Some(n) == f.as_var()) else { return fail("E0487", f.pos) };
-            if given[i].is_some() {
-                return fail("E0515", f.pos);
-            }
-            given[i] = Some((f.pos, value));
+            fields.push(FormField { name: name.as_var().expect("a name").clone(), pos: name.pos, value });
         }
-        Ok(given)
+        let names = ctor.ctor().fields.as_deref().unwrap_or_default();
+        for (i, FormField { name, pos, .. }) in fields.iter().enumerate() {
+            if !names.contains(name) {
+                return no_field(ctor, name, *pos);
+            }
+            if fields[..i].iter().any(|f| f.name == *name) {
+                return fail("E0515", *pos, format!("`#{kind}(`: the field `{name}` is given twice"));
+            }
+        }
+        Ok(fields)
     }
 
     fn expand_record(&mut self, locals: &mut Locals, items: &[(ExprRef, bool)], pos: Pos) -> Checked<ExprRef> {
-        let c = self.form_ctor(locals, items.first(), pos)?;
-        let fields = self.form_fields(locals, &c, &items[1..])?;
-        let args = fields.into_iter().map(|f| f.map(|(_, value)| value)).collect::<Option<Vec<_>>>();
-        let Some(args) = args else { return fail("E0517", pos) };
-        let make = c.reference(items[0].0.pos);
+        let [(first, _), rest @ ..] = items else { return fail("E0516", pos, "`#record(` needs a constructor name") };
+        let c = self.form_ctor(locals, "record", first)?;
+        let fields = self.form_fields(locals, "record", &c, rest)?;
+        let mut args = Vec::new();
+        for name in c.ctor().fields.iter().flatten() {
+            let Some(field) = fields.iter().find(|f| f.name == *name) else {
+                let short = c.short_name();
+                return fail("E0517", pos, format!("`#record(`: the constructor `{short}` is missing the field `{name}`"));
+            };
+            args.push(field.value.clone());
+        }
+        let make = c.reference(first.pos);
         Ok(if args.is_empty() { make } else { Expr::app(make, args, pos) })
     }
 
     fn expand_copy(&mut self, locals: &mut Locals, items: &[(ExprRef, bool)], pos: Pos) -> Checked<ExprRef> {
-        let [first, (value, _), rest @ ..] = items else { return fail("E0519", pos) };
-        let c = self.form_ctor(locals, Some(first), pos)?;
-        let fields = self.form_fields(locals, &c, rest)?;
-        let names = c.ctor().fields.clone().unwrap_or_default();
-        for (name, field) in names.iter().zip(&fields) {
-            if let Some((at, _)) = field {
-                if self.uncommon_fields.contains(&*format!("{}.{name}", c.sum.name)) {
-                    return fail("E0518", *at);
-                }
+        let [(first, _), (value, _), rest @ ..] = items else {
+            return fail("E0519", pos, "write `#copy(` as `#copy(Constructor value (field expression)...)`");
+        };
+        let c = self.form_ctor(locals, "copy", first)?;
+        let fields = self.form_fields(locals, "copy", &c, rest)?;
+        for FormField { name, pos, .. } in &fields {
+            if self.uncommon_fields.contains(&*format!("{}.{name}", c.sum.name)) {
+                let sum = last_part(&c.sum.name);
+                return fail("E0518", *pos, format!("the field `{name}` is not shared by all constructors of the type (there is no accessor `{sum}.{name}`), so `#copy(` cannot change it"));
             }
         }
         let value = self.expand(locals, value)?;
@@ -631,9 +706,8 @@ impl Checker {
         for a in c.all() {
             let mut args = Vec::new();
             for (i, name) in a.ctor().fields.iter().flatten().enumerate() {
-                let changed = names.iter().position(|n| n == name).and_then(|j| fields[j].clone());
-                args.push(match changed {
-                    Some((_, value)) => value,
+                args.push(match fields.iter().find(|f| f.name == *name) {
+                    Some(changed) => changed.value.clone(),
                     None => Expr::var(format!("#s{}", i + 1), pos),
                 });
             }
@@ -758,11 +832,27 @@ fn sorted_vars(p: &Pat) -> Vec<Name> {
     names
 }
 
+/// The alternatives of an arm share its body.
+fn check_same_vars(alternatives: &[Pat], pos: Pos) -> Checked<()> {
+    let first = sorted_vars(&alternatives[0]);
+    match alternatives.iter().map(sorted_vars).find(|vars| *vars != first) {
+        None => Ok(()),
+        Some(other) => {
+            let (first, other) = (first.join(" "), other.join(" "));
+            fail("E0502", pos, format!("both sides of `|` in a pattern must bind the same names ({first} and {other})"))
+        }
+    }
+}
+
+fn no_field<T>(c: &CtorRef, field: &str, pos: Pos) -> Checked<T> {
+    fail("E0487", pos, format!("the constructor `{}` has no field `{field}`", c.short_name()))
+}
+
 fn check_vars_once(p: &Pat) -> Checked<()> {
     let vars = p.vars();
     for (i, (n, pos)) in vars.iter().enumerate() {
         if vars[..i].iter().any(|(m, _)| m == n) {
-            return fail("E0494", *pos);
+            return fail("E0494", *pos, format!("the variable `{n}` is used twice in one pattern"));
         }
     }
     Ok(())
@@ -771,9 +861,12 @@ fn check_vars_once(p: &Pat) -> Checked<()> {
 /// A destructuring cannot fail to match.
 fn check_always_matches(p: &Pat, pos: Pos) -> Checked<()> {
     match p {
-        Pat::Lit(l) => fail("E0500", l.pos),
-        Pat::Back { .. } => fail("E0504", pos),
-        Pat::Ctor(c, _) if c.sum.ctors.len() != 1 => fail("E0501", pos),
+        Pat::Lit(l) => fail("E0500", l.pos, "a destructuring pattern cannot contain literals (use `case` when the value might not match)"),
+        Pat::Back { .. } => fail("E0504", pos, "a list pattern can fail to match, so it cannot destructure (use `case`)"),
+        Pat::Ctor(c, _) if c.sum.ctors.len() != 1 => {
+            let (short, n) = (c.short_name(), c.sum.ctors.len());
+            fail("E0501", pos, format!("the type of the constructor `{short}` has {n} constructors, so the pattern can fail to match (use `case`)"))
+        }
         Pat::Ctor(_, ps) => ps.iter().try_for_each(|p| check_always_matches(p, pos)),
         Pat::Wild | Pat::Var(..) => Ok(()),
     }

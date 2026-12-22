@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0406	type error	the type `Resul` is not defined (did you mean `Result`?)	e0406c.rana	34

@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0550	type error	`+` is written before its arguments: `+ a b`, not `a + b`	e0550.rana	60

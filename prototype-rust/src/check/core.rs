@@ -3,6 +3,7 @@
 
 use super::arena::ids;
 use super::types::Name;
+use crate::diag::Pos;
 use std::rc::Rc;
 
 ids! {
@@ -25,20 +26,20 @@ pub enum Literal {
 
 #[derive(Debug)]
 pub enum Core {
-    Local(LocalId),
+    Local(LocalId, Pos),
     /// a definition or an implementation, by its slot
-    Global(Name),
-    Prim(Name),
+    Global(Name, Pos),
+    Prim(Name, Pos),
     Lit(Literal),
     /// a constructor, by its full name
-    Con(Name),
+    Con(Name, Pos),
     Lam(Vec<LocalId>, CoreRef),
-    App(CoreRef, Vec<CoreRef>),
+    App(CoreRef, Vec<CoreRef>, Pos),
     /// bindings that see each other
     Let(Vec<(LocalId, CoreRef)>, CoreRef),
     /// a sum type value applied to its arms: arm i takes the fields of constructor i
-    Match(CoreRef, Vec<CoreRef>),
-    Handle(CoreRef, Vec<HandlerArm>),
+    Match(CoreRef, Vec<CoreRef>, Pos),
+    Handle(CoreRef, Vec<HandlerArm>, Pos),
     /// an operation of an effect with its number of arguments
     Perform(Name, usize),
     Hole(HoleId),
@@ -54,12 +55,17 @@ pub struct HandlerArm {
 }
 
 impl Core {
+    /// The application of a built-in.
+    pub fn prim(name: impl Into<Name>, args: Vec<CoreRef>, pos: Pos) -> CoreRef {
+        Core::App(Core::Prim(name.into(), pos).into(), args, pos).into()
+    }
+
     /// `f args`, or `f` alone without arguments.
-    pub fn apply(f: Core, args: Vec<CoreRef>) -> CoreRef {
+    pub fn apply(f: Core, args: Vec<CoreRef>, pos: Pos) -> CoreRef {
         if args.is_empty() {
             f.into()
         } else {
-            Core::App(f.into(), args).into()
+            Core::App(f.into(), args, pos).into()
         }
     }
 }

@@ -19,7 +19,7 @@ import scala.collection.mutable.ArrayBuffer
   *        DumpCheck --time N                            the time to check the prelude, N times in one process
   *
   * NAME.rct is the tree after desugaring. Numbers are LEB128 varints, texts are their length in bytes and UTF-8.
-  *   file     = "RCT\n" FORMAT texts sources nodes sums ops uncommon prims items namespaces entry needMain
+  *   file     = "RCT\n" FORMAT texts sources nodes sums ops uncommon prims externs items namespaces entry needMain base
   *   texts    = n, n * text                      a `name` below is an index in this table
   *   sources  = n, n * name                      pos = source, offset
   *   nodes    = n, n * (tag, pos, fields)        a node comes after the nodes it uses; the fields are in `node`
@@ -28,22 +28,29 @@ import scala.collection.mutable.ArrayBuffer
   *   ops      = n, n * (name, arity)             operations of effects
   *   uncommon = n, n * name                      fields without an accessor
   *   prims    = n, n * (name, isIo, node)        types of the built-ins (only in the prelude)
+  *   externs  = n, n * (node, file, function, full name, pos)    the declarations with `extern`
   *   items    = n, n * item                      the prelude; `item` below
   *   namespaces = n, n * (name, path, pos, items)
   *   entry    = 0 | 1 name pos
+  *   base     = name                             the folder of the program, where the paths of modules start
   * A file of a program has only what the program adds to the prelude.
   *
   * NAME.txt is the result, a line for each fact with fields separated by tabs. Type variables are numbered in the order
-  * they appear in the line, and local variables in the order they appear in the code.
+  * they appear in the line, and local variables in the order they appear in the code. In a message, `\`, a tab and an
+  * end of line are written `\\`, `\t` and `\n`.
   *   rana-check-result FORMAT
   *   def   NAME SLOT TYPE (GROUP: TYPE)*         a definition and the implementations it requires
   *   group NAME TYPE                             a name with implementations
   *   impl  GROUP SLOT TYPE (GROUP: TYPE)*        an implementation
-  *   code  SLOT CORE                             the core: which implementations were chosen
+  *   code  SLOT CORE                             the core: which implementations were chosen. `@OFFSET` is the place of
+  *                                               a node, `@SOURCE:OFFSET` if the node before it is in another source
   *   entry SLOT, inspect SLOT, server, test NAME SLOT
-  *   error CODE SOURCE OFFSET                    instead of all others */
+  *   report NAME TEXT                            what `rana check` shows, of a program
+  *   error CODE KIND MESSAGE SOURCE OFFSET       instead of all others
+  *   note MESSAGE SOURCE OFFSET                  after an error
+  *   warning CODE MESSAGE SOURCE OFFSET          after the others or an error */
 object DumpCheck:
-  final val Format = 1
+  final val Format = 2
 
   def main(args: Array[String]): Unit =
     // trees are walked recursively
@@ -62,7 +69,7 @@ object DumpCheck:
     case out :: rest =>
       Files.createDirectories(Paths.get(out))
       val (ds, items) = prelude()
-      val tree = new TreeWriter(ds, Map(), Map(), 0).file(items, Nil, None, false, withPrims = true)
+      val tree = new TreeWriter(ds, Map(), Map(), 0).file(items, Nil, None, false, "", withPrims = true)
       Files.write(Paths.get(out, "prelude.rct"), tree)
       val c = new Checker(ds)
       c.checkPrelude(items)
@@ -105,14 +112,13 @@ object DumpCheck:
       val slots = c.codes.keySet.toSet
       val tree = new TreeWriter(ds, ds.sumTable.toMap, ds.opKeys.toMap, ds.uncommonFields.length)
       val xns = ds.lowerProgram(nss)
-      Files.write(Paths.get(out, name + ".rct"), tree.file(Nil, xns, entry, needMain, withPrims = false))
+      Files.write(Paths.get(out, name + ".rct"), tree.file(Nil, xns, entry, needMain, base, withPrims = false))
       val (text, ours) =
         try
           val r = c.checkSources(xns, entry, needMain)
           (new ResultWriter(c, slots).text(Some(r)), Right(c.report.toList))
         catch case e: Diag.Error =>
-          val at = e.pos.map(p => s"\t${p.src.name}\t${p.off}").getOrElse("")
-          (s"rana-check-result $Format\nerror\t${e.code}$at\n", Left(e.code))
+          (new ResultWriter(c, slots).error(e), Left(e.code))
       Files.writeString(Paths.get(out, name + ".txt"), text)
       // E0573 is found by the driver after the check
       if ours != answer && answer != Left("E0573") then println(s"$name: DIFFERS FROM THE DRIVER")
@@ -170,7 +176,7 @@ object DumpCheck:
       private def option[A](o: Option[A])(f: A => Unit): Unit = { b.flag(o.isDefined); o.foreach(f) }
       private def expr(e: E): Unit = b.num(node(e))
 
-    def file(items: List[XItem], nss: List[XNs], entry: Option[(String, Pos)], needMain: Boolean, withPrims: Boolean): Array[Byte] =
+    def file(items: List[XItem], nss: List[XNs], entry: Option[(String, Pos)], needMain: Boolean, base: String, withPrims: Boolean): Array[Byte] =
       val body = newBuf { b =>
         b.list(ds.sumTable.toList.filter((k, s) => !sumsBefore.get(k).exists(_ eq s)).map(_._2))(sum(b, _))
         b.list(ds.opKeys.toList.filter((k, n) => !opsBefore.get(k).contains(n)).sorted)((k, n) => { b.name(k); b.num(n) })
@@ -181,10 +187,14 @@ object DumpCheck:
           val toks = Lexer.tokenize(new Source(s"<builtin $n>", sig), internal = true)
           b.expr(ds.lowerTy(Nil, Nil, new Parser(toks, new TypeNames, true).parseType()))
         }
+        b.list(if withPrims then Nil else ds.externs.toList) { case (ty, file, f, full, p) =>
+          b.expr(ty); b.name(file); b.name(f); b.name(full); b.pos(p)
+        }
         b.list(items)(item(b, _))
         b.list(nss)(namespace(b, _))
         b.option(entry)((n, p) => { b.name(n); b.pos(p) })
         b.flag(needMain)
+        b.name(base)
       }
       val names = newBuf(b => b.list(sourceNames)(b.name))
       val all = newBuf { b =>
@@ -212,7 +222,6 @@ object DumpCheck:
     private def namespace(b: Buf, x: XNs): Unit =
       b.name(x.name); b.list(x.path)(b.name); b.pos(x.pos); b.list(x.items)(item(b, _))
 
-    /** `deprecated` lines only give warnings, which are not compared */
     private def item(b: Buf, x: XItem): Unit = x match
       case XItem.XType(n, rhs, p) => b.num(0); b.name(n); b.pos(p); b.expr(rhs)
       case XItem.XAnn(n, ty, p, where) =>
@@ -226,7 +235,7 @@ object DumpCheck:
         b.num(4); b.name(n); b.pos(p); b.expr(ty); b.expr(rhs); b.flag(derived.isDefined); b.flag(ds.derivedCompare.contains(rhs))
       case XItem.XSub(ns) => b.num(5); namespace(b, ns)
       case XItem.XEffect(n, k, p) => b.num(6); b.name(n); b.pos(p); b.num(k)
-      case XItem.XDeprecated(_, _, _) => b.num(7)
+      case XItem.XDeprecated(n, p, desc) => b.num(7); b.name(n); b.pos(p); b.name(desc)
 
     private def node(e: E): Int =
       val old = done.get(e)
@@ -297,8 +306,21 @@ object DumpCheck:
         r.inspectSlot.foreach(line("inspect", _))
         if r.server then line("server")
         c.tests.foreach((name, slot) => line("test", name, slot))
+        c.report.foreach((name, text) => line("report", name, text))
+        warnings()
       }
       sb.toString
+
+    def error(e: Diag.Error): String =
+      line(s"rana-check-result $Format")
+      line(List("error", e.code, e.kind.text, escaped(e.msg)) ++ place(e.pos)*)
+      e.related.foreach((p, msg) => line(List("note", escaped(msg)) ++ place(Some(p))*))
+      warnings()
+      sb.toString
+
+    private def warnings(): Unit = c.warnings.foreach(w => line(List("warning", w.code, escaped(w.msg)) ++ place(Some(w.pos))*))
+    private def place(p: Option[Pos]): List[String] = p.toList.flatMap(p => List(p.src.name, p.off.toString))
+    private def escaped(s: String): String = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")
 
     private def namespace(ns: Ns): Unit =
       ns.ndefs.toList.sortBy(_._1).foreach((n, e) => entry(c.fullName(ns.npath, n), e))
@@ -383,6 +405,12 @@ object DumpCheck:
 
     private def local(id: Int): Unit = sb.append('x').append(locals.getOrElseUpdate(id, locals.size))
 
+    private var source = ""
+    private def at(p: Pos): Unit =
+      sb.append('@')
+      if p.src.name != source then { source = p.src.name; sb.append(source).append(':') }
+      sb.append(p.off)
+
     private def quote(s: String): Unit =
       sb.append('"')
       s.foreach {
@@ -401,30 +429,30 @@ object DumpCheck:
     private def go(c: Core): Unit = c match
       case null => sb.append("none")
       case Core.Hole(h) => go(h.target)
-      case Core.Local(id, _) => local(id)
-      case Core.Global(k, _) => named("global", k)
-      case Core.Prim(n, _) => named("prim", n)
+      case Core.Local(id, p) => local(id); at(p)
+      case Core.Global(k, p) => named("global", k); at(p)
+      case Core.Prim(n, p) => named("prim", n); at(p)
       case Core.Lit(v) => v match
         case q: Num => sb.append("(num ").append(exact(q)).append(')')
         case f: FloatV => sb.append("(float ").append(bits(f.v)).append(')')
         case t: Text => named("text", t.s)
         case _ => sys.error("a literal of another class")
-      case Core.Con(k, _) => named("con", k.name)
+      case Core.Con(k, p) => named("con", k.name); at(p)
       case Core.Lam(ps, b) =>
         sb.append("(fn (")
         ps.foreach { p => sb.append(' '); local(p) }
         sb.append(" ) ")
         go(b)
         sb.append(')')
-      case Core.App(f, args, _) => sb.append("(app "); go(f); all(args); sb.append(')')
+      case Core.App(f, args, p) => sb.append("(app "); go(f); all(args); sb.append(')'); at(p)
       case Core.Let(binds, b) =>
         sb.append("(let (")
         binds.foreach { (id, rhs) => sb.append(" ("); local(id); sb.append(' '); go(rhs); sb.append(')') }
         sb.append(" ) ")
         go(b)
         sb.append(')')
-      case Core.Match(v, arms, _) => sb.append("(match "); go(v); all(arms); sb.append(')')
-      case Core.Handle(comp, ops, pure, _) =>
+      case Core.Match(v, arms, p) => sb.append("(match "); go(v); all(arms); sb.append(')'); at(p)
+      case Core.Handle(comp, ops, pure, p) =>
         sb.append("(handle ")
         go(comp)
         (ops ++ pure.map((k, w) => ("pure", k, w))).foreach { (key, k, wrap) =>
@@ -435,5 +463,6 @@ object DumpCheck:
           sb.append(')')
         }
         sb.append(')')
+        at(p)
       case Core.Perform(key, n) => sb.append("(perform "); quote(key); sb.append(' ').append(n).append(')')
       case Core.Case(_, _, _) => sys.error("the checker makes no Case")

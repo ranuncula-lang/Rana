@@ -3,22 +3,17 @@
 use super::arena::{ids, Arena, Id};
 use super::core::{Core, CoreRef, HoleId, LocalId};
 use super::names::Space;
-use super::tree::{Builtin, ExprRef, Pos, SumType};
+use super::tree::{Builtin, ExprRef, Extern, Pos, SumType};
 use super::types::*;
+use crate::diag::{Error, Kind, Warning};
 use std::collections::{HashMap, HashSet};
+use std::fmt::Display;
 use std::rc::Rc;
 
-/// An error in the program. The texts of the errors are not ported yet.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct CheckError {
-    pub code: &'static str,
-    pub pos: Option<Pos>,
-}
+pub type Checked<T> = Result<T, Error>;
 
-pub type Checked<T> = Result<T, CheckError>;
-
-pub fn fail<T>(code: &'static str, pos: Pos) -> Checked<T> {
-    Err(CheckError { code, pos: Some(pos) })
+pub fn fail<T>(code: &'static str, pos: Pos, msg: impl Into<String>) -> Checked<T> {
+    Err(Error::new(Kind::Type, code, pos, msg))
 }
 
 ids! {
@@ -89,7 +84,10 @@ pub enum Entry {
 
 #[derive(Clone)]
 pub struct Group {
+    /// the full name
     pub name: Name,
+    /// the namespace that declares it; None in the prelude
+    pub space: Option<SpaceId>,
     /// the declaration, with holes
     pub ty: TypeId,
     pub impls: Vec<ImplId>,
@@ -129,6 +127,15 @@ pub struct Placeholder {
     /// how many implementations needed this one
     pub depth: usize,
     pub is_self: bool,
+    /// the value that is packed in a type `(has ...)` with this implementation, for the error if there is none
+    pub packing: Option<Packing>,
+}
+
+/// A value of the type `value` becomes one of the type `has`.
+#[derive(Clone, Copy)]
+pub struct Packing {
+    pub has: DeclId,
+    pub value: TypeId,
 }
 
 #[derive(Clone)]
@@ -191,6 +198,7 @@ pub struct BuiltinTypes {
     pub num: DeclId,
     pub float: DeclId,
     pub text: DeclId,
+    pub bytes: DeclId,
     pub array: DeclId,
     pub map: DeclId,
     pub eff: DeclId,
@@ -251,6 +259,8 @@ pub struct Checker {
     pub space: Option<SpaceId>,
     pub aliases: Arena<AliasId, super::annotate::Alias>,
     pub effects: HashSet<DeclId>,
+    /// the namespaces of the types of the program
+    pub decl_spaces: HashMap<DeclId, SpaceId>,
 
     // ---- from the trees ----
     pub sources: Vec<Name>,
@@ -260,6 +270,10 @@ pub struct Checker {
     pub uncommon_fields: HashSet<Name>,
     pub builtins: Rc<HashMap<Name, Builtin>>,
     pub builtin_schemes: HashMap<Name, TypeId>,
+    pub externs: Vec<Extern>,
+    /// the declarations with `extern` that are checked
+    pub extern_code: HashMap<usize, super::infer::Typed>,
+    pub modules: super::external::Modules,
 
     // ---- implementations ----
     pub groups: Arena<GroupId, Group>,
@@ -279,6 +293,13 @@ pub struct Checker {
     pub expansions: usize,
 
     pub current: Current,
+
+    // ---- messages ----
+    /// whether the prelude is being checked, which gives no warnings
+    pub in_prelude: bool,
+    pub warnings: Vec<Warning>,
+    /// the namespace, the name, and the description of what is deprecated
+    pub deprecated: HashMap<(SpaceId, Name), Name>,
 }
 
 impl Checker {
@@ -290,7 +311,7 @@ impl Checker {
             type_names.insert(name.into(), TypeDef::Decl(d));
             d
         };
-        for name in ["Bytes", "Type", "Regex", "Seed"] {
+        for name in ["Type", "Regex", "Seed"] {
             builtin(name, 0);
         }
         builtin("Set", 1);
@@ -298,6 +319,7 @@ impl Checker {
             num: builtin("Num", 0),
             float: builtin("Float", 0),
             text: builtin("Text", 0),
+            bytes: builtin("Bytes", 0),
             array: builtin("Array", 1),
             map: builtin("Map", 2),
             eff: builtin("Eff", 2),
@@ -343,6 +365,10 @@ impl Checker {
             uncommon_fields: HashSet::new(),
             builtins: Rc::default(),
             builtin_schemes: HashMap::new(),
+            externs: Vec::new(),
+            extern_code: HashMap::new(),
+            modules: super::external::Modules::default(),
+            decl_spaces: HashMap::new(),
             groups: Arena::new(),
             impls: Arena::new(),
             placeholders: Arena::new(),
@@ -355,6 +381,9 @@ impl Checker {
             locals: 0,
             expansions: 0,
             current,
+            in_prelude: true,
+            warnings: Vec::new(),
+            deprecated: HashMap::new(),
         }
     }
 
@@ -448,9 +477,9 @@ impl Checker {
     /// The uses of a definition inside itself pass on its own dictionary arguments.
     pub fn fill_self_uses(&mut self, uses: &[PlaceholderId], slot: &Name, n: usize) {
         for u in uses {
-            let Placeholder { hole, dicts, .. } = self.placeholders[*u];
-            let args = (0..n).map(|i| Core::Local(self.dictionary(dicts, i)).into()).collect();
-            self.fill(hole, Core::apply(Core::Global(slot.clone()), args));
+            let Placeholder { hole, dicts, pos, .. } = self.placeholders[*u];
+            let args = (0..n).map(|i| Core::Local(self.dictionary(dicts, i), pos).into()).collect();
+            self.fill(hole, Core::apply(Core::Global(slot.clone(), pos), args, pos));
         }
     }
 
@@ -459,7 +488,7 @@ impl Checker {
     pub fn new_placeholder(&mut self, group: Option<GroupId>, ty: TypeId, pos: Pos, depth: usize) -> PlaceholderId {
         let hole = self.new_hole();
         let dicts = self.current.dicts;
-        self.placeholders.add(Placeholder { hole, group, ty, dicts, pos, depth, is_self: false })
+        self.placeholders.add(Placeholder { hole, group, ty, dicts, pos, depth, is_self: false, packing: None })
     }
 
     /// A use of a name with implementations: which one is chosen at the end of the definition.
@@ -589,16 +618,74 @@ impl Checker {
 
     // ---- unification, with the error of a mismatch ----
 
-    pub fn unify_at(&mut self, a: TypeId, b: TypeId, pos: Pos) -> Checked<()> {
-        self.types.unify(a, b).or_else(|_| fail("E0402", pos))
+    /// `what` begins the message.
+    pub fn unify_at(&mut self, a: TypeId, b: TypeId, pos: Pos, what: impl Display) -> Checked<()> {
+        if self.types.unify(a, b).is_ok() {
+            return Ok(());
+        }
+        let [a, b] = self.show_both(a, b);
+        fail("E0402", pos, format!("{what}: `{a}` and `{b}` do not match"))
     }
 
-    pub fn flow_at(&mut self, expected: TypeId, actual: TypeId, pos: Pos) -> Checked<()> {
-        self.types.unify_flow(expected, actual).or_else(|_| fail("E0403", pos))
+    pub fn flow_at(&mut self, expected: TypeId, actual: TypeId, pos: Pos, what: impl Display) -> Checked<()> {
+        if self.types.unify_flow(expected, actual).is_ok() {
+            return Ok(());
+        }
+        let hint = match (self.types.view(expected), self.types.view(actual)) {
+            (Type::Con(d, _), Type::Fun(..)) if self.types.decls[d].is_sum => {
+                " (a function value becomes a sum type value only when checked against a sum type annotation)"
+            }
+            (Type::Fun(..), Type::Con(d, _)) if self.types.decls[d].is_sum => {
+                " (sum types and function types are different; a sum type value can be matched only at the head of a function application)"
+            }
+            _ => "",
+        };
+        let [expected, actual] = self.show_both(expected, actual);
+        fail("E0403", pos, format!("{what}: where `{expected}` is expected, a value of type `{actual}` cannot be used{hint}"))
     }
 
-    pub fn annotation_at(&mut self, annotation: TypeId, actual: TypeId, pos: Pos) -> Checked<()> {
-        self.types.unify_annotation(annotation, actual).or_else(|_| fail("E0404", pos))
+    pub fn annotation_at(&mut self, annotation: TypeId, actual: TypeId, pos: Pos, what: impl Display) -> Checked<()> {
+        if self.types.unify_annotation(annotation, actual).is_ok() {
+            return Ok(());
+        }
+        let result = self.types.split_function(annotation).1;
+        let hint = match self.types.view(result) {
+            Type::Con(d, _) if self.types.decls[d].is_sum => {
+                " (a sum type value definition must return the result type r of the arm call as is)"
+            }
+            _ => "",
+        };
+        let [annotation, actual] = self.show_both(annotation, actual);
+        fail("E0404", pos, format!("{what}: the annotation `{annotation}` and the definition `{actual}` do not match{hint}"))
+    }
+
+    /// Two types in one message.
+    pub fn show_both(&mut self, a: TypeId, b: TypeId) -> [String; 2] {
+        let mut names = Names::default();
+        [a, b].map(|t| self.types.show_with(t, &mut names))
+    }
+
+    // ---- warnings ----
+
+    pub fn warn(&mut self, pos: Pos, code: &'static str, msg: impl Into<String>) {
+        if !self.in_prelude {
+            self.warnings.push(Warning { pos, code, msg: msg.into() });
+        }
+    }
+
+    /// The warning for a new binding of a name with implementations. `hidden`: what the name referred to before.
+    pub fn warn_hides(&mut self, name: &str, pos: Pos, hidden: Option<Entry>) {
+        let Some(Entry::Group(g)) = hidden else { return };
+        if !self.groups[g].impls.is_empty() {
+            self.warn(pos, "W0002", format!("the new binding of `{name}` hides `{name}`, a name with implementations (the implementations of the original name are unchanged)"));
+        }
+    }
+
+    /// `warn_hides` for a binding inside a definition.
+    pub fn warn_local_hides(&mut self, name: &str, pos: Pos) {
+        if !self.in_prelude && !self.is_local(name) {
+            self.warn_hides(name, pos, self.value(name));
+        }
     }
 
     /// Does something and undoes what it did to the types. No type that `f` made may be in its answer.

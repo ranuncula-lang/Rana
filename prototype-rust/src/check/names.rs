@@ -4,11 +4,25 @@ use super::annotate::NamedType;
 use super::state::*;
 use super::tree::Pos;
 use super::types::Name;
+use crate::diag::Warning;
 use std::collections::{HashMap, HashSet};
 
 /// Names that expansion inserts: a name of the prelude, and a full name from the root.
 pub const PRELUDE: &str = "#prelude.";
 pub const ROOT: &str = "#root.";
+
+/// The types that a program cannot define.
+pub const RESERVED_TYPES: [&str; 10] =
+    ["Type", "Num", "Float", "Text", "Bytes", "Array", "Io", "->", "Sum", "Fields"];
+
+/// The types whose names cannot be those of namespaces.
+pub const CORE_TYPES: [&str; 8] = ["Type", "Num", "Float", "Text", "Bytes", "Array", "Io", "Eff"];
+
+/// The namespaces of the prelude.
+pub const PRELUDE_SPACES: [&str; 26] = [
+    "Num", "Float", "Text", "Bytes", "Array", "List", "Map", "Set", "Maybe", "Result", "Math", "Io", "Path", "Random",
+    "Regex", "Debug", "Test", "Run", "Pair", "Rana", "Http", "Request", "Response", "Json", "Url", "Time",
+];
 
 /// What follows a prefix, if anything does.
 pub fn after<'a>(prefix: &str, name: &'a str) -> Option<&'a str> {
@@ -22,6 +36,11 @@ pub fn last_part(name: &str) -> &str {
 /// A name without the prefixes that expansion inserts.
 pub fn shown(name: &str) -> &str {
     after(ROOT, name).or_else(|| after(PRELUDE, name)).unwrap_or(name)
+}
+
+/// A name without the prefix that marks the root.
+pub fn from_root(name: &str) -> &str {
+    after(ROOT, name).unwrap_or(name)
 }
 
 pub fn full_name(path: &[Name], name: &str) -> Name {
@@ -141,9 +160,10 @@ impl Checker {
         None
     }
 
-    /// `lookup` for a name written at `pos`: a private name (`_x`) can be used only inside its namespace.
+    /// `lookup` for a name written at `pos`: a private name (`_x`) can be used only inside its namespace, and the use
+    /// of a deprecated one gives a warning.
     pub fn lookup_at<A>(
-        &self,
+        &mut self,
         get: impl Fn(&Space, &str) -> Option<A>,
         from: SpaceId,
         name: &str,
@@ -151,9 +171,16 @@ impl Checker {
     ) -> Checked<Option<Found<A>>> {
         let found = self.lookup(get, from, name);
         if let Some(f) = &found {
-            let inside = self.spaces[from].path.starts_with(&self.spaces[f.space].path);
-            if f.qualified && last_part(name).starts_with('_') && !inside {
-                return fail("E0445", pos);
+            let (path, last) = (&self.spaces[f.space].path, last_part(name));
+            if !self.spaces[from].path.starts_with(path) {
+                if let Some(description) = self.deprecated.get(&(f.space, last.into())) {
+                    let msg = format!("{} is deprecated. {description}", full_name(path, last));
+                    self.warnings.push(Warning { pos, code: "W0001", msg });
+                }
+                if f.qualified && last.starts_with('_') {
+                    let (name, space) = (from_root(name), path.join("."));
+                    return fail("E0445", pos, format!("`{name}` is a private name (it starts with `_`) and cannot be referenced from outside the namespace `{space}`"));
+                }
             }
         }
         Ok(found)
@@ -177,7 +204,7 @@ impl Checker {
     }
 
     /// `value` for a name written at `pos`.
-    pub fn value_at(&self, name: &str, pos: Pos) -> Checked<Option<FoundValue>> {
+    pub fn value_at(&mut self, name: &str, pos: Pos) -> Checked<Option<FoundValue>> {
         let found = match self.space {
             Some(space) => self.lookup_at(|s, n| s.values.get(n).cloned(), space, name, pos)?,
             None => None,

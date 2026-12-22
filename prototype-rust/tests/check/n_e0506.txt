@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0506	type error	orphan implementation: `inspect @A.T` must be written in the namespace that defines `A.T`, or in the one that declares `inspect` (or inside them)	n_e0506.rana	61

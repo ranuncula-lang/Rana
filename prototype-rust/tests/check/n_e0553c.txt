@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0553	type error	the name `fooo-bar` is not defined (did you mean `foo-bar`?)	n_e0553c.rana	63

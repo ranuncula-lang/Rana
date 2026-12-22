@@ -9,6 +9,7 @@ use super::select::Deferrable;
 use super::state::*;
 use super::tree::*;
 use super::types::*;
+use crate::diag::{Error, Kind, Warning};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -23,12 +24,24 @@ pub struct Outcome {
     pub is_server: bool,
     /// the definitions of type Test: name and slot
     pub tests: Vec<(Name, Name)>,
+    /// the names of the program and their types, as `rana check` shows them
+    pub report: Vec<(Name, String)>,
 }
 
 /// The definitions of a program that have code, in the order they are written.
 struct Definitions {
     all: Vec<Definition>,
     implementations: Vec<UserImplementation>,
+    /// everything that the report shows, in order
+    reported: Vec<Reported>,
+}
+
+enum Reported {
+    Type(Name),
+    Declaration(GroupId),
+    Implementation(ImplId),
+    /// its number in `Definitions::all`
+    Definition(usize),
 }
 
 struct Definition {
@@ -42,6 +55,8 @@ struct Definition {
 struct UserImplementation {
     id: ImplId,
     group: GroupId,
+    /// as it is written
+    name: Name,
     value: ExprRef,
     space: SpaceId,
     /// kept only if every field can be compared
@@ -54,9 +69,14 @@ const MAX_ROUNDS: usize = 30;
 impl Checker {
     pub fn check_program(&mut self, mut tree: Tree) -> Checked<Outcome> {
         self.add_declarations(&mut tree);
+        self.modules.base = tree.base.to_string();
         let mut spaces = Vec::new();
         for ns in &tree.namespaces {
             self.add_space(self.root, ns, &mut spaces)?;
+        }
+        for ns in tree.namespaces.iter().filter(|ns| PRELUDE_SPACES.contains(&&*ns.name)) {
+            let name = &ns.name;
+            self.warn(ns.pos, "W0005", format!("the namespace `{name}` hides the namespace `{name}` of the initial environment (`{name}.x` refers to names in this namespace)"));
         }
         self.define_types(&spaces)?;
         let mut found = self.collect(&spaces)?;
@@ -64,13 +84,16 @@ impl Checker {
         self.check_definitions(&found)?;
         self.check_value_cycles(&found.all)?;
 
-        let mut outcome = Outcome { tests: self.tests(&found.all), ..Outcome::default() };
+        let mut outcome = Outcome { tests: self.tests(&found.all), report: self.report(&found), ..Outcome::default() };
         match &tree.entry {
             Some((name, pos)) => self.check_entry(name, *pos, &found.all, &mut outcome)?,
-            None if tree.needs_entry => return Err(CheckError { code: "E0457", pos: None }),
+            None if tree.needs_entry => {
+                return Err(Error::new(Kind::Type, "E0457", None, "there is no entry to run (write `project { entry: Main.main, },`)"))
+            }
             None => (),
         }
         self.space = None;
+        self.sort_warnings();
         Ok(outcome)
     }
 
@@ -82,8 +105,11 @@ impl Checker {
         ns: &'a Namespace,
         found: &mut Vec<(SpaceId, &'a [Item])>,
     ) -> Checked<()> {
+        if CORE_TYPES.contains(&&*ns.name) {
+            return fail("E0508", ns.pos, format!("`{}` is a core type of the language and cannot be the name of a namespace", ns.name));
+        }
         if self.spaces[parent].child(&ns.name).is_some() {
-            return fail("E0454", ns.pos);
+            return fail("E0454", ns.pos, format!("there are two namespaces named `{}`", ns.path.join(".")));
         }
         let mut space = Space::new(ns.path.clone(), Some(parent));
         for item in &ns.items {
@@ -109,9 +135,16 @@ impl Checker {
         let mut aliases = Vec::new();
         for (space, items) in spaces {
             for item in *items {
-                let full = full_name(&self.spaces[*space].path, &item.name);
+                let name = &item.name;
+                let full = full_name(&self.spaces[*space].path, name);
+                if matches!(item.kind, ItemKind::Type(_) | ItemKind::Effect(_)) && RESERVED_TYPES.contains(&&**name) {
+                    return fail("E0415", item.pos, format!("`{name}` is a core type of the language and cannot be defined"));
+                }
                 let named = match &item.kind {
                     ItemKind::Type(value) => {
+                        if self.type_names.contains_key(name) {
+                            self.warn(item.pos, "W0003", format!("the type `{name}` hides the type `{name}` of the initial environment (the name refers to this definition)"));
+                        }
                         let (params, body) = type_params(value);
                         if is_sum(&body) {
                             let d = self.new_decl(full, params, true);
@@ -121,33 +154,41 @@ impl Checker {
                             let pos = body.pos;
                             let alias = Alias { params, body, space: *space, state: AliasState::Unread };
                             let id = self.aliases.add(alias);
-                            aliases.push((id, pos));
+                            aliases.push((id, name, pos));
                             NamedType::Alias(id)
                         }
                     }
                     ItemKind::Effect(arity) => NamedType::Known(self.new_effect(full, *arity)),
                     _ => continue,
                 };
-                if self.spaces[*space].types.insert(item.name.clone(), named).is_some() {
-                    return fail("E0419", item.pos);
+                if let NamedType::Known(TypeDef::Decl(d)) = named {
+                    self.decl_spaces.insert(d, *space);
+                }
+                if self.spaces[*space].types.insert(name.clone(), named).is_some() {
+                    return fail("E0419", item.pos, format!("the type `{name}` is defined twice in the same namespace"));
                 }
             }
+            self.warn_hidden_values(items);
         }
+        self.note_deprecated(spaces)?;
         for (space, items) in spaces {
             self.space = Some(*space);
             for item in *items {
                 let ItemKind::Declaration(ty) = &item.kind else { continue };
                 if self.spaces[*space].values.contains_key(&item.name) {
-                    return fail("E0507", item.pos);
+                    let (space, name) = (self.spaces[*space].path.join("."), &item.name);
+                    return fail("E0507", item.pos, format!("in the namespace `{space}`, `{name}` is declared twice"));
                 }
                 let ty = self.declaration(ty, item.pos)?;
-                if let Some(Entry::Group(outer)) = self.outer_value(*space, &item.name) {
+                let hidden = self.outer_value(*space, &item.name);
+                if let Some(Entry::Group(outer)) = hidden {
                     if self.types.same_shape(self.groups[outer].ty, ty) {
-                        return fail("E0476", item.pos);
+                        return fail("E0476", item.pos, format!("`{}`, a name with implementations, is already declared with the same type", item.name));
                     }
                 }
+                self.warn_hides(&item.name, item.pos, hidden);
                 let name = full_name(&self.spaces[*space].path, &item.name);
-                let group = self.groups.add(Group { name, ty, impls: Vec::new() });
+                let group = self.groups.add(Group { name, space: Some(*space), ty, impls: Vec::new() });
                 self.set_value(Some(*space), &item.name, Entry::Group(group));
             }
         }
@@ -155,8 +196,32 @@ impl Checker {
             self.space = Some(space);
             self.define_ctors(d, params, &body)?;
         }
-        for (id, pos) in aliases {
-            self.read_alias(id, pos)?;
+        for (id, name, pos) in aliases {
+            self.read_alias(name, id, pos)?;
+        }
+        Ok(())
+    }
+
+    /// The warnings for definitions with names of the prelude.
+    fn warn_hidden_values(&mut self, items: &[Item]) {
+        let mut seen = HashSet::new();
+        for item in items.iter().filter(|i| matches!(i.kind, ItemKind::Def { .. } | ItemKind::Declaration(_))) {
+            let name = &item.name;
+            let hides = !name.starts_with('#') && !matches!(self.values.get(name), None | Some(Entry::Group(_)));
+            if seen.insert(name) && hides {
+                self.warn(item.pos, "W0004", format!("the name `{name}` hides the name `{name}` of the initial environment (the name refers to this definition)"));
+            }
+        }
+    }
+
+    fn note_deprecated(&mut self, spaces: &[(SpaceId, &[Item])]) -> Checked<()> {
+        for (space, items) in spaces {
+            for item in *items {
+                let ItemKind::Deprecated(description) = &item.kind else { continue };
+                if self.deprecated.insert((*space, item.name.clone()), description.clone()).is_some() {
+                    return fail("E0456", item.pos, format!("`{}` is marked `deprecated` twice", item.name));
+                }
+            }
         }
         Ok(())
     }
@@ -177,7 +242,7 @@ impl Checker {
 
     /// Reads the annotations and the types of the implementations, and expands the right sides.
     fn collect(&mut self, spaces: &[(SpaceId, &[Item])]) -> Checked<Definitions> {
-        let mut found = Definitions { all: Vec::new(), implementations: Vec::new() };
+        let mut found = Definitions { all: Vec::new(), implementations: Vec::new(), reported: Vec::new() };
         for (space, items) in spaces {
             self.space = Some(*space);
             let mut annotations = HashMap::new();
@@ -187,27 +252,33 @@ impl Checker {
                     ItemKind::Annotation { ty, needs } => {
                         let scheme = Scheme { ty: self.annotation(ty)?, needs: Vec::new() };
                         if annotations.insert(&item.name, (Rc::new(scheme), needs, item.pos)).is_some() {
-                            return fail("E0440", item.pos);
+                            return fail("E0440", item.pos, format!("`{}` has two type annotations", item.name));
                         }
                     }
                     ItemKind::Def { .. } => {
                         if matches!(self.spaces[*space].values.get(&item.name), Some(Entry::Group(_))) {
-                            return fail("E0505", item.pos);
+                            return fail("E0505", item.pos, format!("`{0}` is declared with a hole, so write its implementations as `{0} @Type: ...`", item.name));
                         }
                         if !defined.insert(&item.name) {
-                            return fail("E0453", item.pos);
+                            let (space, name) = (self.spaces[*space].path.join("."), &item.name);
+                            return fail("E0453", item.pos, format!("in the namespace `{space}`, `{name}` is defined twice"));
                         }
                     }
                     _ => (),
                 }
             }
-            if let Some((_, (_, _, pos))) = annotations.iter().find(|(n, _)| !defined.contains(*n)) {
-                return fail("E0451", *pos);
+            let without_value = |i: &&Item| matches!(i.kind, ItemKind::Annotation { .. }) && !defined.contains(&i.name);
+            if let Some(Item { name, pos, .. }) = items.iter().find(without_value) {
+                return fail("E0451", *pos, format!("`{name}` has a type annotation but no binding of its value (write the value as another binding `{name}: ...`; a hole like `_a` in the type declares per-type implementations)"));
             }
+            let path = self.spaces[*space].path.clone();
+            let types = items.iter().filter(|i| matches!(i.kind, ItemKind::Type(_)));
+            found.reported.extend(types.map(|i| Reported::Type(full_name(&path, &i.name))));
             for item in *items {
                 match &item.kind {
                     ItemKind::Implementation { ty, value, conditional, .. } => {
                         let implementation = self.collect_implementation(*space, item, ty, value, *conditional)?;
+                        found.reported.push(Reported::Implementation(implementation.id));
                         found.implementations.push(implementation);
                     }
                     ItemKind::Def { value, generated } => {
@@ -215,9 +286,12 @@ impl Checker {
                         let marked = annotation.as_ref().is_some_and(|(scheme, _)| self.has_inside(scheme.ty));
                         let value = if marked { self.mark_coercions(value) } else { value.clone() };
                         let value = self.expand_definition(&value)?;
-                        let name = full_name(&self.spaces[*space].path, &item.name);
+                        if !item.name.starts_with('#') {
+                            self.warn_hides(&item.name, item.pos, self.outer_value(*space, &item.name));
+                        }
+                        let name = full_name(&path, &item.name);
                         let ctor = self.ctors.get(&name).filter(|c| c.sum.path.is_some()).cloned();
-                        let ctor = ctor.map(|c| self.ctor_code(&c));
+                        let ctor = ctor.map(|c| self.ctor_code(&c, item.pos));
                         let entry = match &annotation {
                             Some((scheme, _)) => Entry::Annotated(scheme.clone()),
                             None => Entry::Undecided,
@@ -227,7 +301,13 @@ impl Checker {
                         let short_name = item.name.clone();
                         let plain = Plain { name, pos: item.pos, value, slot, ctor, space: Some(*space), short_name };
                         let annotation = annotation.map(|(scheme, needs)| (scheme, needs.clone()));
+                        found.reported.push(Reported::Definition(found.all.len()));
                         found.all.push(Definition { plain, generated: *generated, annotation });
+                    }
+                    ItemKind::Declaration(_) => {
+                        if let Some(Entry::Group(g)) = self.spaces[*space].values.get(&item.name) {
+                            found.reported.push(Reported::Declaration(*g));
+                        }
                     }
                     _ => (),
                 }
@@ -236,8 +316,7 @@ impl Checker {
         Ok(found)
     }
 
-    /// `name @Type: value`. That it is written with its type or with its name (the rule against orphans) is not
-    /// checked yet.
+    /// `name @Type: value`.
     fn collect_implementation(
         &mut self,
         space: SpaceId,
@@ -247,6 +326,7 @@ impl Checker {
         conditional: bool,
     ) -> Checked<UserImplementation> {
         let name = &item.name;
+        let shown = from_root(name);
         let entry = if name.contains('.') && after(PRELUDE, name).is_none() {
             self.value_at(name, item.pos)?.map(|found| found.entry)
         } else {
@@ -254,15 +334,48 @@ impl Checker {
         };
         let group = match entry {
             Some(Entry::Group(g)) => g,
-            None if name.contains('.') => return fail("E0447", item.pos),
-            _ => return fail("E0477", item.pos),
+            None if name.contains('.') => return fail("E0447", item.pos, format!("the name `{shown}` is not defined")),
+            _ => {
+                let example = last_part(shown);
+                return fail("E0477", item.pos, format!("`{shown}` is not a name with per-type implementations (declare it with a hole, like `{example}: _a -> Text`)"));
+            }
         };
         let value = self.expand_definition(value)?;
         let ty = self.implementation_type(group, ty, item.pos)?;
-        self.check_overlap(group, ty, item.pos)?;
-        let slot = self.slots.add(format!("{} @{}", after(ROOT, name).unwrap_or(name), self.types.show(ty)));
+        self.check_place(space, group, shown, ty, item.pos)?;
+        self.check_overlap(group, shown, ty, item.pos)?;
+        let slot = self.slots.add(format!("{shown} @{}", self.types.show(ty)));
         let id = self.new_implementation(group, ty, slot);
-        Ok(UserImplementation { id, group, value, space, conditional })
+        Ok(UserImplementation { id, group, name: shown.into(), value, space, conditional })
+    }
+
+    /// An implementation is written with its type or with the declaration of its name, so that a program cannot have
+    /// different ones in different places.
+    fn check_place(&mut self, space: SpaceId, group: GroupId, name: &str, ty: TypeId, pos: Pos) -> Checked<()> {
+        let is_inside = |c: &Self, s: SpaceId| c.spaces[space].path.starts_with(&c.spaces[s].path);
+        let declared = self.groups[group].ty;
+        if self.groups[group].space.is_some_and(|s| is_inside(self, s)) {
+            return Ok(());
+        }
+        let types = self.trial(|c| {
+            let (declaration, implemented) = (c.instantiate_type(declared), c.instantiate_type(ty).ty);
+            c.types.unify(declaration.ty, implemented).expect("an implementation has the type of its declaration");
+            let mut shown = Vec::new();
+            for (_, t) in declaration.vars.iter().filter(|(g, _)| c.types.is_hole(*g)).copied().collect::<Vec<_>>() {
+                match c.types.view(t) {
+                    Type::Con(d, _) if c.decl_spaces.get(&d).is_some_and(|s| is_inside(c, *s)) => return None,
+                    _ => shown.push(c.types.show(t)),
+                }
+            }
+            Some(shown)
+        });
+        let Some(types) = types else { return Ok(()) };
+        let written = types.iter().map(|t| match t.contains(' ') && !t.starts_with(['(', '[']) {
+            true => format!("({t})"),
+            false => t.clone(),
+        });
+        let (written, types) = (written.collect::<Vec<_>>().join(" @"), types.join("` or `"));
+        fail("E0506", pos, format!("orphan implementation: `{name} @{written}` must be written in the namespace that defines `{types}`, or in the one that declares `{name}` (or inside them)"))
     }
 
     /// `derive <` makes `compare` too. It is dropped if the type of a field has no `compare`, which can make others
@@ -328,13 +441,14 @@ impl Checker {
                 let Some((scheme, declared)) = &d.annotation else { continue };
                 let Plain { name, value, slot, ctor, space, short_name, .. } = d.plain.clone();
                 self.space = space;
-                let annotated = Annotated { name, scheme: scheme.clone(), declared, value, slot, ctor };
+                let short = Some(short_name.clone());
+                let annotated = Annotated { name, short_name: short, scheme: scheme.clone(), declared, value, slot, ctor };
                 let def = self.check_annotated(&annotated)?;
                 self.set_value(space, &short_name, Entry::Def(def));
             }
             for i in &found.implementations {
                 self.space = Some(i.space);
-                self.check_implementation(i.id, &i.value)?;
+                self.check_implementation(i.id, &i.name, &i.value)?;
             }
             self.current.level = Level::DEFINITION;
             for i in &found.implementations {
@@ -407,39 +521,114 @@ impl Checker {
         tests
     }
 
+    fn report(&mut self, found: &Definitions) -> Vec<(Name, String)> {
+        let mut report = Vec::new();
+        for r in &found.reported {
+            report.push(match r {
+                Reported::Type(name) => (name.clone(), "Type".to_string()),
+                Reported::Declaration(g) => {
+                    let Group { name, ty, .. } = self.groups[*g].clone();
+                    (name, self.types.show(ty) + "   ;; declaration")
+                }
+                Reported::Implementation(id) => {
+                    let Some(i) = found.implementations.iter().find(|i| i.id == *id) else { continue };
+                    let scheme = self.impls[*id].scheme.clone();
+                    (self.groups[i.group].name.clone(), self.show_scheme(&scheme) + "   ;; implementation")
+                }
+                Reported::Definition(i) => {
+                    let Some(def) = self.def_of(&found.all[*i].plain) else { continue };
+                    if def.name.contains('#') {
+                        continue;
+                    }
+                    (def.name.clone(), self.show_scheme(&def.scheme))
+                }
+            });
+        }
+        report
+    }
+
+    /// A type, and the implementations that a definition needs, for `rana check`.
+    fn show_scheme(&mut self, scheme: &Scheme) -> String {
+        let (ty, needs) = self.show_needs(scheme);
+        if needs.is_empty() { ty } else { format!("{ty}   ;; required implementations: {needs}") }
+    }
+
+    fn show_needs(&mut self, scheme: &Scheme) -> (String, String) {
+        let mut names = Names::default();
+        let ty = self.types.show_with(scheme.ty, &mut names);
+        let needs = scheme.needs.iter();
+        let needs: Vec<_> = needs
+            .map(|(g, t)| format!("{}: {}", self.groups[*g].name, self.types.show_with(*t, &mut names)))
+            .collect();
+        (ty, needs.join(", "))
+    }
+
+    /// The warnings by place. The rounds of the check find the same ones again.
+    fn sort_warnings(&mut self) {
+        let sources = &self.sources;
+        self.warnings.sort_by(|a, b| {
+            let key = |w: &'_ Warning| (sources[w.pos.source].clone(), w.pos.offset, w.code);
+            key(a).cmp(&key(b)).then_with(|| a.msg.cmp(&b.msg))
+        });
+        self.warnings.dedup();
+    }
+
     // ---- the entry ----
 
     /// An entry is a computation that is run, a function that handles requests, or a value that is shown.
     fn check_entry(&mut self, name: &Name, pos: Pos, all: &[Definition], outcome: &mut Outcome) -> Checked<()> {
         let written = Expr::var(format!("{ROOT}{name}"), pos);
         let found = all.iter().find(|d| d.plain.name == *name);
-        let Some((d, def)) = found.and_then(|d| Some((d, self.def_of(&d.plain)?))) else { return fail("E0458", pos) };
+        let Some((d, def)) = found.and_then(|d| Some((d, self.def_of(&d.plain)?))) else {
+            return fail("E0458", pos, format!("the entry `{name}` is not defined (write the full name, like `Main.main`)"));
+        };
         let def_pos = if d.annotation.is_some() { d.plain.value.pos } else { d.plain.pos };
         self.space = Some(self.root);
         let ty = self.instantiate(Level::TOP, &def.scheme).ty;
 
         if self.is_request_handler(ty) {
-            return self.check_server(&written, def_pos, outcome);
+            return self.check_server(name, &written, def_pos, outcome);
         }
         if !def.scheme.needs.is_empty() {
-            return fail("E0459", pos);
+            let needs = self.show_needs(&def.scheme).1;
+            return fail("E0459", pos, format!("type variables remain in the entry `{name}`, so implementations cannot be selected (required: {needs})"));
         }
         outcome.entry = Some(def.slot.clone());
         match self.types.view(ty) {
             Type::Con(d, args) if d == self.builtin.eff && args.len() == 2 => {
-                let left = self.effects_left(args[0], def_pos, "E0540")?;
-                if left.fails || left.random {
-                    outcome.entry = Some(self.handle_left(&written, left, false, "#main-entry", def_pos)?);
+                let left = self.effects_left(name, args[0], def_pos, false)?;
+                if left.needs_handler() {
+                    outcome.entry = Some(self.handle_left(name, &written, left, false, "#main-entry", def_pos)?);
                 }
             }
-            _ => match self.entry_code(&Expr::app(Expr::var("#prelude.inspect", pos), vec![written], pos)) {
-                Ok(code) => outcome.inspect = Some(self.add_code("#main-inspect", code)),
-                Err(_) if matches!(self.types.view(ty), Type::Fun(..)) => return fail("E0545", pos),
-                Err(_) if !self.types.free_vars(ty).is_empty() => return fail("E0460", pos),
-                Err(_) => return fail("E0545", pos),
-            },
+            node => {
+                outcome.inspect = self.inspect_code(name);
+                if outcome.inspect.is_none() {
+                    let shown = self.types.show(ty);
+                    if !matches!(node, Type::Fun(..)) && !self.types.free_vars(ty).is_empty() {
+                        return fail("E0460", pos, format!("the type `{shown}` of the entry `{name}` is not decided, so it cannot be printed (write a type annotation or `@`)"));
+                    }
+                    return fail("E0545", pos, format!("the entry `{name}` has the type `{shown}`, which is neither `Eff {{Io}} a` nor a type with `inspect`"));
+                }
+            }
         }
         Ok(())
+    }
+
+    /// The code that shows the value of the entry, if its type has `inspect`. It has no place in the program.
+    fn inspect_code(&mut self, name: &Name) -> Option<Name> {
+        self.sources.push("<main>".into());
+        let pos = Pos { source: self.sources.len() - 1, offset: 0 };
+        let entry = Expr::var(format!("{ROOT}{name}"), pos);
+        let warnings = self.warnings.len();
+        match self.entry_code(&Expr::app(Expr::var("#prelude.inspect", pos), vec![entry], pos)) {
+            Ok(code) => Some(self.add_code("#main-inspect", code)),
+            Err(_) => {
+                self.end_definition();
+                self.warnings.truncate(warnings);
+                None
+            }
+        }
     }
 
     /// The code of an expression made for the entry. No type may be left open in it.
@@ -472,7 +661,13 @@ impl Checker {
     }
 
     /// The entry is used at `Request -> Eff {..} Response`.
-    fn check_server(&mut self, written: &ExprRef, def_pos: Pos, outcome: &mut Outcome) -> Checked<()> {
+    fn check_server(
+        &mut self,
+        name: &Name,
+        written: &ExprRef,
+        def_pos: Pos,
+        outcome: &mut Outcome,
+    ) -> Checked<()> {
         let pos = written.pos;
         let [request, response] = ["Request", "Response"].map(|n| self.prelude_decl(n).expect("a type of the prelude"));
         self.begin_definition();
@@ -482,15 +677,16 @@ impl Checker {
         let expected = self.types.fun(request, computation);
         let (ty, code) = self.infer(written)?;
         if self.types.unify(ty, expected).is_err() {
-            return fail("E0571", pos);
+            let ty = self.types.show(ty);
+            return fail("E0571", pos, format!("the entry `{name}` has the type `{ty}`; the handler of a server has the type `Request -> Eff {{..}} Response`"));
         }
         self.finish_applications()?;
         let pending = std::mem::take(&mut self.current.pending);
         self.select_all(&pending, &Deferrable::None, None)?;
-        let left = self.effects_left(row, def_pos, "E0572")?;
+        let left = self.effects_left(name, row, def_pos, true)?;
         self.end_definition();
-        let slot = if left.fails || left.random {
-            self.handle_left(written, left, true, "#server-entry", def_pos)?
+        let slot = if left.needs_handler() {
+            self.handle_left(name, written, left, true, "#server-entry", def_pos)?
         } else {
             self.add_code("#server-entry", code)
         };
@@ -500,32 +696,39 @@ impl Checker {
     }
 
     /// The effects that an entry leaves to the host: only Io, Http, Fail and Random are allowed.
-    fn effects_left(&mut self, row: TypeId, pos: Pos, not_allowed: &'static str) -> Checked<EffectsLeft> {
+    fn effects_left(&mut self, name: &str, row: TypeId, pos: Pos, is_server: bool) -> Checked<EffectsLeft> {
         let (effects, tail) = self.types.split_row(row);
         if self.types.is_var(tail) {
             let empty = self.types.add(Type::EmptyRow);
             self.types.unify(tail, empty).expect("a variable");
         }
-        let mut left = EffectsLeft { fails: false, random: false };
+        let mut left = EffectsLeft { fails: Vec::new(), random: false };
         for l in effects {
-            let Type::Con(d, _) = self.types.view(l) else { return fail(not_allowed, pos) };
-            if self.prelude_decl("Fail") == Some(d) {
-                left.fails = true;
-            } else if self.prelude_decl("Random") == Some(d) {
-                left.random = true;
-            } else if d != self.builtin.io && self.prelude_decl("Http") != Some(d) {
-                return fail(not_allowed, pos);
+            match self.types.view(l) {
+                Type::Con(d, args) if self.prelude_decl("Fail") == Some(d) => left.fails.push(args[0]),
+                Type::Con(d, _) if self.prelude_decl("Random") == Some(d) => left.random = true,
+                Type::Con(d, _) if d == self.builtin.io || self.prelude_decl("Http") == Some(d) => (),
+                _ => {
+                    let effect = self.types.show(l);
+                    let allowed = "an entry may leave only `Io`, `Http`, `Fail e` and `Random` (handle the others with `handle`)";
+                    return if is_server {
+                        fail("E0572", pos, format!("the entry `{name}` of a server can raise the effect `{effect}`; {allowed}"))
+                    } else {
+                        fail("E0540", pos, format!("the entry `{name}` can raise the effect `{effect}`, which is not handled; {allowed}"))
+                    };
+                }
             }
         }
         match self.types.view(tail) {
             Type::EmptyRow => Ok(left),
-            _ => fail("E0541", pos),
+            _ => fail("E0541", pos, format!("the effects of the entry `{name}` are not known (write its type, like `{name}: Io Unit`)")),
         }
     }
 
     /// The entry with the effects Random and Fail handled by functions of the prelude.
     fn handle_left(
         &mut self,
+        name: &str,
         written: &ExprRef,
         left: EffectsLeft,
         is_server: bool,
@@ -540,7 +743,7 @@ impl Checker {
         if left.random {
             e = Expr::app(Expr::var("#prelude.Random.with-io", pos), vec![e], pos);
         }
-        if left.fails {
+        if !left.fails.is_empty() {
             e = Expr::app(Expr::var("#prelude.#entry-fail", pos), vec![e], pos);
         }
         if is_server {
@@ -548,7 +751,11 @@ impl Checker {
         }
         match self.entry_code(&e) {
             Ok(code) => Ok(self.add_code(slot, code)),
-            Err(e) if left.fails && e.code.starts_with("E046") => fail("E0575", def_pos),
+            Err(e) if !left.fails.is_empty() && e.code.starts_with("E046") => {
+                let failures: Vec<_> = left.fails.iter().map(|t| self.types.show(*t)).collect();
+                let e = failures.join(" ");
+                fail("E0575", def_pos, format!("the entry `{name}` can leave the effect `Fail {e}`, but `{e}` has no `inspect`, which shows the failure (derive it with `derive inspect`, or handle the failure with `handle`, such as `Fail.catch`)"))
+            }
             Err(e) => Err(e),
         }
     }
@@ -556,8 +763,14 @@ impl Checker {
 
 type Fingerprint = (Vec<GroupId>, Vec<Shape>);
 
-#[derive(Clone, Copy)]
 struct EffectsLeft {
-    fails: bool,
+    /// the types e of the effects `Fail e`
+    fails: Vec<TypeId>,
     random: bool,
+}
+
+impl EffectsLeft {
+    fn needs_handler(&self) -> bool {
+        self.random || !self.fails.is_empty()
+    }
 }

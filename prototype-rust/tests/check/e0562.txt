@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0562	type error	`List.filter` is not part of Ranuncula 0.16 (use `filter`)	e0562.rana	37

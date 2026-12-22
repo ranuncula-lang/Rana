@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0470	type error	`show`: the implementation `List Num -> Text` overlaps with the implementation `List a -> Text` (see the reference section on coherence)	e0470.rana	74

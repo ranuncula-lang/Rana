@@ -42,6 +42,12 @@ impl Q {
         Q { n, d }
     }
 
+    /// The number written as `12` or `-1/3`.
+    pub fn exact(s: &str) -> Option<Q> {
+        let (n, d) = s.split_once('/').unwrap_or((s, "1"));
+        Some(Q::new(n.parse().ok()?, d.parse().ok()?))
+    }
+
     pub fn is_int(&self) -> bool {
         self.d.is_one()
     }

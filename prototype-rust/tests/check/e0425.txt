@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0425	type error	`f` uses `inspect` for the type variable `a`, so its annotation needs `where a has inspect`	e0425.rana	48

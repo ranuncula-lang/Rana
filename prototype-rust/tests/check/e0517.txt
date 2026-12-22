@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0517	type error	`#record(`: the constructor `A` is missing the field `y`	e0517.rana	75

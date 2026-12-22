@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0565	type error	`Main.conv`: the types of its holes are not all decided here (the type is `Num -> _b`); write them with `@`, such as `conv @T1 @T2`, or write the type of the argument (`(x Num)` in the parameters of the lambda)	e0565.rana	79

@@ -93,8 +93,8 @@ pub fn check_cycle(name: &Name, value: &Expr, pos: Pos) -> Checked<()> {
     };
     match is_value {
         true => Ok(()),
-        false if name.starts_with('#') => fail("E0531", pos),
-        false => fail("E0530", pos),
+        false if name.starts_with('#') => fail("E0531", pos, r"the right side of this destructuring refers to the names it binds, directly or through other bindings (only a right side starting with `\`, a constructor application or a list literal can refer to itself)"),
+        false => fail("E0530", pos, format!(r"`{name}` refers to itself, directly or through other bindings, but its right side does not start with `\`, a constructor application or a list literal")),
     }
 }
 

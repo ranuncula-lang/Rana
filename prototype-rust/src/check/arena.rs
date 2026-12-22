@@ -55,6 +55,10 @@ impl<I: Id, T> Arena<I, T> {
         self.items.truncate(first.index());
     }
 
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        self.items.iter()
+    }
+
     pub fn len(&self) -> usize {
         self.items.len()
     }

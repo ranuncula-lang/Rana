@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0404	type error	the type of the definition of `f` does not match its annotation: the annotation `Num -> Maybe Num` and the definition `Num -> Num` do not match (a sum type value definition must return the result type r of the arm call as is)	e0404b.rana	55

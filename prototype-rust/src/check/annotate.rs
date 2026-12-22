@@ -29,6 +29,8 @@ pub enum AliasState {
     Read(TypeDef),
 }
 
+const NOT_AN_ARROW: &str = "`->` needs an argument type and a return type";
+
 /// Which variables a type expression may have.
 pub enum Context {
     /// type variables, new ones at this level
@@ -48,21 +50,21 @@ impl Checker {
         let (f, args) = match &e.kind {
             ExprKind::Var(name) => return self.read_name(name, e.pos, cx, partial),
             ExprKind::App(f, args) => (f, args),
-            _ => return fail("E0413", e.pos),
+            _ => return invalid(e.pos),
         };
-        let Some(name) = f.as_var() else { return fail("E0413", e.pos) };
+        let Some(name) = f.as_var() else { return invalid(e.pos) };
         match &**name {
             "#ann" if args.len() == 1 => self.read_applied(&args[0], cx, partial),
-            "#has" => self.has_type(args),
+            "#has" => self.has_type(args, e.pos),
             "#row" => self.read_row(args, e.pos, cx),
             "->" => {
                 let types = self.read_types(args, cx)?;
                 match types.split_last() {
                     Some((result, params)) if !params.is_empty() => Ok(self.types.functions(params, *result)),
-                    _ => fail("E0411", e.pos),
+                    _ => fail("E0411", e.pos, NOT_AN_ARROW),
                 }
             }
-            "Sum" | "Fields" => fail("E0438", e.pos),
+            "Sum" | "Fields" => fail("E0438", e.pos, format!("`{name}` is not a type that can be written")),
             _ if is_type_name(name) => {
                 let args = self.read_types(args, cx)?;
                 self.apply_type(name, &args, e.pos, partial)
@@ -75,7 +77,7 @@ impl Checker {
                 }
                 Ok(t)
             }
-            _ => fail("E0413", e.pos),
+            _ => invalid(e.pos),
         }
     }
 
@@ -87,20 +89,22 @@ impl Checker {
         if let Some(k) = parameter_number(name) {
             return match cx {
                 Context::Definition(n) if k <= *n => Ok(self.types.add(Type::Param(k - 1))),
-                Context::Definition(_) => fail("E0409", pos),
-                Context::Annotation(..) => fail("E0430", pos),
+                Context::Definition(_) => fail("E0409", pos, format!("there is no argument for `{name}`")),
+                Context::Annotation(..) => fail("E0430", pos, "a type parameter cannot be used here"),
             };
         }
         match &**name {
-            "Sum" | "Fields" => fail("E0438", pos),
-            "->" => fail("E0411", pos),
+            "Sum" | "Fields" => fail("E0438", pos, format!("`{name}` is not a type that can be written")),
+            "->" => fail("E0411", pos, NOT_AN_ARROW),
             _ if is_type_name(name) => self.apply_type(name, &[], pos, partial),
             _ => self.type_var(name, pos, cx),
         }
     }
 
     fn type_var(&mut self, name: &Name, pos: Pos, cx: &mut Context) -> Checked<TypeId> {
-        let Context::Annotation(level, vars) = cx else { return fail("E0412", pos) };
+        let Context::Annotation(level, vars) = cx else {
+            return fail("E0412", pos, format!("the type variable `{name}` cannot be used here"));
+        };
         if &**name == "_" {
             return Ok(self.types.fresh(*level));
         }
@@ -114,35 +118,37 @@ impl Checker {
 
     /// `{(Fail e) Io ..r}`: the effects and the tail.
     fn read_row(&mut self, items: &[ExprRef], pos: Pos, cx: &mut Context) -> Checked<TypeId> {
-        let Some((tail, effects)) = items.split_last() else { return fail("E0413", pos) };
+        let Some((tail, effects)) = items.split_last() else { return invalid(pos) };
         let tail = match tail.as_var() {
             Some(n) if &**n == "#closed" => self.types.add(Type::EmptyRow),
             _ => self.read_type(tail, cx)?,
         };
         let mut labels = Vec::new();
-        let mut decls = Vec::new();
+        let mut decls: Vec<DeclId> = Vec::new();
         for item in effects {
             let (name, args): (_, &[ExprRef]) = match &item.kind {
                 ExprKind::Var(n) => (n, &[]),
                 ExprKind::App(f, args) if f.as_var().is_some() => (f.as_var().expect("a name"), args),
-                _ => return fail("E0534", item.pos),
+                _ => return fail("E0534", item.pos, "write an effect name in an effect row"),
             };
             let decl = match self.type_named(name, item.pos)? {
                 Some(TypeDef::Decl(d)) if self.effects.contains(&d) => d,
                 // `Io` alone is the alias `Io a`; in a row it is the effect
                 Some(TypeDef::Alias(..)) if &**name == "Io" || &**name == "#prelude.Io" => self.builtin.io,
-                Some(_) => return fail("E0535", item.pos),
-                None => return fail("E0536", item.pos),
+                Some(_) => return fail("E0535", item.pos, format!("`{name}` is a type, not an effect (an effect row holds effects such as `Io` and `Fail e`)")),
+                None => return fail("E0536", item.pos, format!("the effect `{name}` is not defined")),
             };
-            if args.len() != self.types.decls[decl].arity {
-                return fail("E0537", item.pos);
+            let arity = self.types.decls[decl].arity;
+            if args.len() != arity {
+                return fail("E0537", item.pos, format!("the effect `{name}` takes {arity} arguments ({} given)", args.len()));
             }
             let args = self.read_types(args, cx)?;
             labels.push(self.types.con(decl, &args));
-            if decls.contains(&decl) {
-                return fail("E0538", pos);
-            }
             decls.push(decl);
+        }
+        if let Some((_, twice)) = decls.iter().enumerate().find(|(i, d)| decls[i + 1..].contains(d)) {
+            let name = &self.types.decls[*twice].name;
+            return fail("E0538", pos, format!("the effect `{name}` appears twice in an effect row"));
         }
         Ok(self.types.row(&labels, tail))
     }
@@ -155,7 +161,7 @@ impl Checker {
         if let Some(space) = self.space {
             match self.lookup_at(|s, n| s.types.get(n).copied(), space, name, pos)?.map(|f| f.item) {
                 Some(NamedType::Known(d)) => return Ok(Some(d)),
-                Some(NamedType::Alias(a)) => return self.read_alias(a, pos).map(Some),
+                Some(NamedType::Alias(a)) => return self.read_alias(name, a, pos).map(Some),
                 None if after(ROOT, name).is_some() => return Ok(None),
                 None => (),
             }
@@ -163,11 +169,11 @@ impl Checker {
         Ok(self.type_names.get(name).copied())
     }
 
-    pub fn read_alias(&mut self, id: AliasId, pos: Pos) -> Checked<TypeDef> {
+    pub fn read_alias(&mut self, name: &str, id: AliasId, pos: Pos) -> Checked<TypeDef> {
         let alias = self.aliases[id].clone();
         match alias.state {
             AliasState::Read(d) => Ok(d),
-            AliasState::Reading => fail("E0405", pos),
+            AliasState::Reading => fail("E0405", pos, format!("the alias `{name}` contains itself; define recursive types with `Sum`")),
             AliasState::Unread => {
                 self.aliases[id].state = AliasState::Reading;
                 let around = self.space.replace(alias.space);
@@ -182,24 +188,26 @@ impl Checker {
 
     fn apply_type(&mut self, name: &str, args: &[TypeId], pos: Pos, partial: bool) -> Checked<TypeId> {
         match self.type_named(name, pos)? {
-            None => fail("E0406", pos),
+            None => fail("E0406", pos, format!("the type `{}` is not defined{}", from_root(name), self.similar_type(name))),
             Some(TypeDef::Decl(d)) => {
-                let arity = self.types.decls[d].arity;
+                let Decl { name, arity, .. } = self.types.decls[d].clone();
                 if self.effects.contains(&d) {
-                    return fail("E0532", pos);
+                    return fail("E0532", pos, format!("`{name}` is an effect, not a type (write it in the effect row of `Eff`, like `Eff {{{name}}} a`)"));
                 }
                 if args.len() != arity && !(partial && args.len() < arity) {
-                    return fail("E0407", pos);
+                    return fail("E0407", pos, format!("the type `{name}` takes {arity} arguments ({} given)", args.len()));
                 }
                 if d == self.builtin.eff && !args.is_empty() {
                     match self.types.view(args[0]) {
                         Type::Row(..) | Type::EmptyRow | Type::Var(_) | Type::Rigid(_) => (),
-                        _ => return fail("E0533", pos),
+                        _ => return fail("E0533", pos, "the first argument of `Eff` is an effect row, like `{Io}` or `{(Fail e) ..r}`"),
                     }
                 }
                 Ok(self.types.con(d, args))
             }
-            Some(TypeDef::Alias(n, _)) if n != args.len() => fail("E0407", pos),
+            Some(TypeDef::Alias(n, _)) if n != args.len() => {
+                fail("E0407", pos, format!("the type `{name}` takes {n} arguments ({} given)", args.len()))
+            }
             Some(TypeDef::Alias(_, body)) => Ok(self.types.apply_params(body, args)),
         }
     }
@@ -215,7 +223,7 @@ impl Checker {
     pub fn declaration(&mut self, e: &Expr, pos: Pos) -> Checked<TypeId> {
         let t = self.annotation(e)?;
         if self.types.holes(t).is_empty() {
-            return fail("E0471", pos);
+            return fail("E0471", pos, "a declaration of a name with per-type implementations needs a hole like `_a`");
         }
         Ok(t)
     }
@@ -253,7 +261,9 @@ impl Checker {
         let declared = self.groups[group].ty;
         let holes = self.types.holes(declared);
         if holes.len() != types.len() {
-            return fail("E0563", pos);
+            let (name, n) = (&self.groups[group].name, holes.len());
+            let example = with_types_after_at(last_part(name), n);
+            return fail("E0563", pos, format!("the declaration of `{name}` has {n} kinds of holes, so its implementation is written with {n} types after `@` (`{example}: ...`)"));
         }
         let pairs: Vec<_> = holes.into_iter().zip(types).collect();
         for (hole, t) in &pairs {
@@ -263,7 +273,8 @@ impl Checker {
                 c.types.unify(place, t).is_ok()
             });
             if !fits {
-                return fail("E0428", pos);
+                let (t, name) = (self.types.show(*t), &self.groups[group].name);
+                return fail("E0428", pos, format!("the type `{t}` does not fit the hole of `{name}`"));
             }
         }
         Ok(self.types.substitute(declared, &pairs))
@@ -316,7 +327,11 @@ impl Checker {
     pub fn define_ctors(&mut self, d: DeclId, params: usize, body: &Expr) -> Checked<()> {
         let mut ctors = Vec::new();
         for c in body.args_of("Sum").unwrap_or_default() {
-            let fields = c.args_of("Fields").unwrap_or_default();
+            let fields = match c.args_of("Fields") {
+                Some(fields) => fields,
+                None if c.as_var().is_some_and(|n| &**n == "Fields") => &[],
+                None => return fail("E0439", c.pos, "invalid constructor"),
+            };
             ctors.push(self.read_types(fields, &mut Context::Definition(params))?);
         }
         self.types.decls[d].ctors = ctors;
@@ -348,19 +363,29 @@ impl Checker {
 
     /// The type `(has a b)`. The same names give the same type. It has the implementations it names itself, where
     /// the declaration allows it: they call the implementation packed in the value.
-    fn has_type(&mut self, items: &[ExprRef]) -> Checked<TypeId> {
+    fn has_type(&mut self, items: &[ExprRef], pos: Pos) -> Checked<TypeId> {
         let mut groups = Vec::new();
         for item in items {
-            let Some(name) = item.as_var() else { return fail("E0555", item.pos) };
-            let Some(g) = self.group_named(name) else { return fail("E0556", item.pos) };
+            let pos = item.pos;
+            let Some(name) = item.as_var() else {
+                return fail("E0555", pos, "write names after `has`, such as `(has inspect display)`");
+            };
+            let group = self.group_named(name);
+            let name = shown(name);
+            let Some(g) = group else {
+                return fail("E0556", pos, format!("`(has {name})`: `{name}` is not a name with per-type implementations"));
+            };
             if groups.contains(&g) {
-                return fail("E0557", item.pos);
+                return fail("E0557", pos, format!("`{name}` is written twice in `(has ...)`"));
             }
-            if self.types.holes(self.groups[g].ty).len() > 1 {
-                return fail("E0567", item.pos);
+            let declared = self.groups[g].ty;
+            if self.types.holes(declared).len() > 1 {
+                let ty = self.types.show(declared);
+                return fail("E0567", pos, format!("`{name}` cannot be listed in `(has ...)`: its declaration `{ty}` has two or more kinds of holes (A58)"));
             }
             if self.hole_argument(g).is_none() {
-                return fail("E0558", item.pos);
+                let ty = self.types.show(declared);
+                return fail("E0558", pos, format!("`{name}` cannot be listed in `(has ...)`: the hole of its declaration `{ty}` must be one whole argument, and must not be in the result or another argument"));
             }
             groups.push(g);
         }
@@ -375,24 +400,32 @@ impl Checker {
         let this = self.types.con(d, &[]);
         for (i, g) in groups.into_iter().enumerate() {
             if let Some(place) = self.hole_argument(g) {
-                self.add_has_implementation(g, i, &name, this, place);
+                self.add_has_implementation(g, i, &name, this, place, pos);
             }
         }
         Ok(this)
     }
 
     /// The implementation of group `g` (number `i` of the type) for the type `this` itself.
-    fn add_has_implementation(&mut self, g: GroupId, i: usize, name: &str, this: TypeId, place: HoleArgument) {
+    fn add_has_implementation(
+        &mut self,
+        g: GroupId,
+        i: usize,
+        name: &str,
+        this: TypeId,
+        place: HoleArgument,
+        pos: Pos,
+    ) {
         let ty = self.types.substitute(self.groups[g].ty, &[(place.hole, this)]);
         let slot = self.slots.add(format!("{} @{name}", self.groups[g].name));
         let params: Vec<_> = (0..place.count).map(|_| self.new_local()).collect();
         let get = |field: usize| -> CoreRef {
-            let value = Core::Local(params[place.index]).into();
-            Core::App(Core::Prim(format!("#has-get:{field}").into()).into(), vec![value]).into()
+            let value = Core::Local(params[place.index], pos).into();
+            Core::prim(format!("#has-get:{field}"), vec![value], pos)
         };
         let args = params.iter().enumerate();
-        let args = args.map(|(j, p)| if j == place.index { get(0) } else { Core::Local(*p).into() }).collect();
-        let body = Core::App(get(i + 1), args);
+        let args = args.map(|(j, p)| if j == place.index { get(0) } else { Core::Local(*p, pos).into() }).collect();
+        let body = Core::App(get(i + 1), args, pos);
         self.slots.code.insert(slot.clone(), Core::Lam(params, body.into()).into());
         self.new_implementation(g, ty, slot);
     }
@@ -418,12 +451,24 @@ struct HoleArgument {
 fn not_a_variable(ty: &Expr) -> Checked<()> {
     let head = match &ty.kind {
         ExprKind::App(f, _) => f,
-        _ => return if ty.as_var().is_some_and(|n| !is_type_name(n)) { fail("E0424", ty.pos) } else { Ok(()) },
+        _ => ty,
     };
-    if head.as_var().is_some_and(|n| !is_type_name(n)) {
-        return fail("E0424", head.pos);
+    match head.as_var() {
+        Some(n) if !is_type_name(n) => {
+            fail("E0424", head.pos, format!("`@` takes a type, not the type variable `{n}`"))
+        }
+        _ => Ok(()),
     }
-    Ok(())
+}
+
+fn invalid<T>(pos: Pos) -> Checked<T> {
+    fail("E0413", pos, "invalid type expression")
+}
+
+/// `name @T1 @T2`, for the errors about a name with several kinds of holes.
+pub fn with_types_after_at(name: &str, holes: usize) -> String {
+    let types: Vec<_> = (1..=holes).map(|i| format!("@T{i}")).collect();
+    format!("{name} {}", types.join(" "))
 }
 
 /// The number of parameters and the body of a type definition.

@@ -1,6 +1,7 @@
 //! Top-level definitions: with an annotation, without one, and implementations.
 
 use super::core::*;
+use super::names::last_part;
 use super::select::Deferrable;
 use super::state::*;
 use super::tree::*;
@@ -11,6 +12,8 @@ use std::rc::Rc;
 pub struct Annotated<'a> {
     /// the full name
     pub name: Name,
+    /// the name inside its namespace; None in the prelude
+    pub short_name: Option<Name>,
     pub scheme: Rc<Scheme>,
     /// the implementations that `where` names
     pub declared: &'a [Where],
@@ -18,6 +21,13 @@ pub struct Annotated<'a> {
     pub slot: Name,
     /// the code of a constructor, used instead of the inferred one
     pub ctor: Option<CoreRef>,
+}
+
+impl Annotated<'_> {
+    /// The name inside its namespace. In the prelude, that is the whole name.
+    fn short_name(&self) -> &str {
+        self.short_name.as_deref().unwrap_or(&self.name)
+    }
 }
 
 /// A definition without annotation.
@@ -38,13 +48,13 @@ impl Checker {
     pub fn check_annotated(&mut self, d: &Annotated) -> Checked<Rc<Def>> {
         for (name, pos) in d.declared.iter().flat_map(|w| &w.names) {
             if self.group_named(name).is_some_and(|g| self.types.holes(self.groups[g].ty).len() > 1) {
-                return fail("E0566", *pos);
+                return fail("E0566", *pos, format!("`where ... has {name}`: `{name}` has two or more kinds of holes, so it cannot be a constraint (A58)"));
             }
         }
         self.begin_definition();
         // inside a definition of the prelude, a use of its name waits like one of a name with implementations: which
         // dictionary arguments it takes is known at the end. (In a program it is known from the round before.)
-        let group = self.groups.add(Group { name: d.name.clone(), ty: d.scheme.ty, impls: Vec::new() });
+        let group = self.groups.add(Group { name: d.name.clone(), space: None, ty: d.scheme.ty, impls: Vec::new() });
         let tentative = self.tentative.add(Tentative { group, uses: Vec::new() });
         if self.space.is_none() {
             self.set_value(None, &d.name, Entry::Tentative(tentative));
@@ -53,19 +63,21 @@ impl Checker {
         let pairs = self.fix(&generics);
         let annotation = self.types.substitute(d.scheme.ty, &pairs);
         let (ty, code) = self.infer(&d.value)?;
-        self.annotation_at(annotation, ty, d.value.pos)?;
+        let name = d.short_name();
+        let what = format_args!("the type of the definition of `{name}` does not match its annotation");
+        self.annotation_at(annotation, ty, d.value.pos, what)?;
         self.finish_applications()?;
 
         let self_uses = self.tentative[tentative].uses.clone();
         for u in &self_uses {
             self.placeholders[*u].is_self = true;
             let Placeholder { ty, pos, .. } = self.placeholders[*u];
-            self.unify_at(ty, annotation, pos)?;
+            self.unify_at(ty, annotation, pos, format_args!("the types of the recursive uses of `{name}` do not match"))?;
         }
         let pending = std::mem::take(&mut self.current.pending);
         let rigids = pairs.iter().map(|(_, r)| *r).collect();
         let arguments = self.select_all(&pending, &Deferrable::Rigid(rigids), None)?;
-        self.check_declared(d.declared, &arguments, d.value.pos)?;
+        self.check_declared(name, d.declared, &arguments, d.value.pos)?;
 
         let back: Vec<_> = pairs.iter().map(|(g, r)| (*r, *g)).collect();
         let needs: Vec<_> = arguments.iter().map(|(g, t)| (*g, self.types.substitute(*t, &back))).collect();
@@ -94,20 +106,22 @@ impl Checker {
         }
         self.finish_applications()?;
         for ((d, own), ty) in group.iter().zip(&own).zip(&types) {
-            self.unify_at(self.own[*own].ty, *ty, d.value.pos)?;
+            let what = format_args!("the types of the recursive uses of `{}` do not match (a recursive function that takes a sum type value needs a type annotation)", d.short_name);
+            self.unify_at(self.own[*own].ty, *ty, d.value.pos, what)?;
         }
         let pending = std::mem::take(&mut self.current.pending);
         let needs = self.select_all(&pending, &Deferrable::Generalized, None)?;
 
         let needed_types = needs.iter().map(|(_, t)| *t);
-        let all: Vec<_> = types.iter().copied().chain(needed_types.clone()).collect();
+        let all: Vec<_> = types.iter().copied().chain(needed_types).collect();
         self.close_rows(&all);
         for ty in &types {
             self.types.generalize(*ty, Level::TOP);
         }
-        for ty in needed_types {
-            if self.types.free_vars(ty).iter().any(|v| !self.types.is_generic(*v)) {
-                return fail("E0468", group[0].pos);
+        for (needed, ty) in &needs {
+            if self.types.free_vars(*ty).iter().any(|v| !self.types.is_generic(*v)) {
+                let (name, ty) = (&self.groups[*needed].name, self.types.show(*ty));
+                return fail("E0468", group[0].pos, format!("`{name}`: the type `{ty}` is ambiguous, so no implementation can be selected (write `{} @Type` to choose one)", last_part(name)));
             }
         }
         let mut defs = Vec::new();
@@ -156,11 +170,13 @@ impl Checker {
     }
 
     /// Every implementation that the body needs for a type variable must be named in `where`.
-    fn check_declared(&mut self, declared: &[Where], arguments: &[Need], pos: Pos) -> Checked<()> {
+    fn check_declared(&mut self, name: &str, declared: &[Where], arguments: &[Need], pos: Pos) -> Checked<()> {
         let mut allowed = Vec::new();
         for w in declared {
             for (name, pos) in &w.names {
-                let Some(group) = self.group_named(name) else { return fail("E0426", *pos) };
+                let Some(group) = self.group_named(name) else {
+                    return fail("E0426", *pos, format!("`where ... has {name}`: `{name}` is not a name with per-type implementations"));
+                };
                 allowed.push((w.var.clone(), group));
             }
         }
@@ -180,8 +196,9 @@ impl Checker {
                     _ => None,
                 }
             });
-            if var.is_some_and(|v| !allowed.contains(&(v, *group))) {
-                return fail("E0425", pos);
+            if let Some(var) = var.filter(|v| !allowed.contains(&(v.clone(), *group))) {
+                let needed = last_part(&self.groups[*group].name);
+                return fail("E0425", pos, format!("`{name}` uses `{needed}` for the type variable `{var}`, so its annotation needs `where {var} has {needed}`"));
             }
         }
         Ok(())
@@ -207,15 +224,16 @@ impl Checker {
     }
 
     /// Checks the body of an implementation. The implementations it uses are chosen later (`finish_implementation`),
-    /// when the types of all implementations are known.
-    pub fn check_implementation(&mut self, id: ImplId, value: &Expr) -> Checked<()> {
+    /// when the types of all implementations are known. `name`: as it is written.
+    pub fn check_implementation(&mut self, id: ImplId, name: &str, value: &Expr) -> Checked<()> {
         self.begin_definition();
         let generics = self.impls[id].generics.clone();
         let pairs = self.fix(&generics);
         let ty = self.impls[id].scheme.ty;
         let expected = self.types.substitute(ty, &pairs);
         let (ty, code) = self.infer(value)?;
-        self.annotation_at(expected, ty, value.pos)?;
+        let what = format_args!("the type of the implementation of `{name}` does not match");
+        self.annotation_at(expected, ty, value.pos, what)?;
         self.finish_applications()?;
         let pending = std::mem::take(&mut self.current.pending);
         let dicts = self.current.dicts;

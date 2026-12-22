@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0489	type error	the field `x` appears twice in the pattern	e0489.rana	97

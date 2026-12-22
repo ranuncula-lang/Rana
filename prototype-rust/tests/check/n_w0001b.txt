@@ -1,0 +1,15 @@
+rana-check-result 2
+def	A.f	A.f	Num
+def	A.B.h	A.B.h	Num
+def	Main.main	Main.main	Num
+code	A.f	(num 1)
+code	A.B.h	(global "A.f")@n_w0001b.rana:78
+code	Main.main	(app (global "+ @Num -> Num -> Num")@n_w0001b.rana:104 (global "A.f")@106 (app (global "+ @Num -> Num -> Num")@111 (global "A.f")@113 (global "A.B.h")@117)@111)@104
+code	#main-inspect	(app (global "inspect @Num -> Text")@<main>:0 (global "Main.main")@0)@0
+entry	Main.main
+inspect	#main-inspect
+report	A.f	Num
+report	A.B.h	Num
+report	Main.main	Num
+warning	W0001	A.f is deprecated. use g	n_w0001b.rana	106
+warning	W0001	A.f is deprecated. use g	n_w0001b.rana	113

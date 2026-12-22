@@ -9,12 +9,7 @@ use super::core::Literal;
 use super::types::Name;
 use std::rc::Rc;
 
-/// A place in a source, by the number of the source.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Pos {
-    pub source: usize,
-    pub offset: usize,
-}
+pub use crate::diag::Pos;
 
 pub type ExprRef = Rc<Expr>;
 
@@ -179,6 +174,8 @@ pub enum ItemKind {
     /// `conditional`: made by `derive <`, and kept only if every field can be compared
     Implementation { ty: ExprRef, value: ExprRef, derived: bool, conditional: bool },
     Namespace(Namespace),
+    /// `deprecated name "description"`: uses outside its namespace give a warning
+    Deprecated(Name),
     /// an effect, with its number of parameters
     Effect(usize),
 }
@@ -220,6 +217,19 @@ pub struct Builtin {
     pub is_io: bool,
 }
 
+/// A function of a wasm module, declared with `extern`.
+#[derive(Clone, Debug)]
+pub struct Extern {
+    pub ty: ExprRef,
+    /// the path of the module as it is written
+    pub module: Name,
+    /// its name in the module
+    pub function: Name,
+    /// the full name of the definition
+    pub name: Name,
+    pub pos: Pos,
+}
+
 /// A program (or the prelude) after desugaring.
 #[derive(Debug)]
 pub struct Tree {
@@ -231,10 +241,14 @@ pub struct Tree {
     /// `Type.field` for the fields that not all constructors share
     pub uncommon_fields: Vec<Name>,
     pub builtins: Vec<Builtin>,
+    /// by the number k of the name `#extern:k`
+    pub externs: Vec<Extern>,
     /// the prelude
     pub items: Vec<Item>,
     /// a program
     pub namespaces: Vec<Namespace>,
     pub entry: Option<(Name, Pos)>,
     pub needs_entry: bool,
+    /// the folder of the program, where the paths of modules start
+    pub base: Name,
 }

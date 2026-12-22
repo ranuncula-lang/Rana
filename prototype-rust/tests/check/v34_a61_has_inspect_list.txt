@@ -1,10 +1,13 @@
-rana-check-result 1
+rana-check-result 2
 def	Main.lines	Main.lines	(List Text)
 def	Main.main	Main.main	(Eff (row Io {}) Unit)
 def	Main.xs	Main.xs	(List (has inspect))
 impl	inspect	inspect @(has inspect)	(-> (has inspect) Text)
-code	inspect @(has inspect)	(fn ( x0 ) (app (app (prim "#has-get:1") x0) (app (prim "#has-get:0") x0)))
-code	Main.xs	(app (global "prelude:Cons") (app (prim "#has-pack:2") (num 1) (global "inspect @Num -> Text")) (app (global "prelude:Cons") (app (prim "#has-pack:2") (text "a") (global "inspect @Text -> Text")) (app (global "prelude:Cons") (app (prim "#has-pack:2") (global "prelude:True") (global "inspect @Bool -> Text")) (global "prelude:Nil"))))
-code	Main.lines	(app (global "map @(a -> b) -> List a -> List b") (global "inspect @(has inspect)") (global "Main.xs"))
-code	Main.main	(app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b") (fn ( x0 ) (app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b") (fn ( x1 ) (app (prim "Io.println") (app (global "display @Text -> Text") (app (prim "Text.join") (text " ") (global "Main.lines"))))) (app (prim "Io.println") (app (app (global "inspect @List a -> Text") (global "inspect @(has inspect)")) (global "Main.xs"))))) (app (prim "Io.println") (app (app (global "inspect @List a -> Text") (global "inspect @Text -> Text")) (global "Main.lines"))))
+code	inspect @(has inspect)	(fn ( x0 ) (app (app (prim "#has-get:1")@v34_a61_has_inspect_list.rana:186 x0@186)@186 (app (prim "#has-get:0")@186 x0@186)@186)@186)
+code	Main.xs	(app (global "prelude:Cons")@v34_a61_has_inspect_list.rana:206 (app (prim "#has-pack:2")@206 (num 1) (global "inspect @Num -> Text")@206)@206 (app (global "prelude:Cons")@208 (app (prim "#has-pack:2")@208 (text "a") (global "inspect @Text -> Text")@208)@208 (app (global "prelude:Cons")@212 (app (prim "#has-pack:2")@212 (global "prelude:True")@212 (global "inspect @Bool -> Text")@212)@212 (global "prelude:Nil")@205)@212)@208)@206
+code	Main.lines	(app (global "map @(a -> b) -> List a -> List b")@v34_a61_has_inspect_list.rana:227 (global "inspect @(has inspect)")@231 (global "Main.xs")@239)@227
+code	Main.main	(app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b")@v34_a61_has_inspect_list.rana:257 (fn ( x0 ) (app (global "then @(a -> Eff {..r} b) -> Eff {..r} a -> Eff {..r} b")@287 (fn ( x1 ) (app (prim "Io.println")@314 (app (global "display @Text -> Text")@326 (app (prim "Text.join")@328 (text " ") (global "Main.lines")@342)@328)@326)@314) (app (prim "Io.println")@287 (app (app (global "inspect @List a -> Text")@299 (global "inspect @(has inspect)")@299)@299 (global "Main.xs")@307)@299)@287)@287) (app (prim "Io.println")@257 (app (app (global "inspect @List a -> Text")@269 (global "inspect @Text -> Text")@269)@269 (global "Main.lines")@277)@269)@257)@257
 entry	Main.main
+report	Main.xs	List (has inspect)
+report	Main.lines	List Text
+report	Main.main	Eff {Io} Unit

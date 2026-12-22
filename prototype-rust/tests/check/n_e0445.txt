@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0445	type error	`A._x` is a private name (it starts with `_`) and cannot be referenced from outside the namespace `A`	n_e0445.rana	64

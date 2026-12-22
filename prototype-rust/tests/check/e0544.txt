@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0544	type error	the operation `Ask.two` takes 2 arguments, but the arm has 1 patterns	e0544.rana	129

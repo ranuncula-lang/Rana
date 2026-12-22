@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0575	type error	the entry `Main.main` can leave the effect `Fail Main.T`, but `Main.T` has no `inspect`, which shows the failure (derive it with `derive inspect`, or handle the failure with `handle`, such as `Fail.catch`)	e0575.rana	44

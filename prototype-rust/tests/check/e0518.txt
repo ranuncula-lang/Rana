@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0518	type error	the field `x` is not shared by all constructors of the type (there is no accessor `T.x`), so `#copy(` cannot change it	e0518.rana	90

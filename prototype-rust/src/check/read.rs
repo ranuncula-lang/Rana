@@ -7,7 +7,7 @@ use super::types::Name;
 use std::rc::Rc;
 
 /// The version of the format.
-pub const FORMAT: usize = 1;
+pub const FORMAT: usize = 2;
 
 type Read<T> = Result<T, String>;
 
@@ -42,10 +42,14 @@ pub fn read(bytes: &[u8], first_source: usize) -> Read<Tree> {
         })?,
         uncommon_fields: r.list(Reader::name)?,
         builtins: r.list(|r| Ok(Builtin { name: r.name()?, is_io: r.flag()?, ty: r.expr()? }))?,
+        externs: r.list(|r| {
+            Ok(Extern { ty: r.expr()?, module: r.name()?, function: r.name()?, name: r.name()?, pos: r.pos()? })
+        })?,
         items: r.items()?,
         namespaces: r.list(Reader::namespace)?,
         entry: r.option(|r| Ok((r.name()?, r.pos()?)))?,
         needs_entry: r.flag()?,
+        base: r.name()?,
     };
     if r.bytes.is_empty() {
         Ok(tree)
@@ -204,18 +208,14 @@ impl Reader<'_> {
     }
 
     fn items(&mut self) -> Read<Vec<Item>> {
-        Ok(self.list(Reader::item)?.into_iter().flatten().collect())
+        self.list(Reader::item)
     }
 
-    /// None for a `deprecated` line, which only gives warnings.
-    fn item(&mut self) -> Read<Option<Item>> {
+    fn item(&mut self) -> Read<Item> {
         let tag = self.num()?;
-        if tag == 7 {
-            return Ok(None);
-        }
         if tag == 5 {
             let ns = self.namespace()?;
-            return Ok(Some(Item { name: ns.name.clone(), pos: ns.pos, kind: ItemKind::Namespace(ns) }));
+            return Ok(Item { name: ns.name.clone(), pos: ns.pos, kind: ItemKind::Namespace(ns) });
         }
         let name = self.name()?;
         let pos = self.pos()?;
@@ -236,8 +236,9 @@ impl Reader<'_> {
                 conditional: self.flag()?,
             },
             6 => ItemKind::Effect(self.num()?),
+            7 => ItemKind::Deprecated(self.name()?),
             _ => return Err(format!("unknown item {tag}")),
         };
-        Ok(Some(Item { name, pos, kind }))
+        Ok(Item { name, pos, kind })
     }
 }

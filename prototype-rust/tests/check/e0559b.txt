@@ -1,0 +1,16 @@
+rana-check-result 2
+def	Main.f	Main.f	(-> (has display inspect) (has display))
+def	Main.main	Main.main	Text
+impl	display	display @(has display inspect)	(-> (has display inspect) Text)
+impl	display	display @(has display)	(-> (has display) Text)
+impl	inspect	inspect @(has display inspect)	(-> (has display inspect) Text)
+code	display @(has display inspect)	(fn ( x0 ) (app (app (prim "#has-get:1")@e0559b.rana:34 x0@34)@34 (app (prim "#has-get:0")@34 x0@34)@34)@34)
+code	inspect @(has display inspect)	(fn ( x0 ) (app (app (prim "#has-get:2")@e0559b.rana:34 x0@34)@34 (app (prim "#has-get:0")@34 x0@34)@34)@34)
+code	display @(has display)	(fn ( x0 ) (app (app (prim "#has-get:1")@e0559b.rana:59 x0@59)@59 (app (prim "#has-get:0")@59 x0@59)@59)@59)
+code	Main.f	(fn ( x0 ) (let ( (x1 x0@e0559b.rana:78) ) (app (prim "#has-narrow:1")@81 x1@81)@81))
+code	Main.main	(app (global "display @(has display)")@e0559b.rana:90 (app (global "Main.f")@99 (app (prim "#has-pack:3")@101 (num 1) (global "display @Num -> Text")@101 (global "inspect @Num -> Text")@101)@101)@99)@90
+code	#main-inspect	(app (global "inspect @Text -> Text")@<main>:0 (global "Main.main")@0)@0
+entry	Main.main
+inspect	#main-inspect
+report	Main.f	(has display inspect) -> (has display)
+report	Main.main	Text

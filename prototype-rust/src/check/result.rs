@@ -5,11 +5,13 @@ use super::core::*;
 use super::names::full_name;
 use super::program::Outcome;
 use super::state::*;
+use super::tree::Pos;
 use super::types::*;
+use crate::diag::Error;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
-pub const FORMAT: usize = 1;
+pub const FORMAT: usize = 2;
 
 /// A type with more nodes than this is written as a graph.
 const TREE_LIMIT: usize = 1000;
@@ -34,7 +36,7 @@ impl Checker {
             }
         }
         for slot in &new_slots {
-            let mut text = CoreText { checker: self, locals: HashMap::new(), out: String::new() };
+            let mut text = CoreText { checker: self, locals: HashMap::new(), source: "", out: String::new() };
             match self.slots.code.get(slot) {
                 Some(code) => text.write(code),
                 None => text.out.push_str("none"),
@@ -48,13 +50,33 @@ impl Checker {
                 line(&mut out, &["server"]);
             }
             outcome.tests.iter().for_each(|(name, slot)| line(&mut out, &["test", name, slot]));
+            outcome.report.iter().for_each(|(name, text)| line(&mut out, &["report", name, text]));
+            self.write_warnings(&mut out);
         }
         out
     }
 
-    pub fn error_text(&self, e: CheckError) -> String {
-        let place = e.pos.map(|p| format!("\t{}\t{}", self.sources[p.source], p.offset)).unwrap_or_default();
-        format!("rana-check-result {FORMAT}\nerror\t{}{place}\n", e.code)
+    pub fn error_text(&self, e: &Error) -> String {
+        let mut out = format!("rana-check-result {FORMAT}\n");
+        self.write_message(&mut out, &["error", e.code, e.kind.text()], &e.msg, e.pos);
+        e.notes.iter().for_each(|n| self.write_message(&mut out, &["note"], &n.msg, Some(n.pos)));
+        self.write_warnings(&mut out);
+        out
+    }
+
+    fn write_warnings(&self, out: &mut String) {
+        self.warnings.iter().for_each(|w| self.write_message(out, &["warning", w.code], &w.msg, Some(w.pos)));
+    }
+
+    fn write_message(&self, out: &mut String, fields: &[&str], msg: &str, pos: Option<Pos>) {
+        let msg = msg.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n");
+        let mut fields = fields.to_vec();
+        fields.push(&msg);
+        let place = pos.map(|p| (&self.sources[p.source], p.offset.to_string()));
+        if let Some((source, offset)) = &place {
+            fields.extend([&***source, offset]);
+        }
+        line(out, &fields);
     }
 
     fn write_space(&mut self, out: &mut String, space: SpaceId, groups: &mut Vec<GroupId>) {
@@ -205,20 +227,25 @@ impl<'a> TypeText<'a> {
 struct CoreText<'a> {
     checker: &'a Checker,
     locals: HashMap<LocalId, usize>,
+    /// the source of the last place that was written
+    source: &'a str,
     out: String,
 }
 
-impl CoreText<'_> {
+impl<'a> CoreText<'a> {
     fn write(&mut self, c: &Core) {
         match c {
             Core::Hole(h) => match &self.checker.holes[*h] {
                 Some(code) => self.write(code),
                 None => self.out.push_str("none"),
             },
-            Core::Local(id) => self.local(*id),
-            Core::Global(slot) => self.named("global", slot),
-            Core::Prim(name) => self.named("prim", name),
-            Core::Con(name) => self.named("con", name),
+            Core::Local(id, pos) => {
+                self.local(*id);
+                self.place(*pos);
+            }
+            Core::Global(slot, pos) => self.named_at("global", slot, *pos),
+            Core::Prim(name, pos) => self.named_at("prim", name, *pos),
+            Core::Con(name, pos) => self.named_at("con", name, *pos),
             Core::Lit(Literal::Num(n)) => self.push(&["(num ", n, ")"]),
             Core::Lit(Literal::Float(bits)) => self.push(&["(float ", &format!("{bits:x}"), ")"]),
             Core::Lit(Literal::Text(s)) => self.named("text", s),
@@ -232,8 +259,8 @@ impl CoreText<'_> {
                 self.write(body);
                 self.push(&[")"]);
             }
-            Core::App(f, args) => self.form("(app ", f, args),
-            Core::Match(value, arms) => self.form("(match ", value, arms),
+            Core::App(f, args, pos) => self.form("(app ", f, args, *pos),
+            Core::Match(value, arms, pos) => self.form("(match ", value, arms, *pos),
             Core::Let(bindings, body) => {
                 self.push(&["(let ("]);
                 for (id, value) in bindings {
@@ -247,7 +274,7 @@ impl CoreText<'_> {
                 self.write(body);
                 self.push(&[")"]);
             }
-            Core::Handle(computation, arms) => {
+            Core::Handle(computation, arms, pos) => {
                 self.push(&["(handle "]);
                 self.write(computation);
                 for arm in arms {
@@ -258,6 +285,7 @@ impl CoreText<'_> {
                     self.push(&[")"]);
                 }
                 self.push(&[")"]);
+                self.place(*pos);
             }
             Core::Perform(key, arity) => {
                 self.push(&["(perform "]);
@@ -271,7 +299,7 @@ impl CoreText<'_> {
         parts.iter().for_each(|p| self.out.push_str(p));
     }
 
-    fn form(&mut self, start: &str, head: &Core, rest: &[CoreRef]) {
+    fn form(&mut self, start: &str, head: &Core, rest: &[CoreRef], pos: Pos) {
         self.push(&[start]);
         self.write(head);
         for c in rest {
@@ -279,6 +307,23 @@ impl CoreText<'_> {
             self.write(c);
         }
         self.push(&[")"]);
+        self.place(pos);
+    }
+
+    /// `@OFFSET`, or `@SOURCE:OFFSET` if the last place was in another source.
+    fn place(&mut self, pos: Pos) {
+        let source: &'a str = &self.checker.sources[pos.source];
+        self.push(&["@"]);
+        if source != self.source {
+            self.source = source;
+            self.push(&[source, ":"]);
+        }
+        self.push(&[&pos.offset.to_string()]);
+    }
+
+    fn named_at(&mut self, what: &str, name: &str, pos: Pos) {
+        self.named(what, name);
+        self.place(pos);
     }
 
     fn named(&mut self, what: &str, name: &str) {

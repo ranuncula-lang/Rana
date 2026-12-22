@@ -1,0 +1,17 @@
+rana-check-result 2
+def	Main.f	Main.f	(-> (-> Num '0) '0)
+def	Main.g	Main.g	Num
+def	Main.h	Main.h	(-> (Maybe Num) Num)
+def	Main.main	Main.main	(Eff (row Io {}) Unit)
+code	Main.f	(fn ( x0 ) (let ( (x1 x0@w0002b.rana:35) ) (app x1@40 (num 1))@40))
+code	Main.g	(let ( (x0 (num 1)) ) x0@w0002b.rana:64)
+code	Main.h	(fn ( x0 ) (let ( (x1 x0@w0002b.rana:80) ) (let ( (x2 x1@88) ) (match x2@83 (num 1) (fn ( x3 ) (let ( (x4 x3@97) ) x4@108)))@83)))
+code	Main.main	(app (prim "Io.println")@w0002b.rana:135 (text "a"))@135
+entry	Main.main
+report	Main.f	(Num -> a) -> a
+report	Main.g	Num
+report	Main.h	Maybe Num -> Num
+report	Main.main	Eff {Io} Unit
+warning	W0002	the new binding of `map` hides `map`, a name with implementations (the implementations of the original name are unchanged)	w0002b.rana	35
+warning	W0002	the new binding of `inspect` hides `inspect`, a name with implementations (the implementations of the original name are unchanged)	w0002b.rana	52
+warning	W0002	the new binding of `display` hides `display`, a name with implementations (the implementations of the original name are unchanged)	w0002b.rana	97

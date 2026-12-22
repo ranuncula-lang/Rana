@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0506	type error	orphan implementation: `map @Num` must be written in the namespace that defines `Num`, or in the one that declares `map` (or inside them)	e0428.rana	48

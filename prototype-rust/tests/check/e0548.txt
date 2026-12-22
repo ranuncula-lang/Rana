@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0548	type error	the elements of a list must have the same type: this element has the type `Text`, but the one before it has the type `Num`	e0548.rana	40

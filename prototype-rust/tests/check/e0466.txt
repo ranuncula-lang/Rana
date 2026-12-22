@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0466	type error	`+` has no implementation for the type `Bool`	e0466.rana	37

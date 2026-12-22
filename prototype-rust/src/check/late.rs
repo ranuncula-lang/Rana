@@ -8,6 +8,9 @@ use super::tree::*;
 use super::types::*;
 use std::rc::Rc;
 
+const DIFFERENT_LINES: &str = "the lines of `do` have different types";
+const DOES_NOT_FIT: &str = "the value does not fit the type written in the annotation";
+
 /// `x <- e`, where `e` is a Result or is not known.
 #[derive(Clone)]
 pub struct DoBind {
@@ -72,22 +75,22 @@ impl Checker {
     fn finish_do_bind(&mut self, bind: DoBind) -> Checked<()> {
         let DoBind { line, ty, hole, code, pos } = bind;
         let Some(value) = self.result_value(ty) else {
-            self.unify_at(line, ty, pos)?;
+            self.unify_at(line, ty, pos, DIFFERENT_LINES)?;
             self.fill(hole, code);
             return Ok(());
         };
         if self.head_is_unknown(line) {
             let effects = self.fresh();
             let computation = self.types.con(self.builtin.eff, &[effects, value]);
-            self.unify_at(line, computation, pos)?;
+            self.unify_at(line, computation, pos, DIFFERENT_LINES)?;
         }
         if self.is_computation(line) {
             let (from_result, f) = self.infer(&Expr::var(format!("{PRELUDE}Fail.from-result"), pos))?;
             let used = self.types.fun(ty, line);
-            self.unify_at(from_result, used, pos)?;
-            self.fill(hole, Core::App(f, vec![code]).into());
+            self.unify_at(from_result, used, pos, "`<-` on a Result in an Eff `do`: the failure type differs from the other `Fail` of the `do`")?;
+            self.fill(hole, Core::App(f, vec![code], pos).into());
         } else {
-            self.unify_at(line, ty, pos)?;
+            self.unify_at(line, ty, pos, DIFFERENT_LINES)?;
             self.fill(hole, code);
         }
         Ok(())
@@ -119,16 +122,16 @@ impl Checker {
                 if self.head_is_unknown(c.place) {
                     let (effects, value) = (self.fresh(), self.fresh());
                     let computation = self.types.con(self.builtin.eff, &[effects, value]);
-                    self.unify_at(c.place, computation, c.pos)?;
+                    self.unify_at(c.place, computation, c.pos, DIFFERENT_LINES)?;
                 }
                 if self.is_computation(c.place) {
                     let from_result = self.prelude_def("Fail.from-result");
                     let f = self.instantiate(self.current.level, &from_result.scheme).ty;
                     let raised = self.fresh();
                     let used = self.types.fun(ty, raised);
-                    self.unify_at(f, used, c.pos)?;
+                    self.unify_at(f, used, c.pos, "`<-` on a Result in an Eff `do`")?;
                     ty = self.open_rows(raised);
-                    code = Core::App(Core::Global(from_result.slot.clone()).into(), vec![code]).into();
+                    code = Core::apply(Core::Global(from_result.slot.clone(), c.pos), vec![code], c.pos);
                 }
             }
             let converted = self.coerce(ty, c.place, code, site)?;
@@ -147,7 +150,7 @@ impl Checker {
     /// The code that turns a value of the type `from` into one of the type `to`.
     fn coerce(&mut self, from: TypeId, to: TypeId, code: CoreRef, site: Site) -> Checked<CoreRef> {
         if !self.has_inside(to) || self.types.is_var(from) {
-            self.flow_at(to, from, site.pos)?;
+            self.flow_at(to, from, site.pos, DOES_NOT_FIT)?;
             return Ok(code);
         }
         if self.types.same(from, to) {
@@ -160,9 +163,9 @@ impl Checker {
             (_, Type::Con(d, _)) if self.is_has_type(d) => Ok(self.pack(from, d, code, site)),
             (Type::Con(d1, _), Type::Con(d2, _)) if d1 == d2 => match self.conversion_inside(d1, from, to) {
                 Some((helper, ty)) => self.coerce_inside(&helper, ty, from, to, code, site),
-                None => self.flow_at(to, from, site.pos).map(|_| code),
+                None => self.flow_at(to, from, site.pos, DOES_NOT_FIT).map(|_| code),
             },
-            _ => self.flow_at(to, from, site.pos).map(|_| code),
+            _ => self.flow_at(to, from, site.pos, DOES_NOT_FIT).map(|_| code),
         }
     }
 
@@ -173,11 +176,14 @@ impl Checker {
         for g in self.has_groups(to) {
             match available.iter().position(|a| *a == g) {
                 Some(i) => fields.push((i + 1).to_string()),
-                None => return fail("E0559", site.pos),
+                None => {
+                    let [from, to] = [from, to].map(|d| &self.types.decls[d].name);
+                    let name = &self.groups[g].name;
+                    return fail("E0559", site.pos, format!("a value of the type `{from}` cannot be used as `{to}`: it has no `{name}`"));
+                }
             }
         }
-        let prim = format!("#has-narrow:{}", fields.join(","));
-        Ok(Core::App(Core::Prim(prim.into()).into(), vec![code]).into())
+        Ok(Core::prim(format!("#has-narrow:{}", fields.join(",")), vec![code], site.pos))
     }
 
     /// A value with its implementations.
@@ -191,11 +197,11 @@ impl Checker {
                 self.types.unify(var, from).expect("a new variable");
             }
             let p = self.new_placeholder(Some(g), instance.ty, site.pos, site.depth);
+            self.placeholders[p].packing = Some(Packing { has: to, value: from });
             self.current.pending.push(p);
             fields.push(self.hole_of(p));
         }
-        let prim = format!("#has-pack:{}", fields.len());
-        Core::App(Core::Prim(prim.into()).into(), fields).into()
+        Core::prim(format!("#has-pack:{}", fields.len()), fields, site.pos)
     }
 
     /// The function of the prelude that converts the values inside a type, with its type if the declared one does not
@@ -272,17 +278,17 @@ impl Checker {
     ) -> Checked<CoreRef> {
         let (params, result) = self.types.split_function(helper_type);
         let Some((value, conversions)) = params.split_last() else { unreachable!("a conversion takes a value") };
-        self.flow_at(*value, from, site.pos)?;
-        self.flow_at(result, to, site.pos)?;
+        self.flow_at(*value, from, site.pos, DOES_NOT_FIT)?;
+        self.flow_at(result, to, site.pos, DOES_NOT_FIT)?;
         let mut args = Vec::new();
         for c in conversions {
             let Type::Fun(a, b) = self.types.view(*c) else { unreachable!("a conversion is a function") };
             let x = self.new_local();
             let inside = Site { depth: site.depth + 1, ..site };
-            let body = self.coerce(a, b, Core::Local(x).into(), inside)?;
+            let body = self.coerce(a, b, Core::Local(x, site.pos).into(), inside)?;
             args.push(Core::Lam(vec![x], body).into());
         }
         args.push(code);
-        Ok(Core::App(Core::Global(helper.slot.clone()).into(), args).into())
+        Ok(Core::apply(Core::Global(helper.slot.clone(), site.pos), args, site.pos))
     }
 }

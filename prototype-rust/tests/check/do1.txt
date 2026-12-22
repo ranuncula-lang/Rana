@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0403	type error	the argument type does not match: where `Result a b` is expected, a value of type `Maybe Num` cannot be used	do1.rana	50

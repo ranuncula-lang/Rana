@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0406	type error	the type `Zork` is not defined	e0538b.rana	57

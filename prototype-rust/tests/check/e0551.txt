@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0551	type error	a value of type `List Num` is not a function (to get an element, write `List.get i x`)	e0551.rana	51

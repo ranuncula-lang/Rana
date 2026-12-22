@@ -1,0 +1,8 @@
+rana-check-result 2
+def	Main.main	Main.main	Num
+code	Main.main	(app (global "^ @Num -> Num -> Num")@w0007.rana:37 (num 2) (num 1/2))@37
+code	#main-inspect	(app (global "inspect @Num -> Text")@<main>:0 (global "Main.main")@0)@0
+entry	Main.main
+inspect	#main-inspect
+report	Main.main	Num
+warning	W0007	the exponent 0.5 of `^` is not an integer (it is truncated to 0; use `Math.pow` for approximate powers)	w0007.rana	41

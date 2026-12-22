@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0540	type error	the entry `Main.main` can raise the effect `Main.Ask a`, which is not handled; an entry may leave only `Io`, `Http`, `Fail e` and `Random` (handle the others with `handle`)	e0540.rana	91

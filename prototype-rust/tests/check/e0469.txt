@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0506	type error	orphan implementation: `inspect @Num` must be written in the namespace that defines `Num`, or in the one that declares `inspect` (or inside them)	e0469.rana	31

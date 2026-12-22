@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0403	type error	the argument type does not match: where `Main.T` is expected, a value of type `a -> a` cannot be used (a function value becomes a sum type value only when checked against a sum type annotation)	e0403c.rana	80

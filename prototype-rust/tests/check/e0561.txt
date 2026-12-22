@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0561	type error	`a -> a` has no implementation of `inspect`, which `List (a -> a)` needs to be packed as `(has inspect)`	e0561.rana	64

@@ -11,18 +11,21 @@
 //!
 //! `late.rs` has the decisions that wait for types found later, `annotate.rs` reads types, `expand.rs` expands `case`
 //! and the other forms that need constructors, `names.rs` looks names up. `define.rs` checks one definition,
-//! `prelude.rs` and `program.rs` the whole.
+//! `prelude.rs` and `program.rs` the whole. `cover.rs` looks for missing and unreachable arms of a `case`,
+//! `external.rs` checks declarations with `extern`, and `hints.rs` finds what an error about a name can suggest.
 //!
-//! This is the first stage of the port: it reads trees that the Scala version writes (`read.rs`), and `result.rs`
-//! writes what it finds, to compare. Warnings, the texts of errors and some errors are not here yet.
+//! `read.rs` reads trees that the Scala version writes, and `result.rs` writes what is found, to compare the two.
 
 mod annotate;
 mod arena;
 pub mod core;
+mod cover;
 mod define;
 mod depend;
 mod expand;
+mod external;
 mod handle;
+mod hints;
 mod infer;
 mod late;
 mod names;
@@ -35,4 +38,4 @@ pub mod state;
 pub mod tree;
 pub mod types;
 
-pub use state::{CheckError, Checker};
+pub use state::Checker;

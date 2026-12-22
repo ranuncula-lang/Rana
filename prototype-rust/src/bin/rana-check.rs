@@ -57,7 +57,7 @@ fn check(out: &Path, prelude: &str, programs: &[String]) {
     let mut checker = Checker::new();
     let checked = checker.check_prelude(read_tree(prelude, 0));
     if let Err(e) = checked {
-        write(prelude, checker.error_text(e));
+        write(prelude, checker.error_text(&e));
         stop(&format!("the prelude has the error {}", e.code));
     }
     write(prelude, checker.result_text(0, None));
@@ -67,7 +67,7 @@ fn check(out: &Path, prelude: &str, programs: &[String]) {
         let tree = read_tree(program, c.sources.len());
         let text = match c.check_program(tree) {
             Ok(outcome) => c.result_text(slots, Some(&outcome)),
-            Err(e) => c.error_text(e),
+            Err(e) => c.error_text(&e),
         };
         write(program, text);
     }

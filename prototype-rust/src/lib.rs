@@ -4,6 +4,7 @@
 pub mod check;
 pub mod code;
 pub mod console;
+pub mod diag;
 pub mod effects;
 pub mod gc;
 pub mod heap;

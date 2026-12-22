@@ -1,0 +1,2 @@
+rana-check-result 2
+error	E0460	type error	the type `Maybe a` of the entry `Main.main` is not decided, so it cannot be printed (write a type annotation or `@`)	e0460.rana	17

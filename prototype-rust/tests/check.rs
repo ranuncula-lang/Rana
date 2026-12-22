@@ -2,15 +2,19 @@
 //! both from `rana.DumpCheck`. `tools/check_cases.py` compares all of tests/cases.
 
 use rana_machine::check::{read::read, types::*, Checker};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Trees are walked recursively, so the checker needs a larger stack than a test has.
 fn with_stack(f: impl FnOnce() + Send + 'static) {
     std::thread::Builder::new().stack_size(1 << 28).spawn(f).unwrap().join().unwrap();
 }
 
+fn folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/check")
+}
+
 fn file(name: &str) -> Vec<u8> {
-    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/check").join(name)).unwrap()
+    std::fs::read(folder().join(name)).unwrap()
 }
 
 fn text(name: &str) -> String {
@@ -27,27 +31,26 @@ fn assert_same(name: &str, found: &str) {
 }
 
 #[test]
-fn the_prelude_and_programs_have_the_types_and_implementations_of_the_scala_version() {
+fn the_prelude_and_programs_give_the_results_of_the_scala_version() {
     with_stack(|| {
         let mut prelude = Checker::new();
         prelude.check_prelude(read(&file("prelude.rct"), 0).unwrap()).unwrap();
         assert_same("prelude", &prelude.result_text(0, None));
         let slots = prelude.slots.order.len();
-        let programs = [
-            "v34_a61_has_inspect_list",
-            "f04_eff_nested",
-            "f04_eff_handle_io",
-            "v38_n139_prelude_impls",
-            "v38_n140_fail_eff",
-            "s2_appendix_project",
-            "depth_limit",
-        ];
-        for name in programs {
+        let mut names: Vec<_> = std::fs::read_dir(folder())
+            .unwrap()
+            .map(|f| f.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|e| e == "rct") && p.file_stem().is_some_and(|n| n != "prelude"))
+            .map(|p| p.file_stem().unwrap().to_str().unwrap().to_string())
+            .collect();
+        names.sort();
+        assert!(names.len() > 40);
+        for name in &names {
             let mut c = prelude.clone();
             let tree = read(&file(&format!("{name}.rct")), c.sources.len()).unwrap();
             let found = match c.check_program(tree) {
                 Ok(outcome) => c.result_text(slots, Some(&outcome)),
-                Err(e) => c.error_text(e),
+                Err(e) => c.error_text(&e),
             };
             assert_same(name, &found);
         }

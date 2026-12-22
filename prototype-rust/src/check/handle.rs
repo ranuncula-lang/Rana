@@ -20,7 +20,7 @@ struct Operation {
 impl Checker {
     /// With the effects E of the arms, `c` is `Eff {E ..r} a` and the result is `Eff {..r} b`. An effect stays in the
     /// row of the result if not all of its operations are handled.
-    pub fn infer_handle(&mut self, computation: &Expr, arms: &[HandleArm]) -> Checked<Typed> {
+    pub fn infer_handle(&mut self, computation: &Expr, arms: &[HandleArm], pos: Pos) -> Checked<Typed> {
         let (computation_type, computation_code) = self.infer(computation)?;
         let (pure_arms, arms): (Vec<_>, Vec<_>) = arms.iter().partition(|a| &*a.op == "pure");
         let operations = arms.iter().map(|a| self.operation(a)).collect::<Checked<Vec<_>>>()?;
@@ -31,7 +31,7 @@ impl Checker {
                 None => effects.push((o.effect, &o.effect_args)),
                 Some((_, args)) => {
                     for (x, y) in args.iter().zip(&o.effect_args) {
-                        self.unify_at(*x, *y, arm.pos)?;
+                        self.unify_at(*x, *y, arm.pos, "the arms of `handle` use the effect with different types")?;
                     }
                 }
             }
@@ -47,9 +47,10 @@ impl Checker {
         let (value, answer) = (self.fresh(), self.fresh());
         let row = self.types.row(&before, rest);
         let expected = self.types.con(self.builtin.eff, &[row, value]);
-        self.unify_at(expected, computation_type, computation.pos)?;
+        let what = "the value given to `handle` is not a computation with the effects of its arms";
+        self.unify_at(expected, computation_type, computation.pos, what)?;
         if pure_arms.is_empty() {
-            self.unify_at(answer, value, computation.pos)?;
+            self.types.unify(answer, value).expect("a new variable");
         }
         let row = self.types.row(&after, rest);
         let result = self.types.con(self.builtin.eff, &[row, answer]);
@@ -64,7 +65,7 @@ impl Checker {
         if let Some(arm) = pure_arms.first() {
             code.push(self.handler_arm(arm, &arm.op, &[value], result, answer)?);
         }
-        Ok((result, Core::Handle(computation_code, code).into()))
+        Ok((result, Core::Handle(computation_code, code, pos).into()))
     }
 
     /// The body of an arm is a computation of the result, or a value that `pure` wraps.
@@ -78,14 +79,16 @@ impl Checker {
     ) -> Checked<HandlerArm> {
         let ExprKind::Lambda(written, body) = &arm.function.kind else { unreachable!("an arm is a lambda") };
         if written.len() != params.len() {
-            return fail("E0544", arm.pos);
+            let (op, takes, has) = (&arm.op, params.len() - 1, written.len() - 1);
+            return fail("E0544", arm.pos, format!("the operation `{op}` takes {takes} arguments, but the arm has {has} patterns"));
         }
         let ids: Vec<_> = params.iter().map(|_| self.new_local()).collect();
         self.current.scope.push(Frame::Lambda(params.iter().copied().zip(ids.iter().copied()).collect()));
         let (ty, code) = self.infer(body)?;
         self.current.scope.pop();
         let wrap = !self.is_computation(ty);
-        self.unify_at(if wrap { answer } else { result }, ty, body.pos)?;
+        let what = "the arm of `handle` has a different type from the result of `handle`";
+        self.unify_at(if wrap { answer } else { result }, ty, body.pos, what)?;
         Ok(HandlerArm { key: key.clone(), code: Core::Lam(ids, code).into(), wrap })
     }
 
@@ -114,22 +117,22 @@ impl Checker {
                 let scheme = match &found.entry {
                     Entry::Annotated(scheme) => scheme,
                     Entry::Def(def) => &def.scheme,
-                    _ => return fail("E0543", arm.pos),
+                    _ => return not_an_operation(arm),
                 };
                 if !self.operations.contains(&key) {
-                    return fail("E0543", arm.pos);
+                    return not_an_operation(arm);
                 }
                 (key, self.instantiate(self.current.level, scheme).ty)
             }
             None => match self.builtins.get(name).filter(|b| b.is_io && !self.hidden_prelude(name)).map(|b| b.name.clone()) {
                 Some(key) => (key, self.builtin_type(name)?.expect("a built-in")),
-                None => return fail("E0543", arm.pos),
+                None => return not_an_operation(arm),
             },
         };
         let is_io = !self.operations.contains(&key);
         let (params, computation) = self.types.split_function(ty);
-        let Type::Con(d, args) = self.types.view(computation) else { return fail("E0543", arm.pos) };
-        let (true, [row, result]) = (d == self.builtin.eff, &*args) else { return fail("E0543", arm.pos) };
+        let Type::Con(d, args) = self.types.view(computation) else { return not_an_operation(arm) };
+        let (true, [row, result]) = (d == self.builtin.eff, &*args) else { return not_an_operation(arm) };
         let effect = self.types.split_row(*row).0.into_iter().find_map(|l| match self.types.view(l) {
             Type::Con(d, args) => {
                 let mine = if is_io { d == self.builtin.io } else { effect_of(&key) == Some(&*self.types.decls[d].name) };
@@ -155,6 +158,10 @@ impl Checker {
         let result = self.types.copy(*result, &mut fix);
         Ok(Operation { key, effect, effect_args: effect_args.to_vec(), params, result })
     }
+}
+
+fn not_an_operation<T>(arm: &HandleArm) -> Checked<T> {
+    fail("E0543", arm.pos, format!("`{}` is not an operation of an effect", arm.op))
 }
 
 /// The effect of the operation `Effect.op`.

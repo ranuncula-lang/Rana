@@ -1,0 +1,23 @@
+rana-check-result 2
+group	A.show	(-> '0 Text)
+def	A.B.k	A.B.k	Num
+group	A.B.map	(-> '0 Num)
+def	A.B.show	A.B.show	Num
+def	Main.main	Main.main	Num
+impl	A.show	show @Num -> Text	(-> Num Text)
+code	show @Num -> Text	(fn ( x0 ) (let ( (x1 x0@n_w0002.rana:70) ) (text "n")))
+code	A.B.show	(num 1)
+code	A.B.k	(let ( (x0 (num 1)) (x1 (num 2)) ) (num 1))
+code	Main.main	(num 1)
+code	#main-inspect	(app (global "inspect @Num -> Text")@<main>:0 (global "Main.main")@0)@0
+entry	Main.main
+inspect	#main-inspect
+report	A.show	_a -> Text   ;; declaration
+report	A.show	Num -> Text   ;; implementation
+report	A.B.show	Num
+report	A.B.map	_a -> Num   ;; declaration
+report	A.B.k	Num
+report	Main.main	Num
+warning	W0002	the new binding of `show` hides `show`, a name with implementations (the implementations of the original name are unchanged)	n_w0002.rana	89
+warning	W0002	the new binding of `map` hides `map`, a name with implementations (the implementations of the original name are unchanged)	n_w0002.rana	102
+warning	W0002	the new binding of `inspect` hides `inspect`, a name with implementations (the implementations of the original name are unchanged)	n_w0002.rana	136

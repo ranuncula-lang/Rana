@@ -707,9 +707,18 @@ impl Types {
 
     /// A type as it is written in a program. It is cut off after 400 nodes.
     pub fn show(&mut self, t: TypeId) -> String {
-        Printer { types: self, names: HashMap::new(), budget: 400 }.show(t, Place::Top)
+        self.show_with(t, &mut Names::default())
+    }
+
+    /// `show` for types that are in one message: a variable has the same name in all of them.
+    pub fn show_with(&mut self, t: TypeId, names: &mut Names) -> String {
+        Printer { types: self, names, budget: 400 }.show(t, Place::Top)
     }
 }
+
+/// The names that variables have in a message.
+#[derive(Default)]
+pub struct Names(HashMap<TypeId, String>);
 
 /// Where a type is written: what needs parentheses.
 #[derive(Clone, Copy, PartialEq, PartialOrd)]
@@ -721,7 +730,7 @@ enum Place {
 
 struct Printer<'a> {
     types: &'a mut Types,
-    names: HashMap<TypeId, String>,
+    names: &'a mut Names,
     budget: usize,
 }
 
@@ -779,16 +788,16 @@ impl Printer<'_> {
 
     /// The name of a variable: the one written in the source if it is free, or the next free letter.
     fn name(&mut self, v: TypeId, hint: Option<Name>) -> String {
-        if let Some(name) = self.names.get(&v) {
+        if let Some(name) = self.names.0.get(&v) {
             return name.clone();
         }
-        let free = |name: &String| !self.names.values().any(|n| n == name);
+        let free = |name: &String| !self.names.0.values().any(|n| n == name);
         let hint = hint.map(|h| h.replace('#', ""));
         let name = hint
             .filter(|h| h.starts_with(|c: char| c.is_ascii_lowercase() || c == '_') && free(h))
             .or_else(|| letters().find(free))
             .unwrap_or_default();
-        self.names.insert(v, name.clone());
+        self.names.0.insert(v, name.clone());
         name
     }
 }
