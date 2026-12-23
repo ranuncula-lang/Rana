@@ -1,0 +1,78 @@
+# The Rust version (prototype-rust): build and tests on the systems that Rana is released for.
+name: rust
+
+on:
+  push:
+    paths: ["prototype-rust/**", "stdext/**", "tests/**", "tools/**", "rana/shared/src/main/rana/**", ".github/workflows/rust.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOOLCHAIN: 1.97.0
+
+defaults:
+  run:
+    shell: bash
+    working-directory: prototype-rust
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install $TOOLCHAIN --profile minimal --component clippy && rustup default $TOOLCHAIN
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            prototype-rust/target
+          key: rust-${{ matrix.os }}-${{ hashFiles('prototype-rust/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ matrix.os }}-
+      - name: Build
+        run: cargo build --release --locked --workspace --exclude rana-machine-wasm
+      - name: Lints
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Rust tests
+        run: cargo test --locked --workspace
+      - name: Cases
+        run: python3 tools/run_cases.py target/release/rana-case
+      - name: Programs
+        run: RANA_JVM=$PWD/target/release/rana RANA_TARGETS=jvm ../tools/test-programs.sh
+
+  wasm:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install $TOOLCHAIN --profile minimal --target wasm32-unknown-unknown && rustup default $TOOLCHAIN
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            prototype-rust/target
+          key: rust-wasm-${{ hashFiles('prototype-rust/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-wasm-
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build
+        run: |
+          cargo build --release --locked --workspace --exclude rana-machine-wasm
+          cargo build --release --locked -p rana-machine-wasm --target wasm32-unknown-unknown
+      - name: Install Wasmtime and Chromium
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install --quiet wasmtime
+          npm install --global playwright && playwright install --with-deps chromium-headless-shell
+      - name: The same results in Wasmtime and Chromium
+        run: |
+          export NODE_PATH=$(npm root --global)
+          "$RUNNER_TEMP/venv/bin/python" tools/hosts.py target/wasm32-unknown-unknown/release/rana_machine_wasm.wasm target/release/rana-case ../tests
