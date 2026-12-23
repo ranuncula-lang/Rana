@@ -23,6 +23,7 @@ defaults:
 jobs:
   native:
     runs-on: ${{ inputs.os }}
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install $TOOLCHAIN --profile minimal --component clippy && rustup default $TOOLCHAIN
@@ -69,7 +70,12 @@ jobs:
       # the OCaml rana's harnesses of tests/cli_test.ml, lsp_test.ml and adversarial_test.ml
       - name: Install OCaml
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib
+        # a mirror that hangs is tried again
+        run: |
+          for _ in 1 2 3; do
+            sudo timeout 150 sh -c 'apt-get update && apt-get install -y ocaml-nox ocaml-findlib' && break
+          done
+          command -v ocamlfind
       - name: Command line, REPL, language server, adversarial
         if: runner.os == 'Linux'
         run: RANA=$RANA_BUILT ../tools/test-ocaml-tools.sh
