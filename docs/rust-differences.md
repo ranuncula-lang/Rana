@@ -1,7 +1,7 @@
 # Differences of the Rust version
 
-The Rust version in `prototype-rust/` does what the Scala version 0.16.2 (`5a58b73`) does, except for what is listed
-here. A test whose result differs is in `prototype-rust/tests/different.txt`.
+The Rust version in `rust/` does what the Scala version 0.16.2 (`5a58b73`) does, except for what is listed
+here. A test whose result differs is in `rust/tests/different.txt`.
 
 ## Not here yet
 
@@ -49,8 +49,8 @@ request.
 
 ## Corrections
 
-These are mistakes of the Scala version. Each has a test in `prototype-rust/tests/corrections/`, or in
-`prototype-rust/tests/tools.rs` if it is about a tool.
+These are mistakes of the Scala version. Each has a test in `rust/tests/corrections/`, or in
+`rust/tests/tools.rs` if it is about a tool.
 
 - **A list with one range.** `[[1 .. 3]]` is a list that contains a list, `[[1 2]]`. The Scala version drops the outer
   list and gives `[1 2]`.

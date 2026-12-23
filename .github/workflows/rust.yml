@@ -1,4 +1,4 @@
-# The Rust version (prototype-rust): build and tests on Linux (x86_64, arm64) and in wasm on every push; also on macOS
+# The Rust version (rust/): build and tests on Linux (x86_64, arm64) and in wasm on every push; also on macOS
 # when it is started by hand and on a tag v<version>.
 name: rust
 
@@ -6,7 +6,7 @@ on:
   push:
     branches: ["**"]
     tags: ["v*"]
-    paths: ["prototype-rust/**", "stdext/**", "tests/**", "tools/**", "rana/shared/src/main/rana/**", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "stdext/**", "tests/**", "tools/**", "rana/shared/src/main/rana/**", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,7 @@ env:
 defaults:
   run:
     shell: bash
-    working-directory: prototype-rust
+    working-directory: rust
 
 jobs:
   native:
@@ -41,8 +41,8 @@ jobs:
         with:
           path: |
             ~/.cargo/registry
-            prototype-rust/target
-          key: rust-${{ matrix.os }}-${{ hashFiles('prototype-rust/Cargo.lock') }}-${{ github.sha }}
+            rust/target
+          key: rust-${{ matrix.os }}-${{ hashFiles('rust/Cargo.lock') }}-${{ github.sha }}
           restore-keys: rust-${{ matrix.os }}-
       - name: Build
         run: cargo build --release --locked --workspace --exclude rana-machine-wasm
@@ -96,8 +96,8 @@ jobs:
         with:
           path: |
             ~/.cargo/registry
-            prototype-rust/target
-          key: rust-wasm-${{ hashFiles('prototype-rust/Cargo.lock') }}-${{ github.sha }}
+            rust/target
+          key: rust-wasm-${{ hashFiles('rust/Cargo.lock') }}-${{ github.sha }}
           restore-keys: rust-wasm-
       - uses: actions/setup-node@v4
         with:

@@ -10,8 +10,8 @@ import rana.platform.Platform
 import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
 
-/** Developer tool: writes the intermediate code of programs, prelude included, to files that the Rust prototype
-  * (prototype-rust/) runs.
+/** Developer tool: writes the intermediate code of programs, prelude included, to files that the Rust version
+  * (rust/) runs.
   * usage: DumpCode [--used] [--cases] OUTDIR FILE|FOLDER...
   *
   * Each program becomes OUTDIR/NAME.rir. `--used` leaves out the globals that the program cannot reach. `--cases`

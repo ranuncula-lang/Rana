@@ -76,7 +76,7 @@ Most programs run faster too. An exception is `List.sort` of 1,000,000 numbers: 
 ## How to build the files
 
 ```bash
-cd prototype-rust
+cd rust
 cargo build --release -p rana-web --target wasm32-unknown-unknown
 tools/dist-browser.sh ../dist/browser
 tools/test-browser.sh ../dist/browser

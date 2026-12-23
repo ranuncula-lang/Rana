@@ -13,5 +13,5 @@ for t in "run_tests.mjs $dist tests/cases" "large.mjs $dist" "tokenize.mjs $dist
   grep -v "^ok \|^skip " "$dist.log"
 done
 rm -f "$dist.log"
-node prototype-rust/tools/test-worker.cjs "$dist" || status=1
+node rust/tools/test-worker.cjs "$dist" || status=1
 exit $status

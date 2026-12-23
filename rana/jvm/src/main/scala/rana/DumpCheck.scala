@@ -12,8 +12,8 @@ import rana.syntax.{Item, Lexer, NumV, Parser, TypeNames, Where}
 import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
 
-/** Developer tool: writes what the type checker reads and what it finds, to compare the checker of the Rust prototype
-  * (prototype-rust/src/check) with this one.
+/** Developer tool: writes what the type checker reads and what it finds, to compare the checker of the Rust version
+  * (rust/src/check) with this one.
   * usage: DumpCheck OUTDIR [--cases FILE|FOLDER...]     writes prelude.rct and prelude.txt, and NAME.rct and NAME.txt
   *                                                      of each program (read as tests/cases are, see CaseRunner)
   *        DumpCheck --time N                            the time to check the prelude, N times in one process
