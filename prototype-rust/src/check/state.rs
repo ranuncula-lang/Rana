@@ -207,7 +207,7 @@ pub struct Current {
     /// bindings on a cycle: position, name, right side
     pub cycles: Vec<(Pos, Name, ExprRef)>,
     pub do_binds: Vec<super::late::DoBind>,
-    pub coercions: Vec<super::late::Coercion>,
+    pub coercions: Vec<super::late::LateCoercion>,
 }
 
 /// The built-in types.

@@ -38,6 +38,10 @@ These are mistakes of the Scala version. Each has a test in `prototype-rust/test
   implementation, and gives E0462 for more than about 64.
 - **A bracket that closes nothing.** The error is about that bracket (such as E0123 or E0294). When a `type` with a strict
   field (`!`) follows, the Scala version gives E0390 for the correct `!` instead.
+- **A list where a `(has ...)` is expected.** With `v: (has inspect),` the definition `v: [1],` is accepted like
+  `v: w,` with `w: [1],`, and so are `%{ }` and the arguments and results of functions. The Scala version gives E0404 or
+  E0403. A list of lists of such values, `List (List (has inspect))`, can hold values of different types too. Some
+  errors in such a list have another number, because the items are now checked first.
 
 ## Error numbers that no source gives
 

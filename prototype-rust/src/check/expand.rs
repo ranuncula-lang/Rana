@@ -766,14 +766,14 @@ impl Checker {
                 if let Some([k, m]) = e.args_of("#prelude.then").filter(|args| args[0].is_lambda()) {
                     ExprKind::App(f.clone(), vec![self.mark_coercions(k), mark(m)])
                 } else if is_list_literal(e) {
-                    return self.mark_items(e);
+                    return mark_list(&self.mark_items(e));
                 } else if e.args_of("#prelude.Map.of").is_some_and(|args| args.len() == 1) {
-                    ExprKind::App(f.clone(), vec![self.mark_items(&args[0])])
+                    return mark_list(&Expr::app(f.clone(), vec![self.mark_items(&args[0])], pos));
                 } else {
                     return mark(e);
                 }
             }
-            ExprKind::Var(n) if &**n == "#prelude.Nil" => return e.clone(),
+            ExprKind::Var(n) if &**n == "#prelude.Nil" => return mark_list(e),
             _ => return mark(e),
         };
         Expr::new(kind, pos)
@@ -785,8 +785,8 @@ impl Checker {
         let ExprKind::App(f, args) = &e.kind else { return e.clone() };
         let args = if let Some([x, rest]) = e.args_of("#prelude.Cons") {
             let x = self.mark_coercions(x);
-            let x = if x.args_of("#coerce").is_some() { x } else { mark(&x) };
-            vec![x, self.mark_items(rest)]
+            let is_marked = x.args_of("#coerce").or_else(|| x.args_of("#coerce-list")).is_some();
+            vec![if is_marked { x } else { mark(&x) }, self.mark_items(rest)]
         } else if let Some([chunks]) = e.args_of("#prelude.#List.concat") {
             vec![self.mark_chunks(chunks)]
         } else {
@@ -808,6 +808,11 @@ impl Checker {
 
 fn mark(e: &ExprRef) -> ExprRef {
     Expr::app(Expr::var("#coerce", e.pos), vec![e.clone()], e.pos)
+}
+
+/// Marks a literal whose items are marked.
+fn mark_list(e: &ExprRef) -> ExprRef {
+    Expr::app(Expr::var("#coerce-list", e.pos), vec![e.clone()], e.pos)
 }
 
 /// In a list literal, the inserted `Cons` has the position of its item.

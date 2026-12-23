@@ -10,7 +10,7 @@ use crate::nest;
 use std::rc::Rc;
 
 const DIFFERENT_LINES: &str = "the lines of `do` have different types";
-const DOES_NOT_FIT: &str = "the value does not fit the type written in the annotation";
+pub const DOES_NOT_FIT: &str = "the value does not fit the type written in the annotation";
 
 /// `x <- e`, where `e` is a Result or is not known.
 #[derive(Clone)]
@@ -22,6 +22,14 @@ pub struct DoBind {
     pub hole: HoleId,
     pub code: CoreRef,
     pub pos: Pos,
+}
+
+#[derive(Clone)]
+pub enum LateCoercion {
+    /// Before the items of a list literal at a place whose type may have a type `(has name...)`. If the type is one, the
+    /// items stay as they are, and the list is converted after them. Else the items are converted.
+    Items { list: TypeId, place: TypeId, pos: Pos },
+    Value(Coercion),
 }
 
 /// A value at a place whose type may be `(has name...)`.
@@ -110,6 +118,15 @@ impl Checker {
 
     pub fn finish_coercions(&mut self) -> Checked<()> {
         for c in std::mem::take(&mut self.current.coercions) {
+            let c = match c {
+                LateCoercion::Value(c) => c,
+                LateCoercion::Items { list, place, pos } => {
+                    if !matches!(self.types.view(place), Type::Con(d, _) if self.is_has_type(d)) {
+                        self.flow_at(place, list, pos, DOES_NOT_FIT)?;
+                    }
+                    continue;
+                }
+            };
             let (mut ty, mut code) = (c.ty, c.code);
             if c.is_do_bind && self.result_value(ty).is_some() {
                 if self.head_is_unknown(c.place) {

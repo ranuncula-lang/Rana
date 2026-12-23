@@ -35,7 +35,7 @@ impl Walk {
         match &e.kind {
             ExprKind::Var(n) => {
                 let inserted = after(PRELUDE, n).or_else(|| after("#extern:", n)).is_some();
-                let special = &**n == "_" || &**n == "#coerce" || parameter_number(n).is_some();
+                let special = &**n == "_" || &**n == "#coerce" || &**n == "#coerce-list" || parameter_number(n).is_some();
                 if !inserted && !special && !self.bound.contains(n) {
                     self.found.push(n.clone());
                 }

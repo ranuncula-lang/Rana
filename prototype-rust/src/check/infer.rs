@@ -4,7 +4,7 @@ use super::annotate::with_types_after_at;
 use super::core::*;
 use super::depend::{check_cycle, groups, is_cycle, names_outside_handles};
 use super::hints::{foreign_word, removed_name};
-use super::late::{Coercion, DoBind};
+use super::late::{Coercion, DoBind, LateCoercion, DOES_NOT_FIT};
 use super::names::*;
 use super::state::*;
 use super::tree::*;
@@ -59,6 +59,8 @@ impl Checker {
             ExprKind::App(f, args) => {
                 if let Some([x]) = e.args_of("#dobind") {
                     self.infer_do_bind(x)
+                } else if let Some([x]) = e.args_of("#coerce-list") {
+                    self.infer_list_coercion(x, e.pos)
                 } else if let Some([x]) = e.args_of("#coerce") {
                     self.infer_coercion(x, e.pos)
                 } else {
@@ -564,7 +566,18 @@ impl Checker {
         };
         let (ty, code) = self.infer(x)?;
         let (place, hole) = (self.fresh(), self.new_hole());
-        self.current.coercions.push(Coercion { ty, place, hole, code, pos, is_do_bind });
+        self.current.coercions.push(LateCoercion::Value(Coercion { ty, place, hole, code, pos, is_do_bind }));
+        Ok((place, Core::Hole(hole).into()))
+    }
+
+    /// A list literal at such a place, with marked items.
+    #[inline(never)]
+    fn infer_list_coercion(&mut self, x: &ExprRef, pos: Pos) -> Checked<Typed> {
+        let (list, place, hole) = (self.fresh(), self.fresh(), self.new_hole());
+        self.current.coercions.push(LateCoercion::Items { list, place, pos });
+        let (ty, code) = self.infer(x)?;
+        self.unify_at(list, ty, pos, DOES_NOT_FIT)?;
+        self.current.coercions.push(LateCoercion::Value(Coercion { ty, place, hole, code, pos, is_do_bind: false }));
         Ok((place, Core::Hole(hole).into()))
     }
 
