@@ -171,7 +171,7 @@ impl Machine {
                     None => return Ok(None),
                 },
                 Passed::Float => match r.take(8) {
-                    Some(b) => Some(self.new_float(u64::from_le_bytes(b.try_into().expect("8 bytes")))),
+                    Some(b) => Some(self.new_float(u64::from_le_bytes(b.try_into().expect("8 bytes")))?),
                     None => return Ok(None),
                 },
                 Passed::Text => match r.sized().and_then(|b| std::str::from_utf8(b).ok()) {
@@ -196,7 +196,7 @@ impl Machine {
             // complete the constructors that have all their fields
             while let Some(last) = open.pop_if(|o| o.fields.len() == o.types.len()) {
                 self.check_room(0)?;
-                let value = if last.fields.is_empty() { self.constant(last.ctor) } else { self.con(last.ctor, &last.fields) };
+                let value = if last.fields.is_empty() { self.constant(last.ctor)? } else { self.con(last.ctor, &last.fields)? };
                 match open.last_mut() {
                     Some(outer) => outer.fields.push(value),
                     None => return Ok(Some(value)),
@@ -253,7 +253,7 @@ pub(crate) fn call(m: &mut Machine) -> Step {
 }
 
 /// The value of the name `#extern:k`: a function, or a computation if it has no parameters.
-pub(crate) fn value_of(m: &mut Machine, k: usize) -> Id {
+pub(crate) fn value_of(m: &mut Machine, k: usize) -> Result<Id, Box<Error>> {
     let signature = &m.functions[k].signature;
     let (arity, is_io) = (signature.params.len(), signature.is_io);
     let name = m.functions[k].full_name.clone();
@@ -261,7 +261,7 @@ pub(crate) fn value_of(m: &mut Machine, k: usize) -> Id {
         // the arguments follow the number of the function
         let all: Vec<Id> = (0..m.heap.len(m.args)).map(|i| m.child(m.args, i)).collect();
         let args = m.new_array(&all[1..])?;
-        m.call_built_in(prims::EXTERN_CALL, &[all[0], args]);
+        m.call_built_in(prims::EXTERN_CALL, &[all[0], args])?;
         Ok(())
     };
     m.add_partial(&name, arity, is_io, &[k as i64], start)

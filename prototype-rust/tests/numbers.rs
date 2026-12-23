@@ -5,8 +5,8 @@ use rana_machine::{code::*, machine::Machine, programs::*};
 
 /// The result, which must be the same in the checking mode of the garbage collector.
 fn run(p: &Program) -> String {
-    let r = Machine::new(p, false).run(0).unwrap();
-    assert_eq!(r, Machine::new(p, true).run(0).unwrap());
+    let r = Machine::new(p, false).unwrap().run(0).unwrap();
+    assert_eq!(r, Machine::new(p, true).unwrap().run(0).unwrap());
     r
 }
 

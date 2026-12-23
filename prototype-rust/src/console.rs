@@ -1,5 +1,6 @@
 //! Standard input and output of a program: the real ones, or texts in memory (tests, `Test.run-io`, wasm).
 
+use crate::room::MAX_BYTES;
 use std::io::{BufRead, ErrorKind, Read, Write};
 
 /// Why standard output or standard error could not be written.
@@ -8,6 +9,8 @@ pub enum WriteError {
     /// The reader is gone, which ends the program without a message.
     BrokenPipe,
     Other { stream: &'static str, msg: String },
+    /// There is no memory for more output that is collected.
+    NoRoom,
 }
 
 type Written = Result<(), WriteError>;
@@ -24,6 +27,14 @@ pub fn write(mut to: impl Write, stream: &'static str, bytes: &[u8]) -> Written 
 pub fn reason(e: &std::io::Error) -> String {
     let text = e.to_string();
     text.split(" (os error").next().unwrap_or(&text).to_string()
+}
+
+/// The most bytes of output that are collected.
+const MAX_COLLECTED: usize = 1 << 28;
+
+fn make_room(text: &mut String, more: usize) -> Written {
+    let is_too_long = text.len() + more > MAX_COLLECTED;
+    if is_too_long || text.try_reserve(more).is_err() { Err(WriteError::NoRoom) } else { Ok(()) }
 }
 
 #[derive(Default)]
@@ -45,7 +56,10 @@ impl Console {
 
     pub fn out(&mut self, s: &str) -> Written {
         match &mut self.captured {
-            Some(t) => t.push_str(s),
+            Some(t) => {
+                make_room(t, s.len())?;
+                t.push_str(s);
+            }
             None => {
                 self.waiting.extend_from_slice(s.as_bytes());
                 if self.waiting.len() >= 8192 {
@@ -62,6 +76,7 @@ impl Console {
         }
         match &mut self.captured {
             Some(t) => {
+                make_room(t, s.len() + 16)?;
                 t.push_str("[stderr] ");
                 t.push_str(s);
             }
@@ -120,7 +135,19 @@ impl Console {
             }
             None => {
                 self.flush()?;
-                let _ = std::io::stdin().lock().read_until(b'\n', &mut line);
+                let mut stdin = std::io::stdin().lock();
+                while !line.ends_with(b"\n") {
+                    let Ok(bytes) = stdin.fill_buf() else { break };
+                    if bytes.is_empty() {
+                        break;
+                    }
+                    let n = bytes.iter().position(|&c| c == b'\n').map_or(bytes.len(), |i| i + 1);
+                    if line.len() + n > MAX_BYTES || line.try_reserve(n).is_err() {
+                        return Err(WriteError::NoRoom);
+                    }
+                    line.extend_from_slice(&bytes[..n]);
+                    stdin.consume(n);
+                }
             }
         }
         Ok(if line.is_empty() { None } else { Some(line) })
@@ -132,7 +159,11 @@ impl Console {
             None => {
                 self.flush()?;
                 let mut all = Vec::new();
-                let _ = std::io::stdin().lock().read_to_end(&mut all);
+                let end = std::io::stdin().lock().take(MAX_BYTES as u64 + 1).read_to_end(&mut all);
+                let is_full = end.is_err_and(|e| e.kind() == ErrorKind::OutOfMemory);
+                if is_full || all.len() > MAX_BYTES {
+                    return Err(WriteError::NoRoom);
+                }
                 all
             }
         })

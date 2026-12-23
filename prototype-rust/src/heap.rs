@@ -166,9 +166,19 @@ impl Heap {
     /// A copy of the bytes of a `TEXT` or `BYTES`.
     pub fn bytes(&self, id: Id) -> Vec<u8> {
         let at = id as usize + 1;
-        let mut b: Vec<u8> = self.words[at..at + self.len(id)].iter().flat_map(|w| w.to_le_bytes()).collect();
+        let mut b = Vec::with_capacity(8 * self.len(id));
+        for w in &self.words[at..at + self.len(id)] {
+            b.extend_from_slice(&w.to_le_bytes());
+        }
         b.truncate(self.aux(id) as usize);
         b
+    }
+
+    /// The order of two `TEXT`s.
+    pub fn compare_texts(&self, a: Id, b: Id) -> std::cmp::Ordering {
+        // the first byte is the lowest of its word
+        let words = |id: Id| (0..self.len(id)).map(move |i| self.word(id, i).swap_bytes());
+        words(a).cmp(words(b)).then(self.aux(a).cmp(&self.aux(b)))
     }
 
     /// Whether two `TEXT`s are the same.

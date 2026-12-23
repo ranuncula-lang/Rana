@@ -3,7 +3,8 @@
 use crate::heap::Id;
 use crate::machine::{fail, unsupported, Error, Frame, Host, Machine, Step, Val};
 use crate::console::{reason, Console};
-use crate::{path, text};
+use crate::{path, room, text};
+use super::add_escaped;
 use std::io::ErrorKind;
 
 /// A failure of the system.
@@ -26,8 +27,8 @@ impl Sys {
 impl Machine {
     fn give_result(&mut self, r: Result<Id, Id>) -> Step {
         let v = match r {
-            Ok(x) => self.con(self.known.ok, &[x]),
-            Err(x) => self.con(self.known.err, &[x]),
+            Ok(x) => self.con(self.known.ok, &[x])?,
+            Err(x) => self.con(self.known.err, &[x])?,
         };
         self.give(Val::Obj(v));
         Ok(())
@@ -35,7 +36,7 @@ impl Machine {
 
     fn give_io_error(&mut self, msg: &str) -> Step {
         let t = self.new_text(msg)?;
-        let e = self.named("IoError", &[t]);
+        let e = self.named("IoError", &[t])?;
         self.give_result(Err(e))
     }
 
@@ -46,7 +47,7 @@ impl Machine {
             Sys::Other(msg) => return self.give_io_error(&msg),
         };
         let t = self.new_text(path)?;
-        let e = self.named(name, &[t]);
+        let e = self.named(name, &[t])?;
         self.give_result(Err(e))
     }
 
@@ -304,10 +305,10 @@ pub fn run(m: &mut Machine) -> Step {
             let signal = std::os::unix::process::ExitStatusExt::signal(&o.status);
             #[cfg(not(unix))]
             let signal: Option<i32> = None;
-            let code = m.new_int(o.status.code().unwrap_or(128 + signal.unwrap_or(0)) as i64);
+            let code = m.new_int(o.status.code().unwrap_or(128 + signal.unwrap_or(0)) as i64)?;
             let out = m.new_text(&String::from_utf8_lossy(&o.stdout))?;
             let err = m.new_text(&String::from_utf8_lossy(&o.stderr))?;
-            let r = m.named("Run", &[code, out, err]);
+            let r = m.named("Run", &[code, out, err])?;
             m.give_result(Ok(r))
         }
     }
@@ -390,24 +391,23 @@ pub use clock::*;
 
 /// Run a computation whose standard input is a list of lines, and whose output is collected.
 pub fn run_io(m: &mut Machine) -> Step {
-    let input: String = m.list_of_texts(0)?.into_iter().map(|l| l + "\n").collect();
+    let mut input = m.join_texts(0, "\n")?;
+    if m.elements(m.child(m.args, 0)).next().is_some() {
+        input += "\n";
+    }
     m.consoles.push(Console::captured(input.into_bytes(), true));
-    m.push(Frame::Console);
-    m.push_base(Host::Stdio);
-    m.push(Frame::Exec);
+    m.push(Frame::Console)?;
+    m.push_base(Host::Stdio)?;
+    m.push(Frame::Exec)?;
     m.force_arg(1)
 }
 
 /// The value `v` is the result of the computation: give the lines of the output and the result.
 pub fn end_run_io(m: &mut Machine) -> Step {
     let out = m.consoles.pop().unwrap().captured.unwrap();
-    let lines: Vec<String> = match out.strip_suffix('\n').unwrap_or(&out) {
-        "" if out.is_empty() => Vec::new(),
-        s => s.split('\n').map(String::from).collect(),
-    };
-    let v = m.object(m.v);
-    let lines = m.texts(&lines)?;
-    let pair = m.con(m.known.pair, &[lines, v]);
+    let v = m.object(m.v)?;
+    let lines = m.texts(out.split_terminator('\n'))?;
+    let pair = m.con(m.known.pair, &[lines, v])?;
     m.give(Val::Obj(pair));
     m.tmp.clear();
     Ok(())
@@ -421,6 +421,12 @@ pub fn bytes_of_text(m: &mut Machine) -> Step {
 
 pub fn quote(m: &mut Machine) -> Step {
     let s = m.s(0)?;
-    m.give_text(&text::quote(&s))
+    let mut out = "\"".to_string();
+    add_escaped(&mut out, &s, |piece| {
+        let quoted = text::quote(piece);
+        quoted[1..quoted.len() - 1].to_string()
+    })?;
+    room::add(&mut out, "\"")?;
+    m.give_text(&out)
 }
 

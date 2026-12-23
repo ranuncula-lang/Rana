@@ -1,6 +1,7 @@
 //! Exact fractions (`eval/Num.scala`), number literals (`syntax/NumLit.scala`) and the text of a Float
 //! (`FloatV.repr`). The machine computes with i64 itself and comes here for everything else.
 
+use crate::room;
 use num_bigint::{BigInt, Sign};
 use num_integer::Integer;
 use num_traits::{One, Pow, Signed, ToPrimitive, Zero};
@@ -35,6 +36,10 @@ impl Q {
         if d.is_negative() {
             (n, d) = (-n, -d);
         }
+        if d.is_one() {
+            // the time of `gcd` grows with the square of the length
+            return Q { n, d };
+        }
         // the division makes a small n and a large d fast
         let g = if n.is_zero() { d.clone() } else { n.gcd(&(&d % &n)) };
         if !g.is_one() {
@@ -52,6 +57,11 @@ impl Q {
     /// The text that `exact` reads.
     pub fn exact_text(&self) -> String {
         if self.is_int() { self.n.to_string() } else { format!("{}/{}", self.n, self.d) }
+    }
+
+    /// How many bytes the number takes.
+    pub fn size(&self) -> usize {
+        usize::try_from((self.n.bits() + self.d.bits()) / 8).unwrap_or(usize::MAX)
     }
 
     pub fn is_int(&self) -> bool {
@@ -138,9 +148,8 @@ impl Q {
             return Some(if e.is_even() { 1.into() } else { self.clone() });
         }
         let k = e.abs().to_u32().filter(|&k| k <= i32::MAX as u32)?;
-        if (self.n.bits() + self.d.bits()).checked_mul(k as u64)? > 1 << 31 {
-            return None;
-        }
+        let bits = (self.n.bits() + self.d.bits()).checked_mul(k as u64).filter(|&bits| bits <= 1 << 31)?;
+        room::check((bits / 8) as usize).ok()?;
         let (n, d) = (Pow::pow(&self.n, k), Pow::pow(&self.d, k));
         Some(if e.is_negative() { Q::new(d, n) } else { Q { n, d } })
     }

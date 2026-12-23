@@ -214,6 +214,7 @@ impl Write for Output {
         self.console.lock().write(self.to_error, bytes).map(|()| bytes.len()).map_err(|e| match e {
             WriteError::BrokenPipe => io::ErrorKind::BrokenPipe.into(),
             WriteError::Other { msg, .. } => io::Error::other(msg),
+            WriteError::NoRoom => io::ErrorKind::OutOfMemory.into(),
         })
     }
 

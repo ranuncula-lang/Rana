@@ -19,7 +19,7 @@ impl Machine {
     fn maybe_text(&mut self, s: Option<&str>) -> Result<Id, Box<Error>> {
         let Some(s) = s else { return Ok(self.consts.none) };
         let t = self.new_text(s)?;
-        Ok(self.con(self.known.some, &[t]))
+        self.con(self.known.some, &[t])
     }
 
     /// `Ok` with a number, or `Err (InvalidTime "...")`.
@@ -43,7 +43,7 @@ pub fn url_parse(m: &mut Machine) -> Step {
     let port = match u.port {
         Some(digits) => {
             let n = m.int_object(&digits.parse().expect("digits"))?;
-            m.con(m.known.some, &[n])
+            m.con(m.known.some, &[n])?
         }
         None => m.consts.none,
     };
@@ -51,11 +51,11 @@ pub fn url_parse(m: &mut Machine) -> Step {
     let mut pairs = Vec::new();
     for (k, v) in &u.query {
         let (k, v) = (m.new_text(k)?, m.new_text(v)?);
-        pairs.push(m.con(m.known.pair, &[k, v]));
+        pairs.push(m.con(m.known.pair, &[k, v])?);
     }
-    let query = m.list(&pairs);
+    let query = m.list(&pairs)?;
     let fragment = m.maybe_text(u.fragment.as_deref())?;
-    let u = m.named("Url.Url", &[scheme, host, port, path, query, fragment]);
+    let u = m.named("Url.Url", &[scheme, host, port, path, query, fragment])?;
     m.give_ok(u)
 }
 
@@ -69,14 +69,14 @@ pub fn url_write(m: &mut Machine) -> Step {
         host: m.str_of(fields[1]),
         port: inside(fields[2]).map(|n| Ok::<_, Box<Error>>(m.num(n)?.show())).transpose()?,
         path: m.str_of(fields[3]),
-        query: m.items(fields[4]).into_iter().map(pair).collect(),
+        query: m.items(fields[4])?.into_iter().map(pair).collect(),
         fragment: inside(fields[5]).map(|t| m.str_of(t)),
     };
     m.give_text(&u.write())
 }
 
 pub fn url_decode(m: &mut Machine) -> Step {
-    match url::decode(&m.s(0)?) {
+    match url::decode(&m.short(0)?) {
         Ok(s) => {
             let t = m.new_text(&s)?;
             m.give_ok(t)
@@ -89,9 +89,9 @@ pub fn time_of_ms(m: &mut Machine) -> Step {
     let f = time::of_ms(&m.q(0)?, &m.q(1)?);
     let mut fields = vec![m.int_object(&f.year)?];
     for n in [f.month, f.day, f.hour, f.minute, f.second, f.ms] {
-        fields.push(m.new_int(n));
+        fields.push(m.new_int(n)?);
     }
-    let d = m.named("Time.DateTime", &fields);
+    let d = m.named("Time.DateTime", &fields)?;
     m.give_object(d)
 }
 

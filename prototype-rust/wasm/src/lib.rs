@@ -39,7 +39,7 @@ pub extern "C" fn run(letter: u32, n: i32, check: u32) -> i32 {
     let mut last = Last { text: b"no such program".to_vec(), ..Last::default() };
     let mut code = 1;
     if let Some(p) = program {
-        let mut m = Machine::new(&p, check != 0);
+        let mut m = Machine::new(&p, check != 0).expect("room for a small program");
         last.text = match m.run(0) {
             Ok(text) => {
                 code = 0;

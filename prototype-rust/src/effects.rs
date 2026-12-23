@@ -5,7 +5,7 @@
 //! resumption is used at most once, so its frames are copied back and never read again.
 
 use crate::heap::{kind, Id};
-use crate::machine::{fail, fail_code, unsupported, Frame, Host, Machine, Mode, Step, Val};
+use crate::machine::{Error, fail, fail_code, unsupported, Frame, Host, Machine, Mode, Step, Val};
 use crate::prims;
 
 /// The kinds of computations: the low 8 bits of `aux` of an `IO` object. What the other bits say is in brackets.
@@ -48,14 +48,16 @@ fn decode(kind: u64, a: Id, b: Id) -> Frame {
 }
 
 impl Machine {
-    pub(crate) fn push_base(&mut self, host: Host) {
+    pub(crate) fn push_base(&mut self, host: Host) -> Step {
         self.handles.push(self.stack.len() as u32);
-        self.push(Frame::Base(host));
+        self.push(Frame::Base(host))?;
+        Ok(())
     }
 
-    fn push_handler(&mut self, h: Id) {
+    fn push_handler(&mut self, h: Id) -> Step {
         self.handles.push(self.stack.len() as u32);
-        self.push(Frame::Handle(h));
+        self.push(Frame::Handle(h))?;
+        Ok(())
     }
 
     /// Go on with a finished computation; `result` is a thunk.
@@ -75,12 +77,12 @@ impl Machine {
                 v => return fail(format!("tried to run {} as a computation (Eff)", self.kind_name(v))),
             },
             Frame::Pure => {
-                let r = self.object(self.v);
+                let r = self.object(self.v)?;
                 self.finish_with(r);
             }
             Frame::Acted(prim) => {
                 if !self.prims[prim as usize].fails {
-                    let r = self.object(self.v);
+                    let r = self.object(self.v)?;
                     self.finish_with(r);
                     return Ok(());
                 }
@@ -92,11 +94,11 @@ impl Machine {
                 }
                 // the error goes to `Fail.fail`; `v` keeps it alive
                 let key = self.key("Fail.fail");
-                self.io = self.alloc(kind::IO, io::OP | key << 8, 1);
+                self.io = self.alloc(kind::IO, io::OP | key << 8, 1)?;
                 self.heap.set(self.io, 0, x as u64);
-                if !self.invoke(key) {
-                    let name = self.new_int(prim as i64);
-                    self.call_built_in(prims::ACT_FAILED, &[name, x]);
+                if !self.invoke(key)? {
+                    let name = self.new_int(prim as i64)?;
+                    self.call_built_in(prims::ACT_FAILED, &[name, x])?;
                 }
             }
             Frame::Console => prims::io::end_run_io(self)?,
@@ -112,17 +114,17 @@ impl Machine {
         match aux & 0xff {
             io::PURE => self.finish_with(self.heap.slot(id, 0)),
             io::THEN => {
-                self.push(Frame::Then(self.heap.slot(id, 1)));
-                self.push(Frame::Exec);
+                self.push(Frame::Then(self.heap.slot(id, 1)))?;
+                self.push(Frame::Exec)?;
                 self.force(self.heap.slot(id, 0));
             }
             io::HANDLE => {
-                self.push_handler(id);
-                self.push(Frame::Exec);
+                self.push_handler(id)?;
+                self.push(Frame::Exec)?;
                 self.force(self.heap.slot(id, 0));
             }
             io::OP => {
-                if !self.invoke(x) {
+                if !self.invoke(x)? {
                     let key = &self.texts[x as usize];
                     if key == "Http.send" {
                         return unsupported(key);
@@ -131,7 +133,7 @@ impl Machine {
                 }
             }
             io::ACT => {
-                if !self.invoke(self.prims[x as usize].key) {
+                if !self.invoke(self.prims[x as usize].key)? {
                     self.act(x as u16)?;
                 }
             }
@@ -145,13 +147,13 @@ impl Machine {
                 for i in (0..self.heap.len(r)).step_by(FRAME_SLOTS) {
                     let ids = self.heap.word(r, i + 1);
                     match decode(self.heap.word(r, i), ids as Id, (ids >> 32) as Id) {
-                        Frame::Handle(h) => self.push_handler(h),
-                        f => self.push(f),
+                        Frame::Handle(h) => self.push_handler(h)?,
+                        f => self.push(f)?,
                     }
                 }
                 self.finish_with(self.heap.slot(id, 1));
             }
-            _ => self.call_built_in(prims::ALL, &[self.heap.slot(id, 0)]),
+            _ => self.call_built_in(prims::ALL, &[self.heap.slot(id, 0)])?,
         }
         Ok(())
     }
@@ -179,25 +181,26 @@ impl Machine {
             _ => return fail_code("R0999", format!("internal error: unhandled operation {}", info.name)),
         }
         let n = self.heap.len(self.io);
-        self.args = self.alloc(kind::FRAME, 0, n);
+        self.args = self.alloc(kind::FRAME, 0, n)?;
         self.heap.copy(self.io, 0, self.args, 0, n);
-        self.push(Frame::Acted(prim));
+        self.push(Frame::Acted(prim))?;
         self.prim_from(prim, 0)
     }
 
     /// Find the innermost handler with an arm for the operation `io`, not looking past the innermost `Base`. If
     /// there is one, cut the frames from it up to the top off the stack and call the arm with the arguments and
     /// `resume`.
-    fn invoke(&mut self, key: u32) -> bool {
+    fn invoke(&mut self, key: u32) -> Result<bool, Box<Error>> {
         for n in (0..self.handles.len()).rev() {
             let at = self.handles[n] as usize;
-            let Frame::Handle(h) = self.stack[at] else { return false };
+            let Frame::Handle(h) = self.stack[at] else { return Ok(false) };
             let info = &self.handlers[(self.heap.aux(h) >> 8) as usize];
             let Some(arm) = info.keys.iter().position(|&k| k == key) else { continue };
             let wrap = info.wraps[arm];
             // the frames stay on the stack, where the collector sees them, until they are copied
             let count = self.stack.len() - at;
-            let r = self.alloc(kind::RESUME, 0, FRAME_SLOTS * count);
+            self.check_room(FRAME_SLOTS * count)?;
+            let r = self.alloc(kind::RESUME, 0, FRAME_SLOTS * count)?;
             for i in 0..count {
                 let (kind, a, b) = encode(self.stack[at + i]);
                 self.heap.set(r, FRAME_SLOTS * i, kind);
@@ -206,21 +209,21 @@ impl Machine {
             self.tmp.push(r);
             self.stack.truncate(at);
             self.handles.truncate(n);
-            let resume = self.alloc(kind::PRIM, prims::RESUME as u32, 1);
+            let resume = self.alloc(kind::PRIM, prims::RESUME as u32, 1)?;
             self.heap.set(resume, 0, r as u64);
             self.tmp.push(resume);
             let given = self.heap.len(self.io);
-            let args = self.alloc(kind::FRAME, 0, given + 1);
+            let args = self.alloc(kind::FRAME, 0, given + 1)?;
             self.heap.copy(self.io, 0, args, 0, given);
             self.heap.set(args, given, resume as u64);
             self.tmp.clear();
-            self.push(if wrap { Frame::Pure } else { Frame::Exec });
-            self.push(Frame::Apply(args));
+            self.push(if wrap { Frame::Pure } else { Frame::Exec })?;
+            self.push(Frame::Apply(args))?;
             // `h` is in `r`, and nothing is allocated before the arm is taken
             self.force(self.heap.slot(h, 1 + arm));
-            return true;
+            return Ok(true);
         }
-        false
+        Ok(false)
     }
 
     /// Give the result `io` of a computation to the frame on top.
@@ -228,32 +231,32 @@ impl Machine {
         // the frame stays on the stack while objects are made
         match *self.stack.last().unwrap() {
             Frame::Then(f) => {
-                let args = self.alloc(kind::FRAME, 0, 1);
+                let args = self.alloc(kind::FRAME, 0, 1)?;
                 self.heap.set(args, 0, self.io as u64);
                 self.stack.pop();
-                self.push(Frame::Exec);
-                self.push(Frame::Apply(args));
+                self.push(Frame::Exec)?;
+                self.push(Frame::Apply(args))?;
                 self.force(f);
             }
             Frame::Handle(h) => {
                 let info = &self.handlers[(self.heap.aux(h) >> 8) as usize];
                 let (pure, arms) = (info.pure, info.keys.len());
-                let args = if pure.is_some() { self.alloc(kind::FRAME, 0, 1) } else { 0 };
+                let args = if pure.is_some() { self.alloc(kind::FRAME, 0, 1)? } else { 0 };
                 self.stack.pop();
                 self.handles.pop();
                 if let Some(wrap) = pure {
                     self.heap.set(args, 0, self.io as u64);
-                    self.push(if wrap { Frame::Pure } else { Frame::Exec });
-                    self.push(Frame::Apply(args));
+                    self.push(if wrap { Frame::Pure } else { Frame::Exec })?;
+                    self.push(Frame::Apply(args))?;
                     self.force(self.heap.slot(h, 1 + arms));
                 }
             }
             Frame::All { rest, .. } => {
-                let results = self.alloc(kind::CON, self.known.cons << 16 | 1, 2);
+                let results = self.alloc(kind::CON, self.known.cons << 16 | 1, 2)?;
                 let Some(Frame::All { results: old, .. }) = self.stack.pop() else { unreachable!() };
                 self.heap.set(results, 0, self.io as u64);
                 self.heap.set(results, 1, old as u64);
-                self.next_of_all(rest, results);
+                self.next_of_all(rest, results)?;
             }
             Frame::Base(_) => {
                 self.stack.pop();
@@ -266,19 +269,20 @@ impl Machine {
     }
 
     /// `Io.all`: run the first of the computations `rest`, whose cells are evaluated, or finish.
-    pub(crate) fn next_of_all(&mut self, rest: Id, results: Id) {
+    pub(crate) fn next_of_all(&mut self, rest: Id, results: Id) -> Step {
         let Some(Val::Obj(k)) = self.evaluated(rest) else { unreachable!() };
         if self.heap.len(k) == 2 {
-            self.push(Frame::All { rest: self.heap.slot(k, 1), results });
-            self.push(Frame::Exec);
+            self.push(Frame::All { rest: self.heap.slot(k, 1), results })?;
+            self.push(Frame::Exec)?;
             self.force(self.heap.slot(k, 0));
         } else {
             self.tmp.push(results);
-            let mut items = self.items(results);
+            let mut items = self.items(results)?;
             items.reverse();
-            let all = self.list(&items);
+            let all = self.list(&items)?;
             self.finish_with(all);
             self.tmp.clear();
         }
+        Ok(())
     }
 }

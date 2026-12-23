@@ -8,8 +8,8 @@ use rana_machine::{
 
 /// The result, which must be the same in the checking mode of the garbage collector.
 fn run(p: &Program) -> Result<String, Error> {
-    let r = Machine::new(p, false).run(0);
-    assert_eq!(r, Machine::new(p, true).run(0));
+    let r = Machine::new(p, false).unwrap().run(0);
+    assert_eq!(r, Machine::new(p, true).unwrap().run(0));
     r
 }
 
@@ -44,7 +44,7 @@ fn measured_programs() {
 fn recursion_deeper_than_the_stack_of_rust() {
     // a thread with 64 KiB of stack: the machine must not recurse in Rust
     let t = std::thread::Builder::new().stack_size(64 * 1024);
-    let r = t.spawn(|| Machine::new(&programs::deep(300_000), false).run(0).unwrap()).unwrap().join().unwrap();
+    let r = t.spawn(|| Machine::new(&programs::deep(300_000), false).unwrap().run(0).unwrap()).unwrap().join().unwrap();
     assert_eq!(r, "300000");
 }
 
@@ -71,7 +71,7 @@ fn tail_loop(n: i64) -> Program {
 #[test]
 fn tail_calls_use_constant_stack() {
     let depth = |p: &Program| {
-        let mut m = Machine::new(p, false);
+        let mut m = Machine::new(p, false).unwrap();
         m.run(0).unwrap();
         m.max_stack()
     };
@@ -106,7 +106,7 @@ fn consecutive_update_frames_are_forwarded() {
         p.define(main, m);
         p
     };
-    let (mut a, mut b) = (Machine::new(&program(10), false), Machine::new(&program(10_000), false));
+    let (mut a, mut b) = (Machine::new(&program(10), false).unwrap(), Machine::new(&program(10_000), false).unwrap());
     assert_eq!((a.run(0).unwrap(), b.run(0).unwrap()), ("7".into(), "7".into()));
     assert_eq!(a.max_stack(), b.max_stack());
 }
@@ -180,7 +180,7 @@ fn a_failure_leaves_the_thunks_evaluable() {
     let m = p.prim(ADD, &[b, one]);
     p.define(main, m);
     for check in [false, true] {
-        let mut m = Machine::new(&p, check);
+        let mut m = Machine::new(&p, check).unwrap();
         for _ in 0..3 {
             // not R0004 the second time
             assert_eq!(code(m.run(0)), "R0005");

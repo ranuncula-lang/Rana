@@ -32,7 +32,7 @@ fn main() {
         load::load(&bytes).unwrap_or_else(|e| stop(&format!("{what}: {e}")))
     });
     let every: Option<u32> = options.iter().find_map(|a| a.strip_prefix("--check-gc=")?.parse().ok());
-    let mut m = Machine::new(&program, flag("--check-gc") || every.is_some());
+    let mut m = Machine::new(&program, flag("--check-gc") || every.is_some()).unwrap_or_else(|e| stop(&e.to_string()));
     if let Some(n) = every {
         m.set_check_interval(n.max(1));
     }

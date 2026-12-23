@@ -259,8 +259,7 @@ pub fn number_text(q: &Q) -> String {
     place(q.n.is_negative(), digits.trim_end_matches('0'), digits.len() as i64 - shift)
 }
 
-pub fn quote(out: &mut String, s: &str) {
-    out.push('"');
+pub fn escape(out: &mut String, s: &str) {
     for c in s.chars() {
         match c {
             '"' => out.push_str("\\\""),
@@ -274,5 +273,4 @@ pub fn quote(out: &mut String, s: &str) {
             c => out.push(c),
         }
     }
-    out.push('"');
 }

@@ -7,9 +7,13 @@ here. A test whose result differs is in `prototype-rust/tests/different.txt`.
 
 - **Memory.** `--max-memory` counts the values that a collection finds alive and the stack of the machine. The Scala
   version counts the heap of the JVM. A program that is near the limit can end with R0001 in one version only. The
-  default is half of the memory of the computer, or 4 GiB where Linux does not tell it.
-- **Deep recursion.** The machine has its own stack, so a recursion without an end uses up the memory and gives R0001
-  (`out of memory`) instead of R0016.
+  default is half of the memory of the computer or of its container (cgroup), or 4 GiB where Linux does not tell it.
+  A run can take about an eighth more than the limit, and built-ins copy the texts and numbers that they work on.
+- **The largest text.** A text, a `Bytes`, an array or an integer takes at most 128 MiB, and at most as much as the
+  limit of the memory. The collected output of a test or of `Test.run-io` has at most 256 MiB. More gives R0001.
+- **Deep recursion.** The machine has its own stack of at most 256 MiB, or a quarter of the limit of the memory if that
+  is less. More gives R0016, as in the Scala version, but the depth differs: about 5 million calls of a function like
+  `f: \n. + 1 (f (- n 1))` fit by default. With a small limit, R0001 can come before R0016.
 - **Deep nesting in a browser.** The stack of a browser is small, so E0601 comes earlier there for a few forms: types
   and `->` from about 2,000 levels (3,000 in the Scala version), `handle` from 600 (1,000), namespaces from 1,000
   (2,000), and definitions that use each other from 2,000 (3,000). The command is not affected.

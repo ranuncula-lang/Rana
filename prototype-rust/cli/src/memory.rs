@@ -1,4 +1,4 @@
-//! The limit of the memory: `--max-memory`, `RANA_MAX_MEMORY`, or half of the memory of the computer.
+//! The limit of the memory: `--max-memory`, `RANA_MAX_MEMORY`, or half of the memory of the computer (or of the container, if it has less).
 
 use crate::output::eprintln;
 use crate::{refuse, Stop};
@@ -36,7 +36,7 @@ pub fn from_option(value: &str) -> Result<usize, Stop> {
 
 pub fn default() -> Result<usize, Stop> {
     match std::env::var_os("RANA_MAX_MEMORY").map(|v| v.to_string_lossy().into_owned()) {
-        None => Ok(half_of_all().unwrap_or(4 << 30)),
+        None => Ok([of_computer(), of_container()].into_iter().flatten().min().map_or(4 << 30, |all| all / 2)),
         Some(value) => parse(&value).ok_or_else(|| {
             eprintln(&format!("syntax error [E0802]: {}", message("RANA_MAX_MEMORY", &value)));
             Stop(2)
@@ -44,9 +44,15 @@ pub fn default() -> Result<usize, Stop> {
     }
 }
 
-/// Half of the memory of the computer, where Linux tells it.
-fn half_of_all() -> Option<usize> {
+/// The limit that Linux sets for the container that the program runs in, if there is one (cgroup 2 and 1).
+fn of_container() -> Option<usize> {
+    let files = ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"];
+    files.iter().find_map(|f| std::fs::read_to_string(f).ok()?.trim().parse().ok())
+}
+
+/// The memory of the computer, where Linux tells it.
+fn of_computer() -> Option<usize> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
     let kilobytes = info.lines().find_map(|l| l.strip_prefix("MemTotal:"))?.split_whitespace().next()?;
-    Some(kilobytes.parse::<usize>().ok()? * 1024 / 2)
+    Some(kilobytes.parse::<usize>().ok()? * 1024)
 }

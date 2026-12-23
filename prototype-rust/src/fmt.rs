@@ -13,7 +13,7 @@ fn width(s: &str) -> usize {
         return s.len();
     }
     let is_wide = |g: &str| g.chars().any(|c| text::in_ranges(&unicode::EAST_ASIAN_WIDE, c as u32));
-    text::graphemes(s).into_iter().map(|g| if is_wide(g) { 2 } else { 1 }).sum()
+    text::graphemes(s).map(|g| if is_wide(g) { 2 } else { 1 }).sum()
 }
 
 #[derive(Clone, Copy, PartialEq)]

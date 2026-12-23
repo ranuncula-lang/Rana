@@ -77,7 +77,12 @@ fn main() {
     let args = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     let command = move || command(args, phases).unwrap_or_else(|Stop(code)| code);
     let run = std::thread::Builder::new().stack_size(nest::STACK).spawn(command);
-    exit(run.expect("a thread").join().unwrap_or(3));
+    let Ok(run) = run else {
+        // the system does not even have the memory for the stack of the thread
+        eprintln("runtime error [R0001]: out of memory");
+        exit(3);
+    };
+    exit(run.join().unwrap_or(3));
 }
 
 fn command(mut args: Vec<String>, phases: Phases) -> Done {
@@ -188,7 +193,10 @@ impl Run {
             Stop::error(&e, sources)
         })?;
         self.phases.end("compiling");
-        let mut machine = Machine::new(&program, false);
+        let mut machine = Machine::new(&program, false).map_err(|e| {
+            eprintln(&e.to_string());
+            Stop(3)
+        })?;
         machine.program_args = self.args;
         machine.set_max_memory(self.max_memory);
         let is_test = mode == Mode::Test;

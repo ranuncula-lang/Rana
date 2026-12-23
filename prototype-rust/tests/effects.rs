@@ -38,8 +38,8 @@ fn resume(p: &mut Program) -> CodeId {
 /// The result, which must be the same in the checking mode.
 fn run(p: &Program) -> String {
     let show = |mut m: Machine| m.run(0).unwrap_or_else(|e| e.to_string());
-    let r = show(Machine::new(p, false));
-    assert_eq!(r, show(Machine::new(p, true)));
+    let r = show(Machine::new(p, false).unwrap());
+    assert_eq!(r, show(Machine::new(p, true).unwrap()));
     r
 }
 
@@ -47,7 +47,7 @@ fn run(p: &Program) -> String {
 fn used_resumptions_are_freed_and_the_stack_stays_flat() {
     assert_eq!(run(&asking(50, resume)), "7");
     let size = |n| {
-        let mut m = Machine::new(&asking(n, resume), false);
+        let mut m = Machine::new(&asking(n, resume), false).unwrap();
         assert_eq!(m.run(0).unwrap(), "7");
         (m.max_stack(), m.heap().size())
     };
@@ -88,7 +88,7 @@ fn an_operation_without_a_handler_is_an_error() {
 fn many_operations_need_no_stack_of_rust() {
     let p = load(include_bytes!("../programs/resume100k.rir")).unwrap();
     let main = p.entry.unwrap() as usize;
-    let go = move || Machine::new(&p, false).run_io(main).unwrap();
+    let go = move || Machine::new(&p, false).unwrap().run_io(main).unwrap();
     std::thread::Builder::new().stack_size(128 * 1024).spawn(go).unwrap().join().unwrap();
 }
 
@@ -115,6 +115,6 @@ fn the_rest_of_a_list_of_computations_is_kept() {
     let c = p.prim("Eff.run", &[all]);
     p.define(main, c);
     for check in [false, true] {
-        assert_eq!(Machine::new(&p, check).show(0).unwrap(), "[11 21 31]");
+        assert_eq!(Machine::new(&p, check).unwrap().show(0).unwrap(), "[11 21 31]");
     }
 }

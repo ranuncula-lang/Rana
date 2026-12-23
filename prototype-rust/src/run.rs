@@ -29,6 +29,8 @@ pub struct Run {
     lines: Vec<String>,
     passed: usize,
     has_error: bool,
+    /// Why the entry could not be started.
+    early: Option<Error>,
 }
 
 /// What the machine works on.
@@ -43,13 +45,17 @@ enum Stage {
 impl Run {
     pub fn new(p: &Program, machine: Machine, is_test: bool) -> Self {
         let (tests, is_shown, lines) = (p.tests.clone(), p.inspect.is_some(), Vec::new());
-        let mut run = Run { machine, stage: Stage::Entry, is_test, is_shown, tests, lines, passed: 0, has_error: false };
-        match (p.inspect, p.entry) {
-            _ if is_test => run.start_test(0),
+        let mut run = Run { machine, stage: Stage::Entry, is_test, is_shown, tests, lines, passed: 0, has_error: false, early: None };
+        let started = match (p.inspect, p.entry) {
+            _ if is_test => {
+                run.start_test(0);
+                Ok(())
+            }
             (Some(g), _) => run.machine.start_show(g as usize),
             (None, Some(g)) => run.machine.start_io(g as usize),
             _ => panic!("a program without an entry"),
-        }
+        };
+        run.early = started.err().map(|e| *e);
         run
     }
 
@@ -68,7 +74,7 @@ impl Run {
             }
             return Some(self.end_of_tests());
         }
-        let result = match self.machine.finish() {
+        let result = match self.early.take().map_or_else(|| self.machine.finish(), Err) {
             Err(Error::Waiting) => return None,
             result => result.map(|()| if self.is_shown { self.machine.text() } else { String::new() }),
         };
@@ -199,7 +205,10 @@ impl CapturedRun {
         let Some(program) = program else {
             return Err(Report { text: format!("output {}", loaded.report()), warnings, ..Report::default() });
         };
-        let mut machine = Machine::new(&program, check_gc > 0);
+        let mut machine = match Machine::new(&program, check_gc > 0) {
+            Ok(machine) => machine,
+            Err(e) => return Err(Report { text: format!("error {e}"), warnings, ..Report::default() }),
+        };
         machine.set_max_memory(1 << 30);
         if check_gc > 0 {
             machine.set_check_interval(check_gc);

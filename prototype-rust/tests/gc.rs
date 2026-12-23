@@ -3,7 +3,7 @@
 use rana_machine::{code::*, heap::{kind, Heap}, machine::Machine, programs::{self, *}};
 
 fn size_after(p: &Program, expected: &str) -> (usize, u64) {
-    let mut m = Machine::new(p, false);
+    let mut m = Machine::new(p, false).unwrap();
     assert_eq!(m.run(0).unwrap(), expected);
     (m.heap().size(), m.heap().stats().collections)
 }
@@ -11,7 +11,7 @@ fn size_after(p: &Program, expected: &str) -> (usize, u64) {
 #[test]
 fn programs_in_the_checking_mode() {
     let run = |p: Program| {
-        let mut m = Machine::new(&p, true);
+        let mut m = Machine::new(&p, true).unwrap();
         let r = m.run(0).unwrap();
         assert!(m.heap().stats().collections > 1000);
         r
@@ -49,7 +49,7 @@ fn memory_freed_after_deep_recursion_is_used_again() {
             main = p.prim(ADD, &[one, main]);
         }
         p.define(0, main);
-        let mut m = Machine::new(&p, false);
+        let mut m = Machine::new(&p, false).unwrap();
         m.set_gc_factor(2.0);
         assert_eq!(m.run(0).unwrap(), (100_000 * times).to_string());
         m.heap().size()
@@ -76,7 +76,7 @@ fn frames_keep_their_objects() {
         let c = build(&mut p, f);
         p.define(main, c);
         for check in [false, true] {
-            assert_eq!(Machine::new(&p, check).run(0).unwrap(), expected);
+            assert_eq!(Machine::new(&p, check).unwrap().run(0).unwrap(), expected);
         }
     };
     // Args: `let y = 2 * 3 in adder 1 (y + y)`: only the frame has the environment with y while `adder 1` runs
@@ -116,7 +116,7 @@ fn marking_a_long_chain_needs_no_stack() {
         }
         let start = h.begin();
         h.mark_from(last);
-        h.finish(start, usize::MAX, 0);
+        h.finish(start, usize::MAX, 0, 0);
         assert_eq!(h.stats().marked_words, 3_000_000);
     };
     std::thread::Builder::new().stack_size(64 * 1024).spawn(mark).unwrap().join().unwrap();
@@ -135,7 +135,7 @@ fn live_data_survives_many_collections() {
     let twice = p.prim(ADD, &[a, b]);
     let main = p.let_(&[xs], twice);
     p.define(0, main);
-    let mut m = Machine::new(&p, false);
+    let mut m = Machine::new(&p, false).unwrap();
     assert_eq!(m.run(0).unwrap(), (200_000i64 * 200_001).to_string());
     assert!(m.heap().stats().collections >= 2);
 }
@@ -190,6 +190,6 @@ fn parts_waiting_to_be_evaluated_are_kept() {
     let c = p.let_(&[x, y], pair);
     p.define(main, c);
     for check in [false, true] {
-        assert_eq!(Machine::new(&p, check).show(0).unwrap(), "Pair [[3]] [2]");
+        assert_eq!(Machine::new(&p, check).unwrap().show(0).unwrap(), "Pair [[3]] [2]");
     }
 }

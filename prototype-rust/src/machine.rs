@@ -17,6 +17,7 @@ use crate::heap::{kind, Heap, Id, MAX_SLOTS};
 use crate::library;
 use crate::num::Q;
 use crate::prims::{self, Fast, PrimInfo};
+use crate::room::{self, out_of_memory};
 use num_bigint::{BigInt, BigUint, Sign};
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
@@ -39,7 +40,10 @@ pub enum Error {
 
 impl From<WriteError> for Box<Error> {
     fn from(e: WriteError) -> Self {
-        Box::new(Error::Write(e))
+        match e {
+            WriteError::NoRoom => Box::new(Error::Run("R0001", "out of memory".into())),
+            e => Box::new(Error::Write(e)),
+        }
     }
 }
 
@@ -59,7 +63,7 @@ impl fmt::Display for Error {
             Error::Exit(n) => write!(f, "exit {n}"),
             Error::Unsupported(what) => write!(f, "not supported by this prototype: {what}"),
             Error::Waiting => write!(f, "waiting for the host"),
-            Error::Write(WriteError::BrokenPipe) => Ok(()),
+            Error::Write(WriteError::BrokenPipe | WriteError::NoRoom) => Ok(()),
             Error::Write(WriteError::Other { stream, msg }) => {
                 write!(f, "runtime error [R0017]: cannot write to {stream}: {msg}")
             }
@@ -245,8 +249,6 @@ pub struct Machine {
     pub(crate) answered: Option<(usize, Answer)>,
     /// How many bytes the program may use for its values and its stack.
     max_memory: usize,
-    /// The last collection found more than that.
-    is_full: bool,
 
     /// Standard input and output; `Test.run-io` puts its own on top.
     pub consoles: Vec<Console>,
@@ -254,10 +256,19 @@ pub struct Machine {
     pub program_args: Vec<String>,
 }
 
+/// The most bytes of the stack, if a quarter of the memory of the program is not less.
+const MAX_STACK: usize = 256 << 20;
+/// The least that the stack grows by.
+const FIRST_FRAMES: usize = 1 << 10;
+
 impl Machine {
     /// `check`: the checking mode of the garbage collector. It runs before every allocation and wipes what it
     /// frees, so that an object missing from the roots is noticed at once.
-    pub fn new(p: &Program, check: bool) -> Self {
+    pub fn new(p: &Program, check: bool) -> Result<Self, Error> {
+        Machine::build(p, check).map_err(|e| *e)
+    }
+
+    fn build(p: &Program, check: bool) -> Result<Self, Box<Error>> {
         let mut p = p.clone();
         let functions = library::link(&mut p);
         let known = |name: &str| p.prelude[name];
@@ -292,7 +303,6 @@ impl Machine {
             waiting: None,
             answered: None,
             max_memory: usize::MAX,
-            is_full: false,
             consoles: vec![Console::default()],
             program_args: Vec::new(),
         };
@@ -314,17 +324,17 @@ impl Machine {
             let name = m.prims[i].name;
             m.prims[i].key = m.key(name);
         }
-        m.consts.unit = m.constant(known("Unit"));
-        m.consts.bools = ["False", "True"].map(|n| m.constant(known(n)));
-        m.consts.nil = m.constant(known("Nil"));
-        m.consts.none = m.constant(known("None"));
-        m.consts.orders = ["Lt", "Eq", "Gt"].map(|n| m.constant(known(n)));
-        m.consts.tip = m.alloc(kind::TREE, 0, 0);
+        m.consts.unit = m.constant(known("Unit"))?;
+        m.consts.bools = [m.constant(known("False"))?, m.constant(known("True"))?];
+        m.consts.nil = m.constant(known("Nil"))?;
+        m.consts.none = m.constant(known("None"))?;
+        m.consts.orders = [m.constant(known("Lt"))?, m.constant(known("Eq"))?, m.constant(known("Gt"))?];
+        m.consts.tip = m.alloc(kind::TREE, 0, 0)?;
         m.lits.push(m.consts.tip);
         // the globals first: a literal can be a function of the library
         for g in &p.globals {
             assert!((g.code as usize) < p.nodes.len(), "{} is not defined", g.name);
-            let id = m.alloc(kind::DELAY, g.code, 1);
+            let id = m.alloc(kind::DELAY, g.code, 1)?;
             m.globals.push(id);
         }
         let by_name: HashMap<&str, usize> = m.prims.iter().enumerate().map(|(i, p)| (p.name, i)).collect();
@@ -332,21 +342,21 @@ impl Machine {
         m.nodes = p.nodes.clone();
         for l in &p.lits {
             let id = match l {
-                Lit::Num(n) => m.int_object(n).expect("a literal that fits in the heap"),
-                Lit::Ratio(n, d) => m.new_q(&Q { n: n.clone(), d: d.clone() }).expect("a literal that fits in the heap"),
-                Lit::Float(bits) => m.new_float(*bits),
-                Lit::Text(s) => m.new_text(s).expect("a literal that fits in the heap"),
-                Lit::Con(c) if p.ctors[*c as usize].arity > 0 => m.alloc(kind::CONFN, *c, 0),
+                Lit::Num(n) => m.int_object(n)?,
+                Lit::Ratio(n, d) => m.new_q(&Q { n: n.clone(), d: d.clone() })?,
+                Lit::Float(bits) => m.new_float(*bits)?,
+                Lit::Text(s) => m.new_text(s)?,
+                Lit::Con(c) if p.ctors[*c as usize].arity > 0 => m.alloc(kind::CONFN, *c, 0)?,
                 // `#Map.empty` in the code of the library
                 Lit::Con(c) if p.ctors[*c as usize].name == library::TIP => m.consts.tip,
-                Lit::Con(c) => m.constant(*c),
-                Lit::Op { key, arity } => m.operation(*key, *arity),
+                Lit::Con(c) => m.constant(*c)?,
+                Lit::Op { key, arity } => m.operation(*key, *arity)?,
                 Lit::Prim(i) => {
                     let prim = &p.prims[*i as usize];
                     match (functions.get(prim.name.as_str()), by_name.get(prim.name.as_str())) {
                         (Some(&g), _) => m.globals[g as usize],
-                        (_, Some(&i)) => m.built_in(i),
-                        _ => prims::dynamic(&mut m, &prim.name, prim.arity),
+                        (_, Some(&i)) => m.built_in(i)?,
+                        _ => prims::dynamic(&mut m, &prim.name, prim.arity)?,
                     }
                 }
             };
@@ -368,7 +378,7 @@ impl Machine {
                 _ => {}
             }
         }
-        m
+        Ok(m)
     }
 
     /// The index in `texts` of the key of an operation.
@@ -380,15 +390,15 @@ impl Machine {
     }
 
     /// A constructor without fields, one object for each.
-    pub(crate) fn constant(&mut self, c: u32) -> Id {
+    pub(crate) fn constant(&mut self, c: u32) -> Result<Id, Box<Error>> {
         let aux = c << 16 | self.ctors[c as usize].tag as u32;
         let known = self.lits.iter().find(|&&id| self.heap.kind(id) == kind::CON && self.heap.aux(id) == aux);
         if let Some(&id) = known {
-            return id;
+            return Ok(id);
         }
-        let id = self.alloc(kind::CON, aux, 0);
+        let id = self.alloc(kind::CON, aux, 0)?;
         self.lits.push(id);
-        id
+        Ok(id)
     }
 
     /// Evaluate a global to weak head normal form and return its text (`<function>` for a function). After an
@@ -409,14 +419,14 @@ impl Machine {
 
     /// Evaluate a global in full and return its text as `inspect` writes it; a text is returned as it is.
     pub fn show(&mut self, global: usize) -> Result<String, Error> {
-        self.start_show(global);
+        self.start_show(global).map_err(|e| *e)?;
         self.finish()?;
         Ok(self.text())
     }
 
     /// Run a global that is a computation: the operations of `Io` go to the host.
     pub fn run_io(&mut self, global: usize) -> Result<(), Error> {
-        self.start_io(global);
+        self.start_io(global).map_err(|e| *e)?;
         self.finish()
     }
 
@@ -427,14 +437,16 @@ impl Machine {
         self.force(self.globals[global]);
     }
 
-    pub(crate) fn start_show(&mut self, global: usize) {
-        self.call_built_in(prims::DISPLAY, &[self.globals[global]]);
+    pub(crate) fn start_show(&mut self, global: usize) -> Step {
+        self.call_built_in(prims::DISPLAY, &[self.globals[global]])?;
+        Ok(())
     }
 
-    pub(crate) fn start_io(&mut self, global: usize) {
-        self.push_base(Host::All);
-        self.push(Frame::Exec);
+    pub(crate) fn start_io(&mut self, global: usize) -> Step {
+        self.push_base(Host::All)?;
+        self.push(Frame::Exec)?;
         self.start(global);
+        Ok(())
     }
 
     /// The value, if it is a text, or an empty one.
@@ -471,11 +483,6 @@ impl Machine {
             match std::mem::replace(&mut last, Ok(())) {
                 Ok(()) if self.mode == Mode::Wait => return Err(Error::Waiting),
                 Ok(()) if self.stack.is_empty() && self.mode == Mode::Return => return Ok(()),
-                Ok(()) if self.is_full => {
-                    self.is_full = false;
-                    self.unwind();
-                    return fail("out of memory").map_err(|e| *e);
-                }
                 Ok(()) => {}
                 Err(e) => {
                     self.unwind();
@@ -486,21 +493,22 @@ impl Machine {
     }
 
     /// Set the registers to call a built-in.
-    pub(crate) fn call_built_in(&mut self, prim: usize, args: &[Id]) {
+    pub(crate) fn call_built_in(&mut self, prim: usize, args: &[Id]) -> Step {
         self.tmp.extend_from_slice(args);
-        self.args = self.alloc(kind::FRAME, 0, args.len());
+        self.args = self.alloc(kind::FRAME, 0, args.len())?;
         for (i, &a) in args.iter().enumerate() {
             self.heap.set(self.args, i, a as u64);
         }
-        self.v = Val::Obj(self.lits_prim(prim));
+        self.v = Val::Obj(self.lits_prim(prim)?);
         self.tmp.clear();
-        self.push(Frame::Apply(self.args));
+        self.push(Frame::Apply(self.args))?;
         self.mode = Mode::Return;
+        Ok(())
     }
 
     /// A thunk that calls the built-in `prim` with one argument, `()`: a constant that fails when it is used.
-    pub(crate) fn delayed_call(&mut self, prim: u32) -> Id {
-        let f = self.lits_prim(prim as usize);
+    pub(crate) fn delayed_call(&mut self, prim: u32) -> Result<Id, Box<Error>> {
+        let f = self.lits_prim(prim as usize)?;
         self.lits.push(f);
         self.nodes.extend([Code::Lit(f), Code::Lit(self.consts.unit)]);
         let n = self.nodes.len() as u32;
@@ -509,7 +517,7 @@ impl Machine {
         self.alloc(kind::DELAY, n, 1)
     }
 
-    fn lits_prim(&mut self, prim: usize) -> Id {
+    fn lits_prim(&mut self, prim: usize) -> Result<Id, Box<Error>> {
         self.alloc(kind::PRIM, prim as u32, 0)
     }
 
@@ -582,40 +590,64 @@ impl Machine {
     }
 
     #[inline(always)]
-    pub(crate) fn push(&mut self, f: Frame) {
+    pub(crate) fn push(&mut self, f: Frame) -> Step {
+        if self.stack.len() == self.stack.capacity() {
+            self.more_stack()?;
+        }
         self.stack.push(f);
         self.max_stack = self.max_stack.max(self.stack.len());
+        Ok(())
+    }
+
+    /// Makes room for more frames: for twice as many, up to the limit of the stack.
+    #[cold]
+    #[inline(never)]
+    fn more_stack(&mut self) -> Step {
+        let (have, frame) = (self.stack.capacity(), size_of::<Frame>());
+        let most = (MAX_STACK.min(self.max_memory / 4) / frame).max(FIRST_FRAMES);
+        let more = have.max(FIRST_FRAMES).min(most.saturating_sub(have));
+        if more == 0 {
+            return fail_code("R0016", "the call stack overflowed (recursion is too deep)");
+        }
+        if !room::grow(&mut self.stack, more, FIRST_FRAMES.min(more)) {
+            return out_of_memory();
+        }
+        self.heap.leave_room(self.max_memory, self.stack.capacity() * frame);
+        Ok(())
     }
 
     #[inline(always)]
-    pub(crate) fn alloc(&mut self, kind: u8, aux: u32, len: usize) -> Id {
+    pub(crate) fn alloc(&mut self, kind: u8, aux: u32, len: usize) -> Result<Id, Box<Error>> {
         match self.heap.alloc(kind, aux, len) {
-            Some(id) => id,
+            Some(id) => Ok(id),
             None => self.alloc_slow(kind, aux, len),
         }
     }
 
     #[cold]
     #[inline(never)]
-    fn alloc_slow(&mut self, kind: u8, aux: u32, len: usize) -> Id {
+    fn alloc_slow(&mut self, kind: u8, aux: u32, len: usize) -> Result<Id, Box<Error>> {
         let size = 1 + len;
         if self.heap.check_is_due() || !self.heap.next_run(size) {
-            self.collect();
+            self.collect(size)?;
             if !self.heap.next_run(size) {
                 self.heap.raise_limit(size);
-                assert!(self.heap.next_run(size));
+                if !self.heap.next_run(size) {
+                    return out_of_memory();
+                }
             }
         }
         let id = self.heap.alloc(kind, aux, len).unwrap();
         if self.heap.checking() {
             self.heap.close_run();
         }
-        id
+        Ok(id)
     }
 
     /// Free every object that cannot be reached from the globals, the literals, the registers, the stack and the
     /// new objects of a built-in. Texts and big integers are copied out of the heap while they are computed with.
-    fn collect(&mut self) {
+    /// An error if there is no memory for `size` more words.
+    fn collect(&mut self, size: usize) -> Step {
         let start = self.heap.begin();
         for &id in self.globals.iter().chain(&self.lits).chain(&self.tmp) {
             self.heap.mark_from(id);
@@ -649,9 +681,10 @@ impl Machine {
                 self.heap.mark_from(id);
             }
         }
-        let stack = self.stack.len() * size_of::<Frame>();
-        // `finish` starts the program's error, where a built-in or a step cannot be in the middle of its work
-        self.is_full = !self.heap.finish(start, self.max_memory, stack);
+        // a set takes about twice the size of its items
+        let deep = |d: &Deep| (d.work.capacity() + 2 * d.seen.capacity()) * size_of::<Id>();
+        let used = self.stack.len() * size_of::<Frame>() + self.deeps.iter().map(deep).sum::<usize>();
+        if self.heap.finish(start, self.max_memory, used, size) { Ok(()) } else { out_of_memory() }
     }
 
     #[inline(always)]
@@ -688,10 +721,10 @@ impl Machine {
 
     /// An object for the code in the environment `e`, without evaluating it.
     #[inline(always)]
-    fn delay(&mut self, c: CodeId) -> Id {
+    fn delay(&mut self, c: CodeId) -> Result<Id, Box<Error>> {
         match self.nodes[c as usize] {
-            Code::Ref { depth, idx } => self.lookup(depth, idx),
-            Code::Glob(id) | Code::Lit(id) => id,
+            Code::Ref { depth, idx } => Ok(self.lookup(depth, idx)),
+            Code::Glob(id) | Code::Lit(id) => Ok(id),
             Code::Lam { .. } => self.with_env(kind::CLO, c),
             _ => self.with_env(kind::DELAY, c),
         }
@@ -699,20 +732,21 @@ impl Machine {
 
     /// A thunk or a function of the code `c` in the environment `e`.
     #[inline(always)]
-    fn with_env(&mut self, kind: u8, c: CodeId) -> Id {
-        let id = self.alloc(kind, c, 1);
+    fn with_env(&mut self, kind: u8, c: CodeId) -> Result<Id, Box<Error>> {
+        let id = self.alloc(kind, c, 1)?;
         self.heap.set(id, 0, self.e as u64);
-        id
+        Ok(id)
     }
 
     /// Fill the slots of `args` with the delayed code of a list, from its item `skip` on.
     #[inline(always)]
-    fn fill_args(&mut self, l: List, skip: usize, n: usize) {
+    fn fill_args(&mut self, l: List, skip: usize, n: usize) -> Step {
         for i in 0..n {
             let c = self.item(l, skip + i);
-            let x = self.delay(c);
+            let x = self.delay(c)?;
             self.heap.set(self.args, i, x as u64);
         }
+        Ok(())
     }
 
     /// The value of an object that is already evaluated.
@@ -774,16 +808,16 @@ impl Machine {
                             }
                         }
                         if n > m {
-                            self.push(Frame::Args { skip: m as u16, app: c, env: self.e });
+                            self.push(Frame::Args { skip: m as u16, app: c, env: self.e })?;
                         }
                         let n = n.min(m);
-                        self.args = self.alloc(kind::FRAME, 0, n);
-                        self.fill_args(args, 0, n);
+                        self.args = self.alloc(kind::FRAME, 0, n)?;
+                        self.fill_args(args, 0, n)?;
                         self.v = Val::Obj(f);
                         self.apply()?;
                     }
                     None => {
-                        self.push(Frame::Args { skip: 0, app: c, env: self.e });
+                        self.push(Frame::Args { skip: 0, app: c, env: self.e })?;
                         self.eval(f);
                     }
                 }
@@ -797,22 +831,22 @@ impl Machine {
                     self.match_value(c)?;
                 }
                 None => {
-                    self.push(Frame::Match { code: c, env: self.e });
+                    self.push(Frame::Match { code: c, env: self.e })?;
                     self.eval(scrut);
                 }
             },
             Code::Lam { .. } => {
-                let f = self.with_env(kind::CLO, c);
+                let f = self.with_env(kind::CLO, c)?;
                 self.give(Val::Obj(f));
             }
             Code::Let { rhss, body } => {
-                self.e = self.alloc(kind::FRAME, self.e, rhss.len as usize);
+                self.e = self.alloc(kind::FRAME, self.e, rhss.len as usize)?;
                 for i in 0..rhss.len as usize {
                     let rhs = self.item(rhss, i);
                     let x = match self.nodes[rhs as usize] {
                         // refers to the group itself: stays lazy
-                        Code::Ref { depth: 0, .. } => self.with_env(kind::DELAY, rhs),
-                        _ => self.delay(rhs),
+                        Code::Ref { depth: 0, .. } => self.with_env(kind::DELAY, rhs)?,
+                        _ => self.delay(rhs)?,
                     };
                     self.heap.set(self.e, i, x as u64);
                 }
@@ -820,16 +854,16 @@ impl Machine {
             }
             Code::MkCon { ctor, args } => {
                 let tag = self.ctors[ctor as usize].tag;
-                self.args = self.alloc(kind::CON, ctor << 16 | tag as u32, args.len as usize);
-                self.fill_args(args, 0, args.len as usize);
+                self.args = self.alloc(kind::CON, ctor << 16 | tag as u32, args.len as usize)?;
+                self.fill_args(args, 0, args.len as usize)?;
                 self.give(Val::Obj(self.args));
             }
             Code::MkHandle(h) => {
                 let n = self.handlers[h as usize].arms.len();
-                self.args = self.alloc(kind::IO, crate::effects::io::HANDLE | h << 8, 1 + n);
+                self.args = self.alloc(kind::IO, crate::effects::io::HANDLE | h << 8, 1 + n)?;
                 for i in 0..1 + n {
                     let h = &self.handlers[h as usize];
-                    let x = self.delay(if i == 0 { h.comp } else { h.arms[i - 1] });
+                    let x = self.delay(if i == 0 { h.comp } else { h.arms[i - 1] })?;
                     self.heap.set(self.args, i, x as u64);
                 }
                 self.give(Val::Obj(self.args));
@@ -882,7 +916,7 @@ impl Machine {
                 if let Some(&Frame::Update(below)) = self.stack.last() {
                     self.heap.overwrite(t, kind::IND, below as u64);
                 } else {
-                    self.push(Frame::Update(t));
+                    self.push(Frame::Update(t))?;
                     self.heap.set_kind(t, kind::BUSY);
                 }
                 self.e = env;
@@ -914,8 +948,8 @@ impl Machine {
                 let Code::App { args, .. } = self.nodes[app as usize] else { unreachable!() };
                 let (skip, n) = (skip as usize, args.len as usize);
                 self.e = env;
-                self.args = self.alloc(kind::FRAME, 0, n - skip);
-                self.fill_args(args, skip, n - skip);
+                self.args = self.alloc(kind::FRAME, 0, n - skip)?;
+                self.fill_args(args, skip, n - skip)?;
                 self.apply()?;
             }
             Frame::Prim { prim, i, args } => {
@@ -924,13 +958,13 @@ impl Machine {
             }
             Frame::PrimList { prim, i, heads, args, cell } => {
                 self.args = args;
-                if self.prim_list(prim, i, heads, cell) {
+                if self.prim_list(prim, i, heads, cell)? {
                     self.prim_from(prim, i as usize + 1)?;
                 }
             }
             Frame::PrimDeep { prim, i, args } => {
                 self.args = args;
-                if self.prim_deep(prim, i) {
+                if self.prim_deep(prim, i)? {
                     self.prim_from(prim, i as usize + 1)?;
                 }
             }
@@ -968,7 +1002,7 @@ impl Machine {
                 } else {
                     if nfields > 0 {
                         // `v` keeps the constructor alive
-                        self.e = self.alloc(kind::FRAME, self.e, nfields as usize);
+                        self.e = self.alloc(kind::FRAME, self.e, nfields as usize)?;
                         self.heap.copy(k, 0, self.e, 0, nfields as usize);
                     }
                     on_match
@@ -977,8 +1011,8 @@ impl Machine {
             Code::Select { arms, .. } => {
                 let Some((k, tag)) = self.tag(self.v) else {
                     // a function in the form of its arms
-                    self.args = self.alloc(kind::FRAME, 0, arms.len as usize);
-                    self.fill_args(arms, 0, arms.len as usize);
+                    self.args = self.alloc(kind::FRAME, 0, arms.len as usize)?;
+                    self.fill_args(arms, 0, arms.len as usize)?;
                     return self.apply();
                 };
                 let n = self.heap.len(k);
@@ -986,14 +1020,14 @@ impl Machine {
                 match self.nodes[arm as usize] {
                     _ if n == 0 => arm,
                     Code::Lam { arity, body } if arity as usize == n => {
-                        self.e = self.alloc(kind::FRAME, self.e, n);
+                        self.e = self.alloc(kind::FRAME, self.e, n)?;
                         self.heap.copy(k, 0, self.e, 0, n);
                         body
                     }
                     _ => {
-                        let fields = self.alloc(kind::FRAME, 0, n);
+                        let fields = self.alloc(kind::FRAME, 0, n)?;
                         self.heap.copy(k, 0, fields, 0, n);
-                        self.push(Frame::Apply(fields));
+                        self.push(Frame::Apply(fields))?;
                         arm
                     }
                 }
@@ -1017,21 +1051,21 @@ impl Machine {
         let Some(missing) = self.missing(f) else { return fail_code("R0005", no_function) };
         let (kind, aux, len, n) = (self.heap.kind(f), self.heap.aux(f), self.heap.len(f), self.heap.len(self.args));
         if n < missing {
-            let g = self.alloc(kind, aux, len + n);
+            let g = self.alloc(kind, aux, len + n)?;
             self.heap.copy(f, 0, g, 0, len);
             self.heap.copy(self.args, 0, g, len, n);
             self.give(Val::Obj(g));
             return Ok(());
         }
         if n > missing {
-            let rest = self.alloc(kind::FRAME, 0, n - missing);
+            let rest = self.alloc(kind::FRAME, 0, n - missing)?;
             self.heap.copy(self.args, missing, rest, 0, n - missing);
-            self.push(Frame::Apply(rest));
+            self.push(Frame::Apply(rest))?;
         }
         // the first slot of a closure is its environment
         let have = if kind == kind::CLO { len - 1 } else { len };
         if have > 0 || n > missing {
-            let all = self.alloc(kind::FRAME, 0, have + missing);
+            let all = self.alloc(kind::FRAME, 0, have + missing)?;
             self.heap.copy(f, len - have, all, 0, have);
             self.heap.copy(self.args, 0, all, have, missing);
             self.args = all;
@@ -1072,19 +1106,19 @@ impl Machine {
                     prims::LAZY => {}
                     prims::WHNF => {
                         if self.evaluated(t).is_none() {
-                            self.push(Frame::Prim { prim, i: i as u8, args: self.args });
+                            self.push(Frame::Prim { prim, i: i as u8, args: self.args })?;
                             self.force(t);
                             return Ok(());
                         }
                     }
                     prims::DEEP => {
                         self.deeps.push(Deep { work: vec![t], ..Deep::default() });
-                        if !self.prim_deep(prim, i as u8) {
+                        if !self.prim_deep(prim, i as u8)? {
                             return Ok(());
                         }
                     }
                     prims::CELLS | prims::ELEMENTS => {
-                        if !self.prim_list(prim, i as u8, false, t) {
+                        if !self.prim_list(prim, i as u8, false, t)? {
                             return Ok(());
                         }
                     }
@@ -1108,7 +1142,7 @@ impl Machine {
     }
 
     /// Evaluate the list `i` of a built-in from this cell on. `false`: something has to be evaluated first.
-    fn prim_list(&mut self, prim: u16, i: u8, mut heads: bool, mut cell: Id) -> bool {
+    fn prim_list(&mut self, prim: u16, i: u8, mut heads: bool, mut cell: Id) -> Result<bool, Box<Error>> {
         let elements = self.prims[prim as usize].modes >> (4 * i) & 15 == prims::ELEMENTS;
         loop {
             let wait = match self.evaluated(cell) {
@@ -1127,40 +1161,47 @@ impl Machine {
                     cell = self.heap.slot(self.args, i as usize);
                     continue;
                 }
-                Some(_) => return true,
+                Some(_) => return Ok(true),
             };
-            self.push(Frame::PrimList { prim, i, heads, args: self.args, cell });
+            self.push(Frame::PrimList { prim, i, heads, args: self.args, cell })?;
             self.force(wait);
-            return false;
+            return Ok(false);
         }
     }
 
     /// Evaluate what is left of the last of `deeps`. `false`: something has to be evaluated first.
-    fn prim_deep(&mut self, prim: u16, i: u8) -> bool {
+    fn prim_deep(&mut self, prim: u16, i: u8) -> Result<bool, Box<Error>> {
         let mut d = self.deeps.pop().unwrap();
         while let Some(id) = d.work.pop() {
+            if d.seen.len() == d.seen.capacity() && d.seen.try_reserve(d.seen.len().max(16)).is_err() {
+                return out_of_memory();
+            }
             match self.evaluated(id) {
                 None => {
                     d.work.push(id);
                     self.deeps.push(d);
-                    self.push(Frame::PrimDeep { prim, i, args: self.args });
+                    self.push(Frame::PrimDeep { prim, i, args: self.args })?;
                     self.force(id);
-                    return false;
+                    return Ok(false);
                 }
                 Some(Val::Int(_)) => {}
                 Some(Val::Obj(x)) => match self.heap.kind(x) {
                     kind::CON | kind::ARRAY if self.heap.len(x) > 0 && d.seen.insert(x) => {
-                        d.work.extend((0..self.heap.len(x)).rev().map(|i| self.heap.slot(x, i)));
+                        for i in (0..self.heap.len(x)).rev() {
+                            room::push(&mut d.work, self.heap.slot(x, i))?;
+                        }
                     }
                     // left, key, value, right
                     kind::TREE if self.heap.len(x) > 0 && d.seen.insert(x) => {
-                        d.work.extend([3, 1, 0, 2].map(|i| self.heap.slot(x, i)));
+                        for i in [3, 1, 0, 2] {
+                            room::push(&mut d.work, self.heap.slot(x, i))?;
+                        }
                     }
                     _ => {}
                 },
             }
         }
-        true
+        Ok(true)
     }
 
     // ---------------- numbers ----------------
@@ -1188,7 +1229,7 @@ impl Machine {
         }
         let (sign, digits) = n.to_u64_digits();
         self.check_room(digits.len())?;
-        let id = self.alloc(kind::BIG, (sign == Sign::Minus) as u32, digits.len());
+        let id = self.alloc(kind::BIG, (sign == Sign::Minus) as u32, digits.len())?;
         for (i, d) in digits.into_iter().enumerate() {
             self.heap.set(id, i, d);
         }
@@ -1197,7 +1238,7 @@ impl Machine {
 
     /// An error if an object cannot have this many slots, or if the memory is used up.
     pub(crate) fn check_room(&self, slots: usize) -> Step {
-        if slots > MAX_SLOTS || slots > self.max_memory / 8 || self.is_full { fail("out of memory") } else { Ok(()) }
+        if slots > MAX_SLOTS || slots > self.max_memory / 8 { out_of_memory() } else { Ok(()) }
     }
 
     #[inline(always)]

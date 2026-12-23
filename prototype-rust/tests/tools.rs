@@ -38,7 +38,7 @@ fn answer(prelude: &Prelude, input: &str) -> String {
         Ok(Input::Answer { text, .. }) => text,
         Ok(Input::Run(loaded)) => {
             let program = prelude.compile(&loaded).unwrap();
-            run::run(&program, Machine::new(&program, false), false, &mut NoModules).0.result.unwrap()
+            run::run(&program, Machine::new(&program, false).unwrap(), false, &mut NoModules).0.result.unwrap()
         }
         Err(failed) => failed.error.render(&sources),
     }

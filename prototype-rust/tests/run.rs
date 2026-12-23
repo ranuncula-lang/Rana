@@ -7,8 +7,8 @@ use rana_machine::{code::*, external::NoModules, load::load, machine::Machine, r
 /// each `every`th allocation).
 fn outcome(p: &Program, every: u32) -> String {
     let run = |m| capture(p, m, false, Vec::new(), &mut NoModules);
-    let (text, _) = run(Machine::new(p, false));
-    let mut m = Machine::new(p, true);
+    let (text, _) = run(Machine::new(p, false).unwrap());
+    let mut m = Machine::new(p, true).unwrap();
     m.set_check_interval(every);
     let (checked, m) = run(m);
     assert_eq!(text, checked);
@@ -25,7 +25,7 @@ fn programs_print_what_the_released_rana_prints() {
     let resume = load(include_bytes!("../programs/resume100k.rir")).unwrap();
     assert_eq!(outcome(&resume, 9973), "output 100000");
     let fib = load(include_bytes!("../programs/fib32.rir")).unwrap();
-    assert_eq!(capture(&fib, Machine::new(&fib, false), false, Vec::new(), &mut NoModules).0, "output 2178309");
+    assert_eq!(capture(&fib, Machine::new(&fib, false).unwrap(), false, Vec::new(), &mut NoModules).0, "output 2178309");
 }
 
 #[test]

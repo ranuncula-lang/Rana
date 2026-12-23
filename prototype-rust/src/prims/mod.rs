@@ -16,7 +16,8 @@ pub(crate) mod show;
 use crate::effects::io as effect;
 use crate::external;
 use crate::heap::{kind, Id};
-use crate::machine::{fail, fail_code, unsupported, Error, Host, Frame, Machine, Step, Val};
+use crate::room::{self, out_of_memory};
+use crate::machine::{fail_code, unsupported, Error, Host, Frame, Machine, Step, Val};
 use crate::num::{self, Literal, Q};
 use crate::syntax::lexer;
 use crate::{path, text, time, url};
@@ -88,7 +89,7 @@ type Row = (&'static str, &'static str, Class, fn(&mut Machine) -> Step);
 #[rustfmt::skip]
 const TABLE: &[Row] = &[
     // the machine calls these by number
-    ("#all", "c", Pure, |m| { m.next_of_all(m.heap.slot(m.args, 0), m.consts.nil); Ok(()) }),
+    ("#all", "c", Pure, |m| { m.next_of_all(m.heap.slot(m.args, 0), m.consts.nil)?; Ok(()) }),
     ("resume", "wl", Pure, |m| computation(m, effect::RESUME)),
     ("#act-failed", "wd", Pure, io::act_failed),
     ("#display", "d", Pure, |m| { let s = m.display(m.heap.slot(m.args, 0))?; m.give_text(&s) }),
@@ -98,8 +99,8 @@ const TABLE: &[Row] = &[
     ("#singletons", "c", Pure, singletons),
     ("#prepend-reversed", "cw", Pure, prepend_reversed),
     ("#order-is?", "ww", Pure, |m| { let o = m.tag_of(0)? as i64 - 1; let r = m.q(1)?.trunc() == o.into(); m.give_bool(r) }),
-    ("#node", "llww", Pure, |m| { let t = m.node_of_args(false); m.give(Val::Obj(t)); Ok(()) }),
-    ("#balance", "llww", Pure, |m| { let t = m.node_of_args(true); m.give(Val::Obj(t)); Ok(()) }),
+    ("#node", "llww", Pure, |m| { let t = m.node_of_args(false)?; m.give(Val::Obj(t)); Ok(()) }),
+    ("#balance", "llww", Pure, |m| { let t = m.node_of_args(true)?; m.give(Val::Obj(t)); Ok(()) }),
     ("#map-of-reversed", "e", Pure, map_of_reversed),
     // Num
     ("#Num.add", "ww", Pure, |m| num2(m, Q::add)),
@@ -168,7 +169,11 @@ const TABLE: &[Row] = &[
     ("#Math.round", "w", Pure, |m| float1(m, f64::round_ties_even)),
     ("#Math.round-away", "w", Pure, |m| float1(m, f64::round)),
     // Text
-    ("#Text.concat", "ww", Pure, |m| { let s = m.s(0)? + &m.s(1)?; m.give_text(&s) }),
+    ("#Text.concat", "ww", Pure, |m| {
+        let (mut s, end) = (m.s(0)?, m.s(1)?);
+        room::add(&mut s, &end)?;
+        m.give_text(&s)
+    }),
     ("#Text.length", "w", Pure, |m| { let n = text::length(&m.s(0)?); m.give_count(n) }),
     ("#Text.eq?", "ww", Pure, |m| text_test(m, |a, b| a == b)),
     ("#Text.lt?", "ww", Pure, |m| text_test(m, |a, b| a < b)),
@@ -178,7 +183,7 @@ const TABLE: &[Row] = &[
     ("#Text.compare", "ww", Pure, |m| { let o = m.s(0)?.cmp(&m.s(1)?); m.give_order(o) }),
     ("#Text.empty?", "w", Pure, |m| { let r = m.s(0)?.is_empty(); m.give_bool(r) }),
     ("#Text.quote", "w", Pure, io::quote),
-    ("#Text.reverse", "w", Pure, |m| text1(m, |s| text::graphemes(s).into_iter().rev().collect())),
+    ("#Text.reverse", "w", Pure, |m| text1(m, |s| text::graphemes(s).rev().collect())),
     ("#inspect-field", "w", Pure, inspect_field),
     ("#Test.eq-reason", "www", Pure, |m| {
         let s = format!("{}: actual {}, expected {}", m.s(0)?, m.s(1)?, m.s(2)?);
@@ -186,30 +191,30 @@ const TABLE: &[Row] = &[
     }),
     ("Text.get", "ww", Pure, |m| {
         let (i, s) = (m.index(0)?, m.s(1)?);
-        let g = i.and_then(|i| text::graphemes(&s).get(i).map(|g| g.to_string()));
+        let g = i.and_then(|i| text::graphemes(&s).nth(i).map(String::from));
         m.give_maybe_text(g)
     }),
     ("Text.slice", "www", Pure, |m| {
         let (a, b, s) = (m.index(0)?, m.index(1)?, m.s(2)?);
         let at = text::bounds(&s);
         let r = match (a, b) {
-            (Some(a), Some(b)) if a <= b && b < at.len() => Some(s[at[a]..at[b]].to_string()),
+            (Some(a), Some(b)) if a <= b && b < at.len() => Some(s[at[a] as usize..at[b] as usize].to_string()),
             _ => None,
         };
         m.give_maybe_text(r)
     }),
-    ("Text.code-points", "w", Pure, |m| { let ns: Vec<_> = m.s(0)?.chars().map(|c| c as i64).collect(); m.give_ints(&ns) }),
+    ("Text.code-points", "w", Pure, |m| { let s = m.s(0)?; m.give_ints(s.chars().map(|c| c as i64)) }),
     ("Text.from-code-points", "e", Pure, from_code_points),
     ("Text.to-num", "w", Pure, |m| match num::literal(&m.s(0)?) {
         Literal::Num(q) => { let x = m.new_q(&q)?; m.give_ok(x) }
         Literal::TooBig => m.give_error("OutOfRange"),
         _ => m.give_error("InvalidNumber"),
     }),
-    ("Text.join", "we", Pure, |m| { let s = m.list_of_texts(1)?.join(&m.s(0)?); m.give_text(&s) }),
-    ("Text.split", "ww", Pure, |m| { let l = text::split(&m.s(0)?, &m.s(1)?); m.give_texts(&l) }),
-    ("Text.lines", "w", Pure, |m| { let l = text::lines(&m.s(0)?); m.give_texts(&l) }),
-    ("Text.words", "w", Pure, |m| { let l = text::words(&m.s(0)?); m.give_texts(&l) }),
-    ("Text.graphemes", "w", Pure, |m| { let l = text::split("", &m.s(0)?); m.give_texts(if l == [""] { &[] } else { &l }) }),
+    ("Text.join", "we", Pure, |m| { let s = m.join_texts(1, &m.s(0)?)?; m.give_text(&s) }),
+    ("Text.split", "ww", Pure, |m| m.give_texts(text::split(&m.s(0)?, &m.s(1)?))),
+    ("Text.lines", "w", Pure, |m| m.give_texts(text::lines(&m.s(0)?))),
+    ("Text.words", "w", Pure, |m| m.give_texts(text::words(&m.s(0)?))),
+    ("Text.graphemes", "w", Pure, |m| m.give_texts(text::graphemes(&m.s(0)?))),
     ("Text.trim", "w", Pure, |m| text1(m, |s| s.trim_matches(text::SPACE).to_string())),
     ("Text.trim-start", "w", Pure, |m| text1(m, |s| s.trim_start_matches(text::SPACE).to_string())),
     ("Text.trim-end", "w", Pure, |m| text1(m, |s| s.trim_end_matches(text::SPACE).to_string())),
@@ -219,19 +224,27 @@ const TABLE: &[Row] = &[
     ("Text.ends-with?", "ww", Pure, |m| text_test(m, text::ends_with)),
     ("Text.contains?", "ww", Pure, |m| text_test(m, |p, s| text::index_of(p, s).is_some())),
     ("Text.index-of", "ww", Pure, |m| {
-        let i = text::index_of(&m.s(0)?, &m.s(1)?).map(|i| m.new_int(i as i64));
+        let i = text::index_of(&m.s(0)?, &m.s(1)?).map(|i| m.new_int(i as i64)).transpose()?;
         m.give_maybe(i)
     }),
     ("Text.replace", "www", Pure, |m| {
         let (from, to, s) = (m.s(0)?, m.s(1)?, m.s(2)?);
-        let r = if from.is_empty() { s } else { text::split(&from, &s).join(&to) };
+        if from.is_empty() { return m.give_text(&s); }
+        let mut r = String::new();
+        for (i, part) in text::split(&from, &s).enumerate() {
+            room::add(&mut r, if i > 0 { &to } else { "" })?;
+            room::add(&mut r, part)?;
+        }
         m.give_text(&r)
     }),
     ("Text.repeat", "ww", Pure, |m| {
         let (n, s) = (m.q(0)?.trunc(), m.s(1)?);
         if !n.is_positive() || s.is_empty() { return m.give_text(""); }
         match n.to_usize().and_then(|n| n.checked_mul(s.len())) {
-            Some(size) if size <= 1 << 29 => { let r = s.repeat(size / s.len()); m.give_text(&r) }
+            Some(size) if size <= room::MAX_BYTES => {
+                room::check(size)?;
+                m.give_text(&s.repeat(size / s.len()))
+            }
             _ => out_of_memory(),
         }
     }),
@@ -243,7 +256,7 @@ const TABLE: &[Row] = &[
         let s = m.list_of_texts(0)?.iter().fold(String::new(), |a, b| path::join(&a, b));
         m.give_text(&s)
     }),
-    ("Path.split", "w", Pure, |m| { let l = path::split(&m.s(0)?); m.give_texts(&l) }),
+    ("Path.split", "w", Pure, |m| { let l = path::split(&m.short(0)?); m.give_texts(&l) }),
     ("Path.parent", "w", Pure, |m| { let r = path::parent(&m.s(0)?); m.give_maybe_text(r) }),
     ("Path.name", "w", Pure, |m| { let r = path::name(&m.s(0)?); m.give_maybe_text(r) }),
     ("Path.stem", "w", Pure, |m| { let r = path::stem(&m.s(0)?); m.give_maybe_text(r) }),
@@ -252,12 +265,12 @@ const TABLE: &[Row] = &[
     ("Path.with-stem", "ww", Pure, |m| text2(m, path::with_stem)),
     ("Path.with-extension", "ww", Pure, |m| text2(m, path::with_extension)),
     ("Path.absolute?", "w", Pure, |m| { let r = path::absolute(&m.s(0)?); m.give_bool(r) }),
-    ("Path.normalize", "w", Pure, |m| text1(m, path::normalize)),
-    ("Path.relative-to", "ww", Pure, |m| { let r = path::relative_to(&m.s(0)?, &m.s(1)?); m.give_maybe_text(r) }),
+    ("Path.normalize", "w", Pure, |m| { let s = path::normalize(&m.short(0)?); m.give_text(&s) }),
+    ("Path.relative-to", "ww", Pure, |m| { let r = path::relative_to(&m.short(0)?, &m.short(1)?); m.give_maybe_text(r) }),
     ("Path.under?", "ww", Pure, |m| text_test(m, |b, p| path::relative_to(b, p).is_some())),
     // Array
     ("Array.empty", "", Pure, |m| m.give_array(&[])),
-    ("Array.of", "c", Pure, |m| { let xs = m.items(m.child(m.args, 0)); m.give_array(&xs) }),
+    ("Array.of", "c", Pure, |m| { let xs = m.items(m.child(m.args, 0))?; m.give_array(&xs) }),
     ("Array.push", "lw", Pure, |m| {
         let mut xs = m.array(1)?;
         xs.push(m.child(m.args, 0));
@@ -272,11 +285,11 @@ const TABLE: &[Row] = &[
         m.give_maybe(Some(a))
     }),
     ("#Array.length", "w", Pure, |m| { let n = m.array(0)?.len(); m.give_count(n) }),
-    ("#Array.to-list", "w", Pure, |m| { let xs = m.array(0)?; m.give_list(&xs) }),
+    ("#Array.to-list", "w", Pure, |m| { let xs = m.array(0)?; m.give_list(xs.into_iter()) }),
     // Bytes
     ("#Bytes.length", "w", Pure, |m| { let n = m.b(0)?.len(); m.give_count(n) }),
     ("Bytes.get", "ww", Pure, |m| {
-        let x = m.index(0)?.and_then(|i| Some(*m.b(1).ok()?.get(i)?)).map(|x| m.new_int(x as i64));
+        let x = m.index(0)?.and_then(|i| Some(*m.b(1).ok()?.get(i)?)).map(|x| m.new_int(x as i64)).transpose()?;
         m.give_maybe(x)
     }),
     ("Bytes.slice", "www", Pure, |m| {
@@ -286,15 +299,19 @@ const TABLE: &[Row] = &[
             None => m.give_maybe(None),
         }
     }),
-    ("#Bytes.concat", "ww", Pure, |m| { let b = [m.b(0)?, m.b(1)?].concat(); m.give_bytes(&b) }),
+    ("#Bytes.concat", "ww", Pure, |m| {
+        let (a, b) = (m.b(0)?, m.b(1)?);
+        room::check(a.len() + b.len())?;
+        m.give_bytes(&[a, b].concat())
+    }),
     ("Bytes.of", "e", Pure, |m| {
         let mut b = Vec::new();
-        for x in m.items(m.child(m.args, 0)) {
+        for x in m.items(m.child(m.args, 0))? {
             b.push(m.num(x)?.trunc().mod_floor(&256.into()).to_u8().unwrap());
         }
         m.give_bytes(&b)
     }),
-    ("Bytes.to-nums", "w", Pure, |m| { let ns: Vec<_> = m.b(0)?.iter().map(|&x| x as i64).collect(); m.give_ints(&ns) }),
+    ("Bytes.to-nums", "w", Pure, |m| { let b = m.b(0)?; m.give_ints(b.iter().map(|&x| x as i64)) }),
     ("Bytes.of-text", "w", Pure, io::bytes_of_text),
     ("Bytes.to-text", "w", Pure, |m| match String::from_utf8(m.b(0)?) {
         Ok(s) => { let t = m.new_text(&s)?; m.give_ok(t) }
@@ -311,16 +328,24 @@ const TABLE: &[Row] = &[
     ("#Bytes.eq?", "ww", Pure, |m| { let r = m.b(0)? == m.b(1)?; m.give_bool(r) }),
     ("#Bytes.compare", "ww", Pure, |m| { let o = m.b(0)?.cmp(&m.b(1)?); m.give_order(o) }),
     ("#Bytes.inspect", "w", Pure, |m| {
-        let ns: Vec<_> = m.b(0)?.iter().map(|x| x.to_string()).collect();
-        m.give_text(&format!("Bytes.of [{}]", ns.join(" ")))
+        let mut s = "Bytes.of [".to_string();
+        for (i, x) in m.b(0)?.iter().enumerate() {
+            room::add(&mut s, &if i > 0 { format!(" {x}") } else { x.to_string() })?;
+        }
+        room::add(&mut s, "]")?;
+        m.give_text(&s)
     }),
     // List, Map, Set
     ("#List.back-info", "wc", Pure, |m| {
-        let xs = m.items(m.child(m.args, 1));
+        let list = m.child(m.args, 1);
+        let count = m.elements(list).count();
         let n = m.q(0)?.trunc().max(0.into()).to_usize().unwrap_or(usize::MAX);
-        let last = m.list(&xs[xs.len().saturating_sub(n)..]);
-        let n = m.new_int(xs.len() as i64);
-        m.give_pair(n, last)
+        let mut last = list;
+        for _ in n..count {
+            last = m.child(last, 1);
+        }
+        let count = m.new_int(count as i64)?;
+        m.give_pair(count, last)
     }),
     ("Map.empty", "", Pure, |m| { m.give(Val::Obj(m.consts.tip)); Ok(()) }),
     ("Set.empty", "", Pure, |m| { m.give(Val::Obj(m.consts.tip)); Ok(()) }),
@@ -331,18 +356,18 @@ const TABLE: &[Row] = &[
     ("Map.to-pairs", "w", Pure, |m| {
         let mark = m.tmp.len();
         let mut acc = m.consts.nil;
-        for (k, v) in m.entries().into_iter().rev() {
-            let pair = m.con(m.known.pair, &[k, v]);
-            acc = m.con(m.known.cons, &[pair, acc]);
+        for (k, v) in m.entries()?.into_iter().rev() {
+            let pair = m.con(m.known.pair, &[k, v])?;
+            acc = m.con(m.known.cons, &[pair, acc])?;
             m.tmp.truncate(mark);
             m.tmp.push(acc);
         }
         m.give(Val::Obj(acc));
         Ok(())
     }),
-    ("Map.keys", "w", Pure, |m| { let l: Vec<_> = m.entries().iter().map(|e| e.0).collect(); m.give_list(&l) }),
-    ("#Set.to-list", "w", Pure, |m| { let l: Vec<_> = m.entries().iter().map(|e| e.0).collect(); m.give_list(&l) }),
-    ("#Map.values", "w", Pure, |m| { let l: Vec<_> = m.entries().iter().map(|e| e.1).collect(); m.give_list(&l) }),
+    ("Map.keys", "w", Pure, |m| { let l = m.entries()?; m.give_list(l.iter().map(|e| e.0)) }),
+    ("#Set.to-list", "w", Pure, |m| { let l = m.entries()?; m.give_list(l.iter().map(|e| e.0)) }),
+    ("#Map.values", "w", Pure, |m| { let l = m.entries()?; m.give_list(l.iter().map(|e| e.1)) }),
     // evaluation order, randomness
     ("strict", "wl", Pure, |m| m.force_arg(1)),
     ("#strict", "wl", Pure, |m| m.force_arg(1)),
@@ -355,12 +380,12 @@ const TABLE: &[Row] = &[
     ("#Random.int", "www", Pure, |m| {
         let (a, b, s) = (m.q(0)?.trunc(), m.q(1)?.trunc(), m.seed(2)?);
         let (n, s) = rng::int(a, b, s);
-        let (n, s) = (m.new_q(&n.into())?, m.new_seed(s));
+        let (n, s) = (m.new_q(&n.into())?, m.new_seed(s)?);
         m.give_pair(n, s)
     }),
     ("#Random.float", "w", Pure, |m| {
         let (x, s) = rng::float(m.seed(0)?);
-        let (x, s) = (m.new_float(x.to_bits()), m.new_seed(s));
+        let (x, s) = (m.new_float(x.to_bits())?, m.new_seed(s)?);
         m.give_pair(x, s)
     }),
     ("#Regex.pattern", "w", Pure, regex::text_of),
@@ -380,8 +405,8 @@ const TABLE: &[Row] = &[
     ("#Json.of-float", "w", Pure, json::of_float),
     ("#Url.parse", "w", Pure, data::url_parse),
     ("#Url.write", "d", Pure, data::url_write),
-    ("#Url.segments", "w", Pure, |m| { let l = url::segments(&m.s(0)?); m.give_texts(&l) }),
-    ("#Url.encode", "w", Pure, |m| text1(m, url::encode)),
+    ("#Url.segments", "w", Pure, |m| { let l = url::segments(&m.short(0)?); m.give_texts(&l) }),
+    ("#Url.encode", "w", Pure, |m| { let s = url::encode(&m.short(0)?); m.give_text(&s) }),
     ("#Url.decode", "w", Pure, data::url_decode),
     ("#Time.of-ms", "ww", Pure, data::time_of_ms),
     ("#Time.to-ms", "wd", Pure, data::time_to_ms),
@@ -393,7 +418,7 @@ const TABLE: &[Row] = &[
     ("#Eff.then", "ll", Pure, |m| computation(m, effect::THEN)),
     ("#Io.all", "l", Pure, |m| computation(m, effect::ALL)),
     ("#Eff.add-io", "l", Pure, |m| m.force_arg(0)),
-    ("Eff.run", "l", Pure, |m| { m.push_base(Host::None); m.push(Frame::Exec); m.force_arg(0) }),
+    ("Eff.run", "l", Pure, |m| { m.push_base(Host::None)?; m.push(Frame::Exec)?; m.force_arg(0) }),
     ("Test.run-io", "el", Pure, io::run_io),
     ("Io.print", "w", Stdio, io::print),
     ("Io.println", "w", Stdio, io::println),
@@ -462,7 +487,7 @@ pub fn arity(name: &str) -> Option<u32> {
 
 /// An object for a built-in that is not in the table: the parts of `(has ...)` values, whose names carry numbers,
 /// or one that this prototype does not have.
-pub fn dynamic(m: &mut Machine, name: &str, arity: u32) -> Id {
+pub fn dynamic(m: &mut Machine, name: &str, arity: u32) -> Result<Id, Box<Error>> {
     if let Some(k) = name.strip_prefix("#extern:") {
         return external::value_of(m, k.parse().unwrap());
     }
@@ -509,18 +534,18 @@ pub fn dynamic(m: &mut Machine, name: &str, arity: u32) -> Id {
         }
         (p, Vec::new())
     };
-    let f = m.alloc(kind::PRIM, prim, slots.len());
+    let f = m.alloc(kind::PRIM, prim, slots.len())?;
     m.tmp.push(f);
     for (i, n) in slots.into_iter().enumerate() {
-        let n = m.new_int(n);
+        let n = m.new_int(n)?;
         m.heap.set(f, i, n as u64);
     }
-    f
+    Ok(f)
 }
 
 impl Machine {
     /// A function that knows its first arguments, which are integers, or a computation if it needs no others.
-    pub(crate) fn add_partial(&mut self, name: &str, arity: usize, action: bool, known: &[i64], call: fn(&mut Machine) -> Step) -> Id {
+    pub(crate) fn add_partial(&mut self, name: &str, arity: usize, action: bool, known: &[i64], call: fn(&mut Machine) -> Step) -> Result<Id, Box<Error>> {
         let key = self.key(name);
         // the names of the functions that a program declares live as long as the process
         let name = name.to_string().leak();
@@ -529,12 +554,12 @@ impl Machine {
         let prim = self.prims.len() as u32 - 1;
         let is_computation = action && arity == 0;
         let (kind, aux) = if is_computation { (kind::IO, effect::ACT | prim << 8) } else { (kind::PRIM, prim) };
-        let numbers: Vec<Id> = known.iter().map(|n| self.new_int(*n)).collect();
-        let id = self.alloc(kind, aux, known.len());
+        let numbers: Vec<Id> = known.iter().map(|n| self.new_int(*n)).collect::<Result<_, _>>()?;
+        let id = self.alloc(kind, aux, known.len())?;
         for (i, n) in numbers.into_iter().enumerate() {
             self.heap.set(id, i, n as u64);
         }
-        self.keep(id)
+        Ok(self.keep(id))
     }
 }
 
@@ -542,9 +567,6 @@ pub(crate) fn wrong<T>(what: &str) -> Result<T, Box<Error>> {
     fail_code("R0999", format!("internal error: not {what}"))
 }
 
-fn out_of_memory<T>() -> Result<T, Box<Error>> {
-    fail("out of memory")
-}
 
 /// A number of fractional digits.
 fn digits(n: &BigInt) -> Result<u32, Box<Error>> {
@@ -585,6 +607,7 @@ impl Machine {
     }
 
     fn num(&self, id: Id) -> Result<Q, Box<Error>> {
+        room::check(8 * self.heap.len(self.heap.resolve(id)))?;
         self.q_of(self.evaluated(id).unwrap()).map_or_else(|| wrong("a Num"), Ok)
     }
 
@@ -600,16 +623,25 @@ impl Machine {
         String::from_utf8(self.heap.bytes(id)).expect("a text is UTF-8")
     }
 
+    /// `str_of` for a text of any size.
+    pub(crate) fn text_of(&self, id: Id) -> Result<String, Box<Error>> {
+        room::check(8 * self.heap.len(id))?;
+        Ok(self.str_of(id))
+    }
+
     pub(crate) fn s(&self, i: usize) -> Result<String, Box<Error>> {
-        Ok(self.str_of(self.arg_of(i, kind::TEXT, "a Text")?))
+        self.text_of(self.arg_of(i, kind::TEXT, "a Text")?)
     }
 
     fn b(&self, i: usize) -> Result<Vec<u8>, Box<Error>> {
-        Ok(self.heap.bytes(self.arg_of(i, kind::BYTES, "a Bytes")?))
+        let id = self.arg_of(i, kind::BYTES, "a Bytes")?;
+        room::check(8 * self.heap.len(id))?;
+        Ok(self.heap.bytes(id))
     }
 
     pub(crate) fn array(&self, i: usize) -> Result<Vec<Id>, Box<Error>> {
         let a = self.arg_of(i, kind::ARRAY, "an Array")?;
+        room::check(8 * self.heap.len(a))?;
         Ok((0..self.heap.len(a)).map(|i| self.child(a, i)).collect())
     }
 
@@ -631,18 +663,54 @@ impl Machine {
     }
 
     /// The elements of a list whose cells are evaluated.
-    pub(crate) fn items(&self, list: Id) -> Vec<Id> {
-        let (mut out, mut cell) = (Vec::new(), self.heap.resolve(list));
-        while self.heap.len(cell) == 2 {
-            out.push(self.child(cell, 0));
+    pub(crate) fn elements(&self, list: Id) -> impl Iterator<Item = Id> + '_ {
+        let mut cell = self.heap.resolve(list);
+        std::iter::from_fn(move || {
+            if self.heap.len(cell) < 2 {
+                return None;
+            }
+            let x = self.child(cell, 0);
             cell = self.child(cell, 1);
+            Some(x)
+        })
+    }
+
+    /// `elements` as a vector.
+    pub(crate) fn items(&self, list: Id) -> Result<Vec<Id>, Box<Error>> {
+        let mut out = Vec::new();
+        if !room::grow(&mut out, self.elements(list).count(), 0) {
+            return out_of_memory();
         }
-        out
+        out.extend(self.elements(list));
+        Ok(out)
+    }
+
+    fn text_in(&self, id: Id) -> Result<Id, Box<Error>> {
+        if self.heap.kind(id) == kind::TEXT { Ok(id) } else { wrong("a Text") }
+    }
+
+    /// The texts of the list i with a text between them.
+    pub(crate) fn join_texts(&self, i: usize, between: &str) -> Result<String, Box<Error>> {
+        let mut out = String::new();
+        for (n, id) in self.elements(self.child(self.args, i)).enumerate() {
+            room::add(&mut out, if n > 0 { between } else { "" })?;
+            room::add(&mut out, &self.text_of(self.text_in(id)?)?)?;
+        }
+        Ok(out)
+    }
+
+    /// A text whose parts become texts of their own, like the names in a path.
+    fn short(&self, i: usize) -> Result<String, Box<Error>> {
+        let s = self.s(i)?;
+        room::check(16 * s.len())?;
+        Ok(s)
     }
 
     pub(crate) fn list_of_texts(&self, i: usize) -> Result<Vec<String>, Box<Error>> {
-        let text = |id: Id| if self.heap.kind(id) == kind::TEXT { Ok(self.str_of(id)) } else { wrong("a Text") };
-        self.items(self.child(self.args, i)).into_iter().map(text).collect()
+        let items = self.items(self.child(self.args, i))?;
+        // one text can be there many times, and a `String` takes more than its bytes
+        room::check(items.iter().map(|id| 8 * self.heap.len(*id) + 16).sum())?;
+        items.into_iter().map(|id| Ok(self.str_of(self.text_in(id)?))).collect()
     }
 
     fn keep(&mut self, id: Id) -> Id {
@@ -650,7 +718,7 @@ impl Machine {
         id
     }
 
-    pub(crate) fn built_in(&mut self, i: usize) -> Id {
+    pub(crate) fn built_in(&mut self, i: usize) -> Result<Id, Box<Error>> {
         if self.prims[i].arity > 0 {
             return self.alloc(kind::PRIM, i as u32, 0);
         }
@@ -663,7 +731,7 @@ impl Machine {
     }
 
     /// A function that makes the computation of an operation, or the computation of one without arguments.
-    pub(crate) fn operation(&mut self, key: u32, arity: u32) -> Id {
+    pub(crate) fn operation(&mut self, key: u32, arity: u32) -> Result<Id, Box<Error>> {
         if arity == 0 {
             return self.alloc(kind::IO, effect::OP | key << 8, 0);
         }
@@ -681,22 +749,22 @@ impl Machine {
 
     // the objects that these make are kept until the built-in returns; their parts must be reachable
 
-    pub(crate) fn object(&mut self, v: Val) -> Id {
+    pub(crate) fn object(&mut self, v: Val) -> Result<Id, Box<Error>> {
         match v {
-            Val::Obj(id) => id,
+            Val::Obj(id) => Ok(id),
             Val::Int(n) => self.new_int(n),
         }
     }
 
-    pub(crate) fn new_int(&mut self, n: i64) -> Id {
-        let id = self.alloc(kind::INT, 0, 1);
+    pub(crate) fn new_int(&mut self, n: i64) -> Result<Id, Box<Error>> {
+        let id = self.alloc(kind::INT, 0, 1)?;
         self.heap.set(id, 0, n as u64);
-        self.keep(id)
+        Ok(self.keep(id))
     }
 
     pub(crate) fn int_object(&mut self, n: &BigInt) -> Result<Id, Box<Error>> {
         let v = self.integer(n)?;
-        let id = self.object(v);
+        let id = self.object(v)?;
         Ok(self.keep(id))
     }
 
@@ -706,22 +774,22 @@ impl Machine {
             return Ok(n);
         }
         let d = self.int_object(&q.d)?;
-        let id = self.alloc(kind::RATIO, 0, 2);
+        let id = self.alloc(kind::RATIO, 0, 2)?;
         self.heap.set(id, 0, n as u64);
         self.heap.set(id, 1, d as u64);
         Ok(self.keep(id))
     }
 
-    pub(crate) fn new_float(&mut self, bits: u64) -> Id {
-        let id = self.alloc(kind::FLOAT, 0, 1);
+    pub(crate) fn new_float(&mut self, bits: u64) -> Result<Id, Box<Error>> {
+        let id = self.alloc(kind::FLOAT, 0, 1)?;
         self.heap.set(id, 0, bits);
-        self.keep(id)
+        Ok(self.keep(id))
     }
 
     fn new_block(&mut self, kind: u8, b: &[u8]) -> Result<Id, Box<Error>> {
         let slots = b.len().div_ceil(8);
         self.check_room(slots)?;
-        let id = self.alloc(kind, b.len() as u32, slots);
+        let id = self.alloc(kind, b.len() as u32, slots)?;
         self.heap.set_bytes(id, b);
         Ok(self.keep(id))
     }
@@ -734,61 +802,72 @@ impl Machine {
         self.new_block(kind::BYTES, b)
     }
 
-    fn new_seed(&mut self, s: rng::Seed) -> Id {
-        let id = self.alloc(kind::SEED, 0, 4);
+    fn new_seed(&mut self, s: rng::Seed) -> Result<Id, Box<Error>> {
+        let id = self.alloc(kind::SEED, 0, 4)?;
         for (i, w) in s.into_iter().enumerate() {
             self.heap.set(id, i, w);
         }
-        self.keep(id)
+        Ok(self.keep(id))
     }
 
     pub(crate) fn new_array(&mut self, xs: &[Id]) -> Result<Id, Box<Error>> {
         self.check_room(xs.len())?;
-        let id = self.alloc(kind::ARRAY, 0, xs.len());
+        let id = self.alloc(kind::ARRAY, 0, xs.len())?;
         for (i, &x) in xs.iter().enumerate() {
             self.heap.set(id, i, x as u64);
         }
         Ok(self.keep(id))
     }
 
-    pub(crate) fn con(&mut self, ctor: u32, fields: &[Id]) -> Id {
-        let id = self.alloc(kind::CON, ctor << 16 | self.ctors[ctor as usize].tag as u32, fields.len());
+    pub(crate) fn con(&mut self, ctor: u32, fields: &[Id]) -> Result<Id, Box<Error>> {
+        let id = self.alloc(kind::CON, ctor << 16 | self.ctors[ctor as usize].tag as u32, fields.len())?;
         for (i, &x) in fields.iter().enumerate() {
             self.heap.set(id, i, x as u64);
         }
-        self.keep(id)
+        Ok(self.keep(id))
     }
 
     /// A constructor of the prelude by name.
-    pub(crate) fn named(&mut self, name: &str, fields: &[Id]) -> Id {
+    pub(crate) fn named(&mut self, name: &str, fields: &[Id]) -> Result<Id, Box<Error>> {
         self.con(self.prelude[name], fields)
     }
 
-    pub(crate) fn list(&mut self, xs: &[Id]) -> Id {
-        self.list_onto(xs.iter().rev(), self.consts.nil)
+    pub(crate) fn list(&mut self, xs: &[Id]) -> Result<Id, Box<Error>> {
+        self.list_onto(xs.iter().rev().copied(), self.consts.nil)
     }
 
     /// Put elements before a list, one after another. Only the finished list is kept.
-    fn list_onto<'a>(&mut self, xs: impl Iterator<Item = &'a Id>, mut list: Id) -> Id {
+    fn list_onto(&mut self, xs: impl Iterator<Item = Id>, mut list: Id) -> Result<Id, Box<Error>> {
         let mark = self.tmp.len();
-        for &x in xs {
-            list = self.con(self.known.cons, &[x, list]);
-            self.tmp.truncate(mark);
-            self.tmp.push(list);
-        }
-        list
-    }
-
-    pub(crate) fn texts(&mut self, l: &[String]) -> Result<Id, Box<Error>> {
-        let mark = self.tmp.len();
-        let mut list = self.consts.nil;
-        for s in l.iter().rev() {
-            let t = self.new_text(s)?;
-            list = self.con(self.known.cons, &[t, list]);
+        for x in xs {
+            list = self.con(self.known.cons, &[x, list])?;
             self.tmp.truncate(mark);
             self.tmp.push(list);
         }
         Ok(list)
+    }
+
+    pub(crate) fn texts(&mut self, l: impl IntoIterator<Item: AsRef<str>>) -> Result<Id, Box<Error>> {
+        self.new_list(l, |m, s| m.new_text(s.as_ref()))
+    }
+
+    /// A list of objects that are made one after another. The rest of the list is set later, so nothing has to hold
+    /// all of them.
+    fn new_list<T>(&mut self, l: impl IntoIterator<Item = T>, make: fn(&mut Machine, T) -> Result<Id, Box<Error>>) -> Result<Id, Box<Error>> {
+        let mark = self.tmp.len();
+        let (mut first, mut last) = (self.consts.nil, None);
+        for part in l {
+            let x = make(self, part)?;
+            let cell = self.con(self.known.cons, &[x, self.consts.nil])?;
+            match last {
+                Some(last) => self.heap.set(last, 1, cell as u64),
+                None => first = cell,
+            }
+            last = Some(cell);
+            self.tmp.truncate(mark);
+            self.tmp.push(first);
+        }
+        Ok(first)
     }
 
     fn give_object(&mut self, id: Id) -> Step {
@@ -822,7 +901,7 @@ impl Machine {
     }
 
     fn give_bits(&mut self, bits: u64) -> Step {
-        let id = self.new_float(bits);
+        let id = self.new_float(bits)?;
         self.give_object(id)
     }
 
@@ -851,7 +930,7 @@ impl Machine {
     }
 
     pub(crate) fn give_seed(&mut self, s: rng::Seed) -> Step {
-        let id = self.new_seed(s);
+        let id = self.new_seed(s)?;
         self.give_object(id)
     }
 
@@ -860,31 +939,24 @@ impl Machine {
         self.give_object(id)
     }
 
-    fn give_list(&mut self, xs: &[Id]) -> Step {
-        let id = self.list(xs);
+    fn give_list(&mut self, xs: impl DoubleEndedIterator<Item = Id>) -> Step {
+        let id = self.list_onto(xs.rev(), self.consts.nil)?;
         self.give_object(id)
     }
 
-    pub(crate) fn give_texts(&mut self, l: &[String]) -> Step {
+    pub(crate) fn give_texts(&mut self, l: impl IntoIterator<Item: AsRef<str>>) -> Step {
         let id = self.texts(l)?;
         self.give_object(id)
     }
 
-    fn give_ints(&mut self, ns: &[i64]) -> Step {
-        let mark = self.tmp.len();
-        let mut list = self.consts.nil;
-        for &n in ns.iter().rev() {
-            let x = self.new_int(n);
-            list = self.con(self.known.cons, &[x, list]);
-            self.tmp.truncate(mark);
-            self.tmp.push(list);
-        }
+    fn give_ints(&mut self, ns: impl Iterator<Item = i64>) -> Step {
+        let list = self.new_list(ns, |m, n| m.new_int(n))?;
         self.give_object(list)
     }
 
     pub(crate) fn give_maybe(&mut self, x: Option<Id>) -> Step {
         let id = match x {
-            Some(x) => self.con(self.known.some, &[x]),
+            Some(x) => self.con(self.known.some, &[x])?,
             None => self.consts.none,
         };
         self.give_object(id)
@@ -896,27 +968,27 @@ impl Machine {
     }
 
     fn give_pair(&mut self, a: Id, b: Id) -> Step {
-        let id = self.con(self.known.pair, &[a, b]);
+        let id = self.con(self.known.pair, &[a, b])?;
         self.give_object(id)
     }
 
     fn give_ok(&mut self, x: Id) -> Step {
-        let id = self.con(self.known.ok, &[x]);
+        let id = self.con(self.known.ok, &[x])?;
         self.give_object(id)
     }
 
     /// `Err` with an error of the prelude without fields.
     fn give_error(&mut self, name: &str) -> Step {
-        let e = self.named(name, &[]);
-        let id = self.con(self.known.err, &[e]);
+        let e = self.named(name, &[])?;
+        let id = self.con(self.known.err, &[e])?;
         self.give_object(id)
     }
 
     /// `Err` with an error of the prelude that has a text.
     fn give_error_text(&mut self, name: &str, text: &str) -> Step {
         let t = self.new_text(text)?;
-        let e = self.named(name, &[t]);
-        let id = self.con(self.known.err, &[e]);
+        let e = self.named(name, &[t])?;
+        let id = self.con(self.known.err, &[e])?;
         self.give_object(id)
     }
 
@@ -927,17 +999,17 @@ impl Machine {
     }
 
     /// A tree from its parts, which must be reachable.
-    fn node(&mut self, k: Id, v: Id, l: Id, r: Id) -> Id {
-        let id = self.alloc(kind::TREE, 1 + self.size(l) + self.size(r), 4);
+    fn node(&mut self, k: Id, v: Id, l: Id, r: Id) -> Result<Id, Box<Error>> {
+        let id = self.alloc(kind::TREE, 1 + self.size(l) + self.size(r), 4)?;
         for (i, x) in [k, v, l, r].into_iter().enumerate() {
             self.heap.set(id, i, x as u64);
         }
-        self.keep(id)
+        Ok(self.keep(id))
     }
 
     /// The node of the four arguments. `balance`: one of the subtrees may have become too large
     /// (weight-balanced trees with delta 3 and ratio 2).
-    fn node_of_args(&mut self, balance: bool) -> Id {
+    fn node_of_args(&mut self, balance: bool) -> Result<Id, Box<Error>> {
         let part = |t: Id| [0, 1, 2, 3].map(|i| self.child(t, i));
         let [k, v, l, r] = part(self.args);
         let (sl, sr) = (self.size(l), self.size(r));
@@ -947,28 +1019,28 @@ impl Machine {
         if sr > sl {
             let [rk, rv, rl, rr] = part(r);
             if self.size(rl) < 2 * self.size(rr) {
-                let a = self.node(k, v, l, rl);
+                let a = self.node(k, v, l, rl)?;
                 return self.node(rk, rv, a, rr);
             }
             let [mk, mv, ml, mr] = part(rl);
-            let a = self.node(k, v, l, ml);
-            let b = self.node(rk, rv, mr, rr);
+            let a = self.node(k, v, l, ml)?;
+            let b = self.node(rk, rv, mr, rr)?;
             self.node(mk, mv, a, b)
         } else {
             let [lk, lv, ll, lr] = part(l);
             if self.size(lr) < 2 * self.size(ll) {
-                let a = self.node(k, v, lr, r);
+                let a = self.node(k, v, lr, r)?;
                 return self.node(lk, lv, ll, a);
             }
             let [mk, mv, ml, mr] = part(lr);
-            let a = self.node(lk, lv, ll, ml);
-            let b = self.node(k, v, mr, r);
+            let a = self.node(lk, lv, ll, ml)?;
+            let b = self.node(k, v, mr, r)?;
             self.node(mk, mv, a, b)
         }
     }
 
     /// A map from pairs whose keys rise. The keys and the values must be reachable.
-    fn map_of_sorted(&mut self, pairs: &[(Id, Id)]) -> Id {
+    fn map_of_sorted(&mut self, pairs: &[(Id, Id)]) -> Result<Id, Box<Error>> {
         // the tree of a range has the middle as its root; the trees below a node are made before it
         enum Work {
             Range(usize, usize),
@@ -989,7 +1061,7 @@ impl Machine {
                 }
                 Work::Join(mid) => {
                     let (r, l) = (done.pop().unwrap(), done.pop().unwrap());
-                    let t = self.node(pairs[mid].0, pairs[mid].1, l, r);
+                    let t = self.node(pairs[mid].0, pairs[mid].1, l, r)?;
                     // after what was kept before, `tmp` holds what `done` holds
                     self.tmp.truncate(kept + done.len());
                     self.tmp.push(t);
@@ -997,22 +1069,25 @@ impl Machine {
                 }
             }
         }
-        done[0]
+        Ok(done[0])
     }
 
     /// The keys and values of the tree in the first argument, in order.
-    fn entries(&self) -> Vec<(Id, Id)> {
+    fn entries(&self) -> Result<Vec<(Id, Id)>, Box<Error>> {
         self.entries_of(self.child(self.args, 0))
     }
 
-    fn entries_of(&self, mut t: Id) -> Vec<(Id, Id)> {
+    fn entries_of(&self, mut t: Id) -> Result<Vec<(Id, Id)>, Box<Error>> {
         let (mut out, mut open) = (Vec::new(), Vec::new());
+        if !room::grow(&mut out, self.size(t) as usize, 0) {
+            return out_of_memory();
+        }
         loop {
             while self.heap.len(t) > 0 {
                 open.push(t);
                 t = self.child(t, 2);
             }
-            let Some(n) = open.pop() else { return out };
+            let Some(n) = open.pop() else { return Ok(out) };
             out.push((self.child(n, 0), self.child(n, 1)));
             t = self.child(n, 3);
         }
@@ -1020,6 +1095,11 @@ impl Machine {
 }
 
 // ---------------- built-ins ----------------
+
+/// Adds the escaped form of a text of any length.
+fn add_escaped(out: &mut String, s: &str, escape: fn(&str) -> String) -> Step {
+    room::pieces(s).try_for_each(|piece| room::add(out, &escape(piece)))
+}
 
 /// The frame of arguments becomes a computation.
 fn computation(m: &mut Machine, what: u32) -> Step {
@@ -1035,8 +1115,9 @@ fn num1(m: &mut Machine, f: fn(&Q) -> Q) -> Step {
 }
 
 fn num2(m: &mut Machine, f: fn(&Q, &Q) -> Q) -> Step {
-    let q = f(&m.q(0)?, &m.q(1)?);
-    m.give_q(&q)
+    let (a, b) = (m.q(0)?, m.q(1)?);
+    room::check(a.size() + b.size())?;
+    m.give_q(&f(&a, &b))
 }
 
 fn num_test(m: &mut Machine, f: fn(Ordering) -> bool) -> Step {
@@ -1104,8 +1185,11 @@ fn pad(m: &mut Machine, f: fn(String, &str) -> String) -> Step {
     if !missing.is_positive() || fill.is_empty() {
         return m.give_text(&s);
     }
-    match missing.to_usize().filter(|&n| n < 1 << 28) {
-        Some(n) => m.give_text(&f(text::padding(n, &fill), &s)),
+    match missing.to_usize().filter(|&n| n <= room::MAX_BYTES) {
+        Some(n) => {
+            room::check((n / text::length(&fill) + 1).saturating_mul(fill.len()))?;
+            m.give_text(&f(text::padding(n, &fill), &s))
+        }
         None => out_of_memory(),
     }
 }
@@ -1115,7 +1199,15 @@ fn from_code_points(m: &mut Machine) -> Step {
         Some(Val::Int(n)) => u32::try_from(n).ok().and_then(char::from_u32),
         _ => None,
     };
-    let s: Option<String> = m.items(m.child(m.args, 0)).into_iter().map(char_of).collect();
+    let mut s = Some(String::new());
+    for id in m.elements(m.child(m.args, 0)) {
+        let (Some(text), Some(c)) = (&mut s, char_of(id)) else {
+            s = None;
+            break;
+        };
+        room::lengthen(text, 4)?;
+        text.push(c);
+    }
     match s {
         Some(s) => {
             let t = m.new_text(&s)?;
@@ -1134,9 +1226,9 @@ fn inspect_field(m: &mut Machine) -> Step {
 fn singletons(m: &mut Machine) -> Step {
     let mark = m.tmp.len();
     let mut all = m.consts.nil;
-    for x in m.items(m.child(m.args, 0)).into_iter().rev() {
-        let one = m.con(m.known.cons, &[x, m.consts.nil]);
-        all = m.con(m.known.cons, &[one, all]);
+    for x in m.items(m.child(m.args, 0))?.into_iter().rev() {
+        let one = m.con(m.known.cons, &[x, m.consts.nil])?;
+        all = m.con(m.known.cons, &[one, all])?;
         m.tmp.truncate(mark);
         m.tmp.push(all);
     }
@@ -1144,21 +1236,25 @@ fn singletons(m: &mut Machine) -> Step {
 }
 
 fn prepend_reversed(m: &mut Machine) -> Step {
-    let xs = m.items(m.child(m.args, 0));
-    let id = m.list_onto(xs.iter(), m.child(m.args, 1));
+    let xs = m.items(m.child(m.args, 0))?;
+    let id = m.list_onto(xs.into_iter(), m.child(m.args, 1))?;
     m.give_object(id)
 }
 
 fn singleton(m: &mut Machine, v: Id) -> Step {
-    let t = m.node(m.child(m.args, 0), v, m.consts.tip, m.consts.tip);
+    let t = m.node(m.child(m.args, 0), v, m.consts.tip, m.consts.tip)?;
     m.give_object(t)
 }
 
 /// A map from pairs whose keys fall.
 fn map_of_reversed(m: &mut Machine) -> Step {
-    let mut pairs: Vec<(Id, Id)> =
-        m.items(m.child(m.args, 0)).into_iter().map(|p| (m.child(p, 0), m.child(p, 1))).collect();
+    let items = m.items(m.child(m.args, 0))?;
+    let mut pairs = Vec::new();
+    if !room::grow(&mut pairs, items.len(), 0) {
+        return out_of_memory();
+    }
+    pairs.extend(items.into_iter().map(|p| (m.child(p, 0), m.child(p, 1))));
     pairs.reverse();
-    let t = m.map_of_sorted(&pairs);
+    let t = m.map_of_sorted(&pairs)?;
     m.give_object(t)
 }

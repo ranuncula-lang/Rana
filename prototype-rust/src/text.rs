@@ -65,10 +65,11 @@ pub fn is_ext_pict(c: u32) -> bool {
     c >= 0xa9 && in_ranges(&unicode::EXTENDED_PICTOGRAPHIC, c)
 }
 
-/// The byte offsets where graphemes start, and the length of s.
-pub fn bounds(s: &str) -> Vec<usize> {
+/// The byte offsets where graphemes start, and the length of s. They take 4 bytes for each byte of the text.
+pub fn bounds(s: &str) -> Vec<u32> {
     use Class::*;
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(s.len() + 1);
+    let offset = |i: usize| u32::try_from(i).expect("a text of less than 4 GB");
     let mut prev = None;
     let mut in_pict = false; // after ExtPict Extend*
     let mut pict_zwj = false; // after ExtPict Extend* ZWJ
@@ -88,7 +89,7 @@ pub fn bounds(s: &str) -> Vec<usize> {
             _ => after_linker && consonant || pict_zwj && is_ext_pict(c),
         };
         if !joined {
-            out.push(i);
+            out.push(offset(i));
         }
         pict_zwj = cur == Zwj && in_pict;
         in_pict = is_ext_pict(c) || cur == Extend && in_pict;
@@ -102,12 +103,23 @@ pub fn bounds(s: &str) -> Vec<usize> {
         flags = if cur == Ri { flags + 1 } else { 0 };
         prev = Some(cur);
     }
-    out.push(s.len());
+    out.push(offset(s.len()));
     out
 }
 
-pub fn graphemes(s: &str) -> Vec<&str> {
-    bounds(s).windows(2).map(|w| &s[w[0]..w[1]]).collect()
+pub fn graphemes(s: &str) -> impl DoubleEndedIterator<Item = &str> + ExactSizeIterator {
+    let b = bounds(s);
+    (0..b.len() - 1).map(move |i| &s[b[i] as usize..b[i + 1] as usize])
+}
+
+/// Whether a grapheme starts at the offset i, or the text ends there.
+fn is_bound(bounds: &[u32], i: usize) -> bool {
+    number_of(bounds, i).is_some()
+}
+
+/// Which grapheme starts at the offset i.
+fn number_of(bounds: &[u32], i: usize) -> Option<usize> {
+    bounds.binary_search(&u32::try_from(i).ok()?).ok()
 }
 
 pub fn length(s: &str) -> usize {
@@ -115,69 +127,65 @@ pub fn length(s: &str) -> usize {
 }
 
 /// The matches of `needle` (not empty) in s that start and end at boundaries, from the left without overlaps.
-fn matches(needle: &str, s: &str) -> Vec<usize> {
-    if !s.contains(needle) {
-        return Vec::new();
-    }
-    let b = bounds(s);
-    let (mut from, mut out) = (0, Vec::new());
-    while let Some(i) = s[from..].find(needle).map(|i| i + from) {
-        if b.binary_search(&i).is_ok() && b.binary_search(&(i + needle.len())).is_ok() {
-            out.push(i);
-            from = i + needle.len();
-        } else {
+fn matches<'a>(needle: &'a str, s: &'a str) -> impl Iterator<Item = usize> + 'a {
+    let b = if s.contains(needle) { bounds(s) } else { Vec::new() };
+    let mut from = if b.is_empty() { s.len() } else { 0 };
+    std::iter::from_fn(move || {
+        while let Some(i) = s[from..].find(needle).map(|i| i + from) {
+            if is_bound(&b, i) && is_bound(&b, i + needle.len()) {
+                from = i + needle.len();
+                return Some(i);
+            }
             from = i + s[i..].chars().next().unwrap().len_utf8();
         }
-    }
-    out
+        None
+    })
 }
 
-pub fn split(sep: &str, s: &str) -> Vec<String> {
+pub fn split<'a>(sep: &'a str, s: &'a str) -> Box<dyn Iterator<Item = &'a str> + 'a> {
     if s.is_empty() {
-        return vec![String::new()];
+        return Box::new(std::iter::once(""));
     }
     if sep.is_empty() {
-        return graphemes(s).into_iter().map(String::from).collect();
+        return Box::new(graphemes(s));
     }
-    let (mut from, mut out) = (0, Vec::new());
-    for i in matches(sep, s) {
-        out.push(s[from..i].to_string());
-        from = i + sep.len();
-    }
-    out.push(s[from..].to_string());
-    out
+    let (mut ends, mut from) = (matches(sep, s), Some(0));
+    Box::new(std::iter::from_fn(move || {
+        let start = from?;
+        let end = ends.next();
+        from = end.map(|i| i + sep.len());
+        Some(&s[start..end.unwrap_or(s.len())])
+    }))
 }
 
 pub fn index_of(p: &str, s: &str) -> Option<usize> {
     if p.is_empty() {
         return Some(0);
     }
-    let i = *matches(p, s).first()?;
-    bounds(s).binary_search(&i).ok()
+    let i = matches(p, s).next()?;
+    number_of(&bounds(s), i)
 }
 
 pub fn starts_with(p: &str, s: &str) -> bool {
-    s.starts_with(p) && (p.is_empty() || bounds(s).binary_search(&p.len()).is_ok())
+    s.starts_with(p) && (p.is_empty() || is_bound(&bounds(s), p.len()))
 }
 
 pub fn ends_with(p: &str, s: &str) -> bool {
-    s.ends_with(p) && (p.is_empty() || bounds(s).binary_search(&(s.len() - p.len())).is_ok())
+    s.ends_with(p) && (p.is_empty() || is_bound(&bounds(s), s.len() - p.len()))
 }
 
-pub fn lines(s: &str) -> Vec<String> {
-    let mut parts: Vec<&str> = s.split('\n').collect();
-    let last = parts.pop().unwrap();
-    let mut out: Vec<String> = parts.iter().map(|p| p.strip_suffix('\r').unwrap_or(p).to_string()).collect();
-    if !last.is_empty() {
-        out.push(last.to_string());
-    }
-    out
+pub fn lines(s: &str) -> impl Iterator<Item = &str> {
+    // only a line that has its line break loses a `\r` before it
+    s.split_inclusive('\n').map(|line| match line.strip_suffix('\n') {
+        Some(line) => line.strip_suffix('\r').unwrap_or(line),
+        None => line,
+    })
 }
 
 pub const SPACE: [char; 4] = [' ', '\t', '\n', '\r'];
 
-pub fn words(s: &str) -> Vec<String> {
-    s.split(SPACE).filter(|w| !w.is_empty()).map(String::from).collect()
+pub fn words(s: &str) -> impl Iterator<Item = &str> {
+    s.split(SPACE).filter(|w| !w.is_empty())
 }
 
 /// `UPPER_MAP` and `LOWER_MAP` are pairs of code points.
@@ -207,7 +215,11 @@ pub fn lower(s: &str) -> String {
 
 /// n graphemes of `fill`, repeated.
 pub fn padding(n: usize, fill: &str) -> String {
-    graphemes(fill).into_iter().cycle().take(n).collect()
+    let all = graphemes(fill);
+    let (whole, rest) = (n / all.len(), n % all.len());
+    let mut out = fill.repeat(whole);
+    out.extend(all.take(rest));
+    out
 }
 
 /// The inspect form of a text: quotes, escapes, invisible characters as \u{..}.

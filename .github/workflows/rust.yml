@@ -58,6 +58,9 @@ jobs:
         # macOS has no file names that are not valid UTF-8
         if: runner.os == 'Linux'
         run: RANA_JVM=$PWD/target/release/rana ../tools/test-platform.sh
+      - name: Programs that use up the memory
+        if: runner.os == 'Linux'
+        run: python3 tools/test-memory.py target/release/rana
       - name: Extensions with WASI
         run: RANA_JVM=$PWD/target/release/rana ../tools/test-wasi.sh
       - name: JSONTestSuite

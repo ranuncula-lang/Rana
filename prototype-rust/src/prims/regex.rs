@@ -3,6 +3,7 @@
 
 use crate::heap::{kind, Id};
 use crate::machine::{fail_code, Error, Machine, Step, Val};
+use crate::room;
 use crate::regex::{self, Pattern};
 use std::rc::Rc;
 
@@ -24,10 +25,10 @@ fn pattern(m: &mut Machine) -> Result<Rc<Pattern>, Box<Error>> {
 }
 
 /// A `REGEX` object for the pattern in the first argument.
-fn new_regex(m: &mut Machine, aux: u32) -> Id {
-    let r = m.alloc(kind::REGEX, aux, 1);
+fn new_regex(m: &mut Machine, aux: u32) -> Result<Id, Box<Error>> {
+    let r = m.alloc(kind::REGEX, aux, 1)?;
     m.heap.set(r, 0, m.heap.slot(m.args, 0) as u64);
-    m.keep(r)
+    Ok(m.keep(r))
 }
 
 pub fn text_of(m: &mut Machine) -> Step {
@@ -39,14 +40,14 @@ pub fn text_of(m: &mut Machine) -> Step {
 /// The desugaring checked the pattern.
 pub fn checked(m: &mut Machine) -> Step {
     let _ = m.s(0)?;
-    let r = new_regex(m, 0);
+    let r = new_regex(m, 0)?;
     m.give_object(r)
 }
 
 pub fn compile(m: &mut Machine) -> Step {
     match regex::number(&m.s(0)?) {
         Ok(number) => {
-            let r = new_regex(m, number + 1);
+            let r = new_regex(m, number + 1)?;
             m.give_ok(r)
         }
         Err(msg) => m.give_error_text("InvalidRegex", &msg),
@@ -67,8 +68,8 @@ pub fn find(m: &mut Machine) -> Step {
 }
 
 pub fn find_all(m: &mut Machine) -> Step {
-    let found: Vec<_> = pattern(m)?.any.find_iter(&m.s(1)?).map(|f| f.as_str().to_string()).collect();
-    m.give_texts(&found)
+    let (p, text) = (pattern(m)?, m.s(1)?);
+    m.give_texts(p.any.find_iter(&text).map(|f| f.as_str()))
 }
 
 pub fn groups(m: &mut Machine) -> Step {
@@ -79,12 +80,12 @@ pub fn groups(m: &mut Machine) -> Step {
         groups.push(match g {
             Some(g) => {
                 let t = m.new_text(g.as_str())?;
-                m.con(m.known.some, &[t])
+                m.con(m.known.some, &[t])?
             }
             None => m.consts.none,
         });
     }
-    let l = m.list(&groups);
+    let l = m.list(&groups)?;
     m.give_maybe(Some(l))
 }
 
@@ -95,17 +96,35 @@ pub fn named_groups(m: &mut Machine) -> Step {
     for (name, value) in found {
         pairs.push((m.new_text(name)?, m.new_text(value)?));
     }
-    let map = m.map_of_sorted(&pairs);
+    let map = m.map_of_sorted(&pairs)?;
     m.give_maybe(Some(map))
 }
 
 pub fn replace(m: &mut Machine) -> Step {
     let (with, text) = (m.s(1)?, m.s(2)?);
-    let s = pattern(m)?.any.replace_all(&text, with.as_str()).into_owned();
-    m.give_text(&s)
+    let p = pattern(m)?;
+    let (mut out, mut from) = (String::new(), 0);
+    let mut add = |found: ::regex::Match, new: &str| {
+        room::add(&mut out, &text[from..found.start()])?;
+        from = found.end();
+        room::add(&mut out, new)
+    };
+    if with.contains('$') {
+        for groups in p.any.captures_iter(&text) {
+            let mut new = String::new();
+            groups.expand(&with, &mut new);
+            add(groups.get_match(), &new)?;
+        }
+    } else {
+        for found in p.any.find_iter(&text) {
+            add(found, &with)?;
+        }
+    }
+    room::add(&mut out, &text[from..])?;
+    m.give_text(&out)
 }
 
 pub fn split(m: &mut Machine) -> Step {
-    let parts: Vec<_> = pattern(m)?.any.split(&m.s(1)?).map(String::from).collect();
-    m.give_texts(&parts)
+    let (p, text) = (pattern(m)?, m.s(1)?);
+    m.give_texts(p.any.split(&text))
 }
