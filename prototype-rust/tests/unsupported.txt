@@ -23,24 +23,5 @@ v26_c2_io_instance.rana #extern:0
 v26_d3_dealloc.rana #extern:0
 v26_d4_num_extra_bytes.rana #extern:0
 v32_a1_run_io_extern.rana #extern:0
-x_fixes_0162.rana Json, Time, Url
 x_http_send_fail_text.rana Http.send
-x_json_derive.rana Json
-x_json_errors.rana Json
-x_json_get.rana Json
-x_json_numbers.rana Json
-x_json_round_trip.rana Json
-x_json_strings.rana Json
 x_recursion_limit.rana a limit of the memory
-x_time_calendar.rana Time
-x_time_invalid.rana Time
-x_time_parse_iso.rana Time
-x_time_round_trip.rana Time
-x_time_utc_offset.rana Io.utc-offset
-x_time_weekday.rana Time
-x_time_write_iso.rana Time
-x_url_encode.rana Url
-x_url_parse.rana Url
-x_url_parse_errors.rana Url
-x_url_segments.rana Url
-x_url_write.rana Url

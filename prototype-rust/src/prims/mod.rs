@@ -7,6 +7,8 @@
 //! a collection removes the `IND`s.
 
 pub(crate) mod io;
+mod data;
+mod json;
 mod regex;
 mod rng;
 pub(crate) mod show;
@@ -15,7 +17,8 @@ use crate::effects::io as effect;
 use crate::heap::{kind, Id};
 use crate::machine::{fail, fail_code, unsupported, Error, Host, Frame, Machine, Step, Val};
 use crate::num::{self, Literal, Q};
-use crate::{path, text};
+use crate::syntax::lexer;
+use crate::{path, text, time, url};
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_traits::{Signed, ToPrimitive};
@@ -367,6 +370,21 @@ const TABLE: &[Row] = &[
     ("Regex.named-groups", "ww", Pure, regex::named_groups),
     ("Regex.replace", "www", Pure, regex::replace),
     ("Regex.split", "ww", Pure, regex::split),
+    // Json, Url, Time
+    ("#Json.parse", "w", Pure, json::parse),
+    ("#Json.write", "d", Pure, |m| json::write(m, false)),
+    ("#Json.write-pretty", "d", Pure, |m| json::write(m, true)),
+    ("#Json.of-float", "w", Pure, json::of_float),
+    ("#Url.parse", "w", Pure, data::url_parse),
+    ("#Url.write", "d", Pure, data::url_write),
+    ("#Url.segments", "w", Pure, |m| { let l = url::segments(&m.s(0)?); m.give_texts(&l) }),
+    ("#Url.encode", "w", Pure, |m| text1(m, url::encode)),
+    ("#Url.decode", "w", Pure, data::url_decode),
+    ("#Time.of-ms", "ww", Pure, data::time_of_ms),
+    ("#Time.to-ms", "wd", Pure, data::time_to_ms),
+    ("#Time.weekday", "d", Pure, data::weekday),
+    ("#Time.parse-iso", "w", Pure, data::time_parse_iso),
+    ("#Time.write-iso", "ww", Pure, |m| { let s = time::write_iso(&m.q(0)?, &m.q(1)?); m.give_text(&s) }),
     // computations
     ("#Eff.pure", "l", Pure, |m| computation(m, effect::PURE)),
     ("#Eff.then", "ll", Pure, |m| computation(m, effect::THEN)),
@@ -391,6 +409,7 @@ const TABLE: &[Row] = &[
     ("Io.current-dir", "", Act, io::current_dir),
     ("Io.now", "", Act, io::now),
     ("Io.monotonic", "", Act, io::monotonic),
+    ("Io.utc-offset", "", Act, io::utc_offset),
     ("#Io.sleep", "w", Act, io::sleep),
     ("#Io.seed", "", Act, io::seed),
     ("Io.read-file", "w", Fails, io::read_file),
@@ -867,6 +886,14 @@ impl Machine {
         self.give_object(id)
     }
 
+    /// `Err` with an error of the prelude that has a text.
+    fn give_error_text(&mut self, name: &str, text: &str) -> Step {
+        let t = self.new_text(text)?;
+        let e = self.named(name, &[t]);
+        let id = self.con(self.known.err, &[e]);
+        self.give_object(id)
+    }
+
     // ---------------- trees ----------------
 
     fn size(&self, t: Id) -> u32 {
@@ -949,7 +976,11 @@ impl Machine {
 
     /// The keys and values of the tree in the first argument, in order.
     fn entries(&self) -> Vec<(Id, Id)> {
-        let (mut out, mut open, mut t) = (Vec::new(), Vec::new(), self.child(self.args, 0));
+        self.entries_of(self.child(self.args, 0))
+    }
+
+    fn entries_of(&self, mut t: Id) -> Vec<(Id, Id)> {
+        let (mut out, mut open) = (Vec::new(), Vec::new());
         loop {
             while self.heap.len(t) > 0 {
                 open.push(t);
@@ -1070,10 +1101,8 @@ fn from_code_points(m: &mut Machine) -> Step {
 
 fn inspect_field(m: &mut Machine) -> Step {
     let s = m.s(0)?;
-    match text::is_one_atom(&s) {
-        None => unsupported("the text of `inspect` with an interpolation as an argument"),
-        Some(atom) => m.give_text(&if atom || s.is_empty() { s } else { format!("({s})") }),
-    }
+    let alone = s.is_empty() || text::is_one_atom(&s).unwrap_or_else(|| lexer::is_one_atom(&s));
+    m.give_text(&if alone { s } else { format!("({s})") })
 }
 
 fn singletons(m: &mut Machine) -> Step {

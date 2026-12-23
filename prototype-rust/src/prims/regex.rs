@@ -49,12 +49,7 @@ pub fn compile(m: &mut Machine) -> Step {
             let r = new_regex(m, number + 1);
             m.give_ok(r)
         }
-        Err(msg) => {
-            let t = m.new_text(&msg)?;
-            let e = m.named("InvalidRegex", &[t]);
-            let r = m.con(m.known.err, &[e]);
-            m.give_object(r)
-        }
+        Err(msg) => m.give_error_text("InvalidRegex", &msg),
     }
 }
 

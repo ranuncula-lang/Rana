@@ -44,8 +44,8 @@ fn the_errors_and_warnings_are_those_of_the_scala_version() {
     });
 }
 
-/// Tests of what this version does not have: extern modules that are built first, regular expressions.
-const LEFT_OUT: [&str; 3] = ["glob_fixture", "wasm_modules", "v14_re_invalid.rana"];
+/// Folders with the files that tests use.
+const LEFT_OUT: [&str; 2] = ["glob_fixture", "wasm_modules"];
 
 #[test]
 fn the_tests_of_the_scala_version_have_the_error_that_they_name() {
@@ -73,9 +73,8 @@ fn the_tests_of_the_scala_version_have_the_error_that_they_name() {
     });
 }
 
-/// Marks of the tests that need files, modules, standard input or regular expressions. `tools/cases.py` runs them all.
-const NEEDS_MORE: [&str; 9] =
-    ["extern", "Regex", "#re(", "cases/", "-file", "list-dir", "real-path", ";; stdin", ";; args"];
+/// Marks of the tests that need files, modules or standard input. `tools/run_cases.py` runs them all.
+const NEEDS_MORE: [&str; 7] = ["extern", "cases/", "-file", "list-dir", "real-path", ";; stdin", ";; args"];
 
 #[test]
 fn the_tests_of_the_scala_version_give_the_same_results_from_their_sources() {

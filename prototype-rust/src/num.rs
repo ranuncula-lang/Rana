@@ -35,7 +35,8 @@ impl Q {
         if d.is_negative() {
             (n, d) = (-n, -d);
         }
-        let g = n.gcd(&d);
+        // the division makes a small n and a large d fast
+        let g = if n.is_zero() { d.clone() } else { n.gcd(&(&d % &n)) };
         if !g.is_one() {
             (n, d) = (n / &g, d / &g);
         }
@@ -149,6 +150,14 @@ impl Q {
         if self.is_int() {
             return self.n.to_string();
         }
+        match self.decimal() {
+            Some((scaled, places)) => point(&scaled, places),
+            None => format!("{}/{}", self.n, self.d),
+        }
+    }
+
+    /// n and k if the number is n / 10^k, with the smallest k.
+    pub fn decimal(&self) -> Option<(BigInt, usize)> {
         let twos = self.d.trailing_zeros().unwrap_or(0);
         let mut rest = &self.d >> twos;
         let mut fives = 0;
@@ -168,11 +177,11 @@ impl Q {
             }
         }
         if !rest.is_one() {
-            return format!("{}/{}", self.n, self.d);
+            return None;
         }
         let k = twos.max(fives) as usize;
         let scaled = if twos >= fives { &self.n * BigInt::from(5).pow((twos - fives) as u32) } else { &self.n << (fives - twos) };
-        point(&scaled, k)
+        Some((scaled, k))
     }
 
     /// Decimal with n fractional digits (ties to even).
@@ -228,6 +237,26 @@ fn point(n: &BigInt, k: usize) -> String {
     format!("{}{a}.{b}", if n.sign() == Sign::Minus { "-" } else { "" })
 }
 
+/// The fewest digits that read back as x, as `1.25e3`. Of two that are equally near, the even one.
+fn shortest(x: f64) -> String {
+    let s = format!("{x:e}");
+    let (digits, exp) = s.split_once('e').unwrap();
+    let last = digits.as_bytes()[digits.len() - 1];
+    if last % 2 == 0 {
+        return s;
+    }
+    // x lies between this number and the one below exactly if its next digit is a 5 and the last one
+    let below = format!("{}{}", &digits[..digits.len() - 1], (last - 1) as char);
+    let half = format!("{below}{}5", if below.contains('.') { "" } else { "." });
+    let count = half.split_once('.').unwrap().1.len();
+    let more = count + 30;
+    if format!("{x:.count$e}") != format!("{half}e{exp}") || format!("{x:.more$e}") != format!("{half}{:030}e{exp}", 0) {
+        return s;
+    }
+    let below = format!("{below}e{exp}");
+    if below.parse() == Ok(x) { below } else { s }
+}
+
 /// The fewest digits that read back as x: decimal, or with an exponent from 1e21 on and below 1e-7.
 pub fn float_text(x: f64) -> String {
     if x.is_nan() {
@@ -242,7 +271,7 @@ pub fn float_text(x: f64) -> String {
     if x == 0.0 {
         return "0.0".to_string();
     }
-    let s = format!("{x:e}");
+    let s = shortest(x);
     let (digits, exp) = s.split_once('e').unwrap();
     let digits = digits.replace('.', "");
     let exp: i32 = exp.parse().unwrap();
@@ -266,7 +295,7 @@ pub fn float_plain(x: f64) -> String {
     if x == 0.0 || (1e-3..1e7).contains(&x.abs()) || !x.is_finite() {
         return float_text(x);
     }
-    let s = format!("{x:e}");
+    let s = shortest(x);
     let (digits, exp) = s.split_once('e').unwrap();
     let point = if digits.contains('.') { "" } else { ".0" };
     format!("{digits}{point}E{exp}")
@@ -385,6 +414,13 @@ mod tests {
         match literal(s) {
             Literal::Num(q) => q,
             l => panic!("{s}: {l:?}"),
+        }
+    }
+
+    #[test]
+    fn of_two_equally_near_texts_of_a_float_the_even_one() {
+        for (x, text) in [(74505162.0 / 32768.0, "2273.7171020507812"), (9007199254740993.0, "9007199254740992.0"), (0.3, "0.3"), (1.1, "1.1")] {
+            assert_eq!(float_text(x), text);
         }
     }
 

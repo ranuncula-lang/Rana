@@ -313,7 +313,11 @@ impl Machine {
             m.tmp.clear();
             lits.push(id);
         }
+        // by the last part and by the full name (`Json.Null`)
         m.prelude = p.prelude;
+        for i in m.prelude.values().copied().collect::<Vec<_>>() {
+            m.prelude.insert(m.ctors[i as usize].name.to_string(), i);
+        }
         // the nodes after those of the program (`delayed_call`) name objects already
         for n in &mut m.nodes[..p.nodes.len()] {
             match n {

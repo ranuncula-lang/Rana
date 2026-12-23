@@ -325,6 +325,9 @@ mod clock {
     pub fn monotonic(_: &mut Machine) -> Step {
         unsupported("Io.monotonic on this host")
     }
+    pub fn utc_offset(_: &mut Machine) -> Step {
+        unsupported("Io.utc-offset on this host")
+    }
     pub fn sleep(_: &mut Machine) -> Step {
         unsupported("Io.sleep on this host")
     }
@@ -351,6 +354,17 @@ mod clock {
         static START: OnceLock<Instant> = OnceLock::new();
         let ns = START.get_or_init(Instant::now).elapsed().as_nanos();
         m.give_q(&Q::new(ns.into(), 1_000_000.into()))
+    }
+
+    /// The offset of the time zone of the environment now, in minutes; 0 if there is no such time zone.
+    pub fn utc_offset(m: &mut Machine) -> Step {
+        let zone = match std::env::var("TZ") {
+            Ok(name) if !name.is_empty() => tz::TimeZone::from_posix_tz(&name),
+            _ => tz::TimeZone::local(),
+        };
+        let seconds = zone.and_then(|z| Ok(z.find_current_local_time_type()?.ut_offset())).unwrap_or(0);
+        m.give(Val::Int(seconds.div_euclid(60).into()));
+        Ok(())
     }
 
     pub fn sleep(m: &mut Machine) -> Step {

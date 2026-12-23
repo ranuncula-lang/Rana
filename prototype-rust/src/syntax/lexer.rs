@@ -98,8 +98,28 @@ const REMOVED_SUGARS: [(&str, &str); 19] = [
 
 /// The tokens of a source, with `Tok::End` at the end. `internal`: names may start with `#` and `%`, as in the prelude.
 pub fn tokens(source: &Source, number: usize, internal: bool) -> Parsed<Vec<Token>> {
-    let mut lexer = Lexer { chars: source.chars(), source: number, internal };
+    let mut lexer = Lexer { chars: source.chars(), source: number, internal, any_name: false };
     Ok(lexer.lex(start_offset(source.chars()), false)?.0)
+}
+
+/// Whether a text of `inspect` is one token or one pair of brackets (`text::is_one_atom` leaves the texts with an
+/// interpolation to this).
+pub fn is_one_atom(text: &str) -> bool {
+    let source = Source::new("inspect", text);
+    let mut lexer = Lexer { chars: source.chars(), source: 0, internal: false, any_name: true };
+    let Ok((tokens, _)) = lexer.lex(start_offset(source.chars()), false) else { return false };
+    match &tokens[0].tok {
+        Tok::Name(_) | Tok::Num(_) | Tok::Float(_) | Tok::Str(_) | Tok::Interpolation(_) => tokens.len() == 2,
+        open if open.is_open() && *open != Tok::Sym("{") => {
+            let mut depth = 0;
+            let end = tokens.iter().position(|t| {
+                depth += i32::from(t.tok.is_open()) - i32::from(t.tok.is_close());
+                depth == 0
+            });
+            end == Some(tokens.len() - 2)
+        }
+        _ => false,
+    }
 }
 
 /// Where reading starts: after a byte order mark and a line `#!`.
@@ -182,6 +202,8 @@ struct Lexer<'a> {
     chars: &'a [char],
     source: usize,
     internal: bool,
+    /// a name may have any characters
+    any_name: bool,
 }
 
 /// The tokens found so far.
@@ -423,7 +445,7 @@ impl Lexer<'_> {
         if word.contains(&'.') && parts().any(|(_, part)| part.is_empty()) {
             return fail("E0112", self.at(start), format!("malformed full name `{s}` (write names joined by single `.`)"));
         }
-        for (start, part) in parts().filter(|_| word[0] != '%') {
+        for (start, part) in parts().filter(|_| word[0] != '%' && !self.any_name) {
             if let Some(k) = bad_name_char(part) {
                 let (name, c): (String, _) = (part.iter().collect(), part[k]);
                 return fail("E0129", self.at(start + k), format!("`{name}`: the character `{c}` cannot be used in this name (a lower-case name has letters, digits, `-`, `?` and `_`; an upper-case name letters and digits; a symbol name only symbol characters)"));
