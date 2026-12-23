@@ -32,7 +32,7 @@ pub enum Error {
     Exit(i32),
     /// The entry left a `Fail`, which is written already.
     Failed,
-    /// The program used a built-in that this prototype does not have.
+    /// The program used a built-in that this version does not have yet.
     Unsupported(String),
     /// What the program wrote could not be written.
     Write(WriteError),
@@ -53,6 +53,8 @@ impl Error {
     pub fn code(&self) -> &'static str {
         match self {
             Error::Run(code, _) => code,
+            Error::Unsupported(_) => "R0001",
+            Error::Write(_) => "R0017",
             _ => "",
         }
     }
@@ -64,7 +66,7 @@ impl fmt::Display for Error {
             Error::Run(code, msg) => write!(f, "runtime error [{code}]: {}", prims::show::safe(msg)),
             Error::Exit(n) => write!(f, "exit {n}"),
             Error::Failed => write!(f, "exit 1"),
-            Error::Unsupported(what) => write!(f, "not supported by this prototype: {what}"),
+            Error::Unsupported(what) => write!(f, "runtime error [R0001]: this version cannot do this yet: {what}"),
             Error::Waiting => write!(f, "waiting for the host"),
             Error::Write(WriteError::BrokenPipe | WriteError::NoRoom) => Ok(()),
             Error::Write(WriteError::Other { stream, msg }) => {
@@ -248,8 +250,9 @@ pub struct Machine {
     pub(crate) functions: Vec<external::Function>,
     pub(crate) modules: Vec<ModuleFile>,
     pub(crate) waiting: Option<Waiting>,
-    /// What the host answered, and the number of the function.
-    pub(crate) answered: Option<(usize, Answer)>,
+    /// What the host answered, and to what.
+    pub(crate) answered: Option<(Waiting, Answer)>,
+    pub(crate) is_page: bool,
     /// How many bytes the program may use for its values and its stack.
     max_memory: usize,
 
@@ -305,6 +308,7 @@ impl Machine {
             modules: p.modules.clone(),
             waiting: None,
             answered: None,
+            is_page: false,
             max_memory: usize::MAX,
             consoles: vec![Console::default()],
             program_args: Vec::new(),
@@ -476,7 +480,7 @@ impl Machine {
     /// Run until the stack is empty, or until the host has something to do.
     pub(crate) fn finish(&mut self) -> Result<(), Error> {
         let mut last = match self.answered.take() {
-            Some((function, answer)) => self.take_answer(function, answer),
+            Some((waiting, answer)) => self.take_answer(waiting, answer),
             None => Ok(()),
         };
         loop {

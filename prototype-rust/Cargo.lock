@@ -476,6 +476,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rana-web"
+version = "0.0.0"
+dependencies = [
+ "rana-machine",
+ "rana-prelude",
+]
+
+[[package]]
 name = "rand"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"

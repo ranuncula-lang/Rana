@@ -2,10 +2,10 @@
 // usage: node browser_cases.cjs WASM   (standard input: a JSON list of programs; texts are in Base64)
 const fs = require("fs"), http = require("http"), path = require("path");
 const { chromium } = require("playwright");
-const web = (name) => path.join(__dirname, "../web", name);
+const web = (name) => path.join(__dirname, "../wasm", name);
 const files = {
   "/": ["text/html", web("index.html")],
-  "/rana.js": ["text/javascript", web("rana.js")],
+  "/host.js": ["text/javascript", web("host.js")],
   "/rana_machine.wasm": ["application/wasm", process.argv[2]],
 };
 const jobs = JSON.parse(fs.readFileSync(0, "utf8"));

@@ -32,9 +32,30 @@ pub fn reason(e: &std::io::Error) -> String {
 /// The most bytes of output that are collected.
 const MAX_COLLECTED: usize = 1 << 28;
 
-fn make_room(text: &mut String, more: usize) -> Written {
-    let is_too_long = text.len() + more > MAX_COLLECTED;
-    if is_too_long || text.try_reserve(more).is_err() { Err(WriteError::NoRoom) } else { Ok(()) }
+/// Output that is collected.
+#[derive(Default)]
+pub struct Captured {
+    pub text: String,
+    /// For each write, the end of its text, and whether it went to standard error.
+    pub writes: Vec<(usize, bool)>,
+}
+
+impl Captured {
+    fn add(&mut self, s: &str, is_error: bool) -> Written {
+        let is_too_long = self.text.len() + s.len() + self.writes.len() * size_of::<(usize, bool)>() > MAX_COLLECTED;
+        if is_too_long || self.text.try_reserve(s.len()).is_err() || self.writes.try_reserve(1).is_err() {
+            return Err(WriteError::NoRoom);
+        }
+        self.text.push_str(s);
+        self.writes.push((self.text.len(), is_error));
+        Ok(())
+    }
+
+    /// The text of each write, and whether it went to standard error.
+    pub fn parts(&self) -> impl Iterator<Item = (&str, bool)> {
+        let starts = std::iter::once(0).chain(self.writes.iter().map(|(end, _)| *end));
+        starts.zip(&self.writes).map(|(start, (end, is_error))| (&self.text[start..*end], *is_error))
+    }
 }
 
 #[derive(Default)]
@@ -42,7 +63,7 @@ pub struct Console {
     /// `None`: standard input. Else the input that is left.
     pub input: Option<Vec<u8>>,
     /// `None`: standard output and standard error.
-    pub captured: Option<String>,
+    pub captured: Option<Captured>,
     /// Drop what is written to standard error.
     pub quiet: bool,
     /// Standard output that is not written yet.
@@ -51,15 +72,12 @@ pub struct Console {
 
 impl Console {
     pub fn captured(input: Vec<u8>, quiet: bool) -> Self {
-        Console { input: Some(input), captured: Some(String::new()), quiet, waiting: Vec::new() }
+        Console { input: Some(input), captured: Some(Captured::default()), quiet, waiting: Vec::new() }
     }
 
     pub fn out(&mut self, s: &str) -> Written {
         match &mut self.captured {
-            Some(t) => {
-                make_room(t, s.len())?;
-                t.push_str(s);
-            }
+            Some(captured) => captured.add(s, false)?,
             None => {
                 self.waiting.extend_from_slice(s.as_bytes());
                 if self.waiting.len() >= 8192 {
@@ -75,11 +93,7 @@ impl Console {
             return Ok(());
         }
         match &mut self.captured {
-            Some(t) => {
-                make_room(t, s.len() + 16)?;
-                t.push_str("[stderr] ");
-                t.push_str(s);
-            }
+            Some(captured) => captured.add(s, true)?,
             None => {
                 self.flush()?;
                 write(std::io::stderr(), "standard error", s.as_bytes())?;

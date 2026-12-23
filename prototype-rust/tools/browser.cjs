@@ -1,4 +1,4 @@
-// Run rana_machine.wasm in Chromium through web/index.html and print the results as JSON.
+// Run rana_machine.wasm in Chromium through wasm/index.html and print the results as JSON.
 // usage: node browser.cjs WASM REPEAT   (standard input: a JSON list of [program, n, check])
 // Each repetition starts a new browser, so no run profits from code compiled earlier.
 const fs = require("fs"), http = require("http"), path = require("path");
@@ -6,8 +6,8 @@ const { chromium } = require("playwright");
 const [wasm, repeat] = [process.argv[2], Number(process.argv[3])];
 const jobs = JSON.parse(fs.readFileSync(0, "utf8"));
 const files = {
-  "/": ["text/html", path.join(__dirname, "../web/index.html")],
-  "/rana.js": ["text/javascript", path.join(__dirname, "../web/rana.js")],
+  "/": ["text/html", path.join(__dirname, "../wasm/index.html")],
+  "/host.js": ["text/javascript", path.join(__dirname, "../wasm/host.js")],
   "/rana_machine.wasm": ["application/wasm", wasm],
 };
 const server = http.createServer((q, r) => {

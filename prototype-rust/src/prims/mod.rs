@@ -10,7 +10,7 @@ pub(crate) mod io;
 mod data;
 mod json;
 mod regex;
-mod rng;
+pub(crate) mod rng;
 pub(crate) mod show;
 
 use crate::effects::io as effect;
@@ -486,7 +486,7 @@ pub fn arity(name: &str) -> Option<u32> {
 }
 
 /// An object for a built-in that is not in the table: the parts of `(has ...)` values, whose names carry numbers,
-/// or one that this prototype does not have.
+/// or one that this version does not have yet.
 pub fn dynamic(m: &mut Machine, name: &str, arity: u32) -> Result<Id, Box<Error>> {
     if let Some(k) = name.strip_prefix("#extern:") {
         return external::value_of(m, k.parse().unwrap());

@@ -1,9 +1,10 @@
 //! The names of the prelude and of the built-ins, and the answers about names: hover, definition and completion.
 
-use super::json::{object, Json};
 use super::text::{uri_of, word_start, Encoding};
 use super::unit::{shown_name, Meaning, Unit};
 use super::Files;
+use rana_machine::message::Json;
+use rana_machine::object;
 use rana_machine::doc::{comment_above, prelude_comments, NOT_LISTED};
 use rana_machine::driver::Prelude;
 use rana_machine::source::Source;

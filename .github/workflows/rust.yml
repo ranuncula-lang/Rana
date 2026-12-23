@@ -96,7 +96,7 @@ jobs:
       - name: Build
         run: |
           cargo build --release --locked --workspace --exclude rana-machine-wasm
-          cargo build --release --locked -p rana-machine-wasm --target wasm32-unknown-unknown
+          cargo build --release --locked -p rana-machine-wasm -p rana-web --target wasm32-unknown-unknown
       - name: Install Wasmtime and Chromium
         run: |
           python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/pip" install --quiet wasmtime
@@ -105,3 +105,8 @@ jobs:
         run: |
           export NODE_PATH=$(npm root --global)
           "$RUNNER_TEMP/venv/bin/python" tools/hosts.py target/wasm32-unknown-unknown/release/rana_machine_wasm.wasm target/release/rana-case ../tests
+      - name: The files for pages in Node.js and Chromium
+        run: |
+          export NODE_PATH=$(npm root --global)
+          tools/dist-browser.sh "$RUNNER_TEMP/browser"
+          tools/test-browser.sh "$RUNNER_TEMP/browser"

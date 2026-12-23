@@ -34,7 +34,7 @@ impl Machine {
         Ok(())
     }
 
-    fn give_io_error(&mut self, msg: &str) -> Step {
+    pub(crate) fn give_io_error(&mut self, msg: &str) -> Step {
         let t = self.new_text(msg)?;
         let e = self.named("IoError", &[t])?;
         self.give_result(Err(e))
@@ -378,10 +378,7 @@ mod clock {
         let mut b = [0; 32];
         match std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut b)) {
             Err(_) => unsupported("a random seed on this host"),
-            Ok(()) => {
-                let s = std::array::from_fn(|i| u64::from_le_bytes(b[8 * i..8 * i + 8].try_into().unwrap()));
-                m.give_seed(if s == [0; 4] { rng::seed_of(0) } else { s })
-            }
+            Ok(()) => m.give_seed(rng::seed_from(&b)),
         }
     }
 }
@@ -404,7 +401,7 @@ pub fn run_io(m: &mut Machine) -> Step {
 
 /// The value `v` is the result of the computation: give the lines of the output and the result.
 pub fn end_run_io(m: &mut Machine) -> Step {
-    let out = m.consoles.pop().unwrap().captured.unwrap();
+    let out = m.consoles.pop().unwrap().captured.unwrap().text;
     let v = m.object(m.v)?;
     let lines = m.texts(out.split_terminator('\n'))?;
     let pair = m.con(m.known.pair, &[lines, v])?;

@@ -5,10 +5,10 @@ use super::state::*;
 use super::types::Name;
 use std::collections::HashSet;
 
-/// How many letters have to be changed, added or left out to make `b` of `a`. `swaps`: two letters that change
+/// How many letters (UTF-16 units, as in the Scala version) have to be changed, added or left out to make `b` of `a`. `swaps`: two letters that change
 /// places count as one change.
 fn edit_distance(a: &str, b: &str, swaps: bool) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let (a, b): (Vec<u16>, Vec<u16>) = (a.encode_utf16().collect(), b.encode_utf16().collect());
     let mut d = vec![vec![0; b.len() + 1]; a.len() + 1];
     for (i, row) in d.iter_mut().enumerate() {
         row[0] = i;
@@ -37,7 +37,7 @@ fn is_word(name: &str) -> bool {
 impl Checker {
     /// The defined name that is the most like `name`, if one is close.
     pub fn similar_name(&self, name: &str) -> Option<Name> {
-        let length = name.chars().count();
+        let length = name.encode_utf16().count();
         if length < 3 || !is_word(name) {
             return None;
         }

@@ -1,9 +1,10 @@
 //! What a check finds: the messages for each file, and the names with their places and types.
 
-use super::json::{object, Json};
 use super::text::{absolute, uri_of, word_at, Encoding};
 use super::Files;
 use crate::files::folder_of;
+use rana_machine::message::Json;
+use rana_machine::object;
 use rana_machine::cases::Case;
 use rana_machine::check::program::ENTRY_SOURCE;
 use rana_machine::check::record::{Record, Target, Use};

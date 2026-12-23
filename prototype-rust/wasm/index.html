@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Rana machine prototype</title>
+<title>Rana machine</title>
 <p>Checks and runs a program with rana_machine.wasm (no imports) in this page.</p>
 <textarea id="source" rows="12" cols="80">project { entry: Main.main, },
 
@@ -9,7 +9,7 @@ main: Io.println "Hello from Rana",
 <p><button id="go">Run</button> <button id="measure">Measure</button></p>
 <pre id="out"></pre>
 <script type="module">
-import { runSources } from "./rana.js";
+import { runSources } from "./host.js";
 window.runSources = runSources;
 window.load = async () => {
   const bytes = await (await fetch("rana_machine.wasm")).arrayBuffer();

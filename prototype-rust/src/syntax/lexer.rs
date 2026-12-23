@@ -73,6 +73,10 @@ const KEYWORDS: [&str; 14] = [
     "resume",
 ];
 
+pub fn is_keyword(word: &str) -> bool {
+    KEYWORDS.contains(&word)
+}
+
 /// Forms of old versions, and what to write now.
 const REMOVED_SUGARS: [(&str, &str); 19] = [
     ("#ns", "Name: { }"),
@@ -142,7 +146,7 @@ pub fn string_end(source: &Source, start: usize) -> usize {
 }
 
 /// Characters that look like a space but are not allowed as one.
-fn is_unicode_space(c: char) -> bool {
+pub fn is_unicode_space(c: char) -> bool {
     matches!(c, '\u{b}' | '\u{c}' | '\u{85}' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}' | '\u{2028}' | '\u{2029}'
         | '\u{202f}' | '\u{205f}' | '\u{3000}')
 }

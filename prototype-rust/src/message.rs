@@ -1,6 +1,6 @@
-//! JSON values for the messages of `rana lsp`.
+//! JSON values for the messages of `rana lsp` and for the page.
 
-use rana_machine::json::{Problem, Reader};
+use crate::json::{Problem, Reader};
 use std::fmt::{Display, Formatter, Result as Written, Write};
 
 /// Deeper values are an error, as the reader is recursive.
@@ -97,12 +97,12 @@ impl From<Vec<Json>> for Json {
 }
 
 /// `{ "key": value, }`, where each value becomes `Json`.
+#[macro_export]
 macro_rules! object {
     ($($key:literal: $value:expr),* $(,)?) => {
-        $crate::lsp::json::Json::Object(vec![$(($key.to_string(), $crate::lsp::json::Json::from($value))),*])
+        $crate::message::Json::Object(vec![$(($key.to_string(), $crate::message::Json::from($value))),*])
     };
 }
-pub(crate) use object;
 
 fn value(r: &mut Reader, text: &str, depth: usize) -> Result<Json, Problem> {
     if depth > MAX_DEPTH {

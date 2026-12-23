@@ -1,0 +1,13 @@
+[package]
+name = "rana-web"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "The WebAssembly version of Rana for pages such as the playground"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rana-machine = { path = ".." }
+rana-prelude = { path = "../prelude" }

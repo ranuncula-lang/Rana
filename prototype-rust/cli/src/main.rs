@@ -1,4 +1,4 @@
-//! The command `rana`, as in the Scala version (`Main.scala`), without what this prototype leaves out.
+//! The command `rana`, as in the Scala version (`Main.scala`), without what this version leaves out.
 //! Exit codes: 2 for errors before the program runs, 3 for runtime errors, n for `Io.exit n`.
 //! With the environment variable RANA_PHASES, the time of each phase goes to standard error.
 #![forbid(unsafe_code)]
@@ -16,7 +16,7 @@ use rana_machine::console::WriteError;
 use rana_machine::diag::{safe, Error, Warning};
 use rana_machine::driver::{self, Failed, Loaded, Mode, Prelude};
 use rana_machine::machine::{self, Machine};
-use rana_machine::project::VERSION;
+use rana_machine::project::{language, VERSION};
 use rana_machine::repl::{read_tests, Input, Session};
 use rana_machine::source::Sources;
 use rana_cli::modules::WasmModules;
@@ -90,11 +90,6 @@ fn main() {
     exit(run.join().unwrap_or(3));
 }
 
-/// The version of the language.
-fn language() -> String {
-    format!("Ranuncula {} Beta", VERSION.rsplit_once('.').map_or(VERSION, |(short, _)| short))
-}
-
 fn command(mut args: Vec<String>, phases: Phases) -> Done {
     let mode = match args.first().map(String::as_str) {
         Some("--version") if args.len() == 1 => {
@@ -106,7 +101,7 @@ fn command(mut args: Vec<String>, phases: Phases) -> Done {
         Some("fmt") => return tools::format(args.split_off(1)),
         Some("doc") => return tools::document(args.split_off(1)),
         Some(name) if LEFT_OUT.contains(&name) => {
-            return Err(refuse("E0801", &format!("`rana {name}` is not in this prototype"), None))
+            return Err(refuse("E0801", &format!("`rana {name}` is not in this version yet"), None))
         }
         Some("run") => Some(Mode::Run),
         Some("check") => Some(Mode::Check),

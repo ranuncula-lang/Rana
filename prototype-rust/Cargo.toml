@@ -1,5 +1,5 @@
 [workspace]
-members = ["cli", "prelude", "wasm"]
+members = ["cli", "prelude", "wasm", "web"]
 
 [package]
 name = "rana-machine"

@@ -1,6 +1,7 @@
 //! Places in texts as `rana lsp` sends and gets them, and the URIs of files.
 
-use super::json::{object, Json};
+use rana_machine::message::Json;
+use rana_machine::object;
 use rana_machine::path;
 use rana_machine::source::Source;
 use rana_machine::syntax::lexer::ends_word;

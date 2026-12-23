@@ -32,7 +32,7 @@ def unpack(data):
 
 
 class Modules:
-    """Runs the functions of wasm modules (`extern`), as `Modules` in web/rana.js does."""
+    """Runs the functions of wasm modules (`extern`), as `Modules` in wasm/host.js does."""
 
     def __init__(self, modules):
         self.files, self.kept = dict(modules), {}

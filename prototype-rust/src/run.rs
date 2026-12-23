@@ -21,16 +21,22 @@ pub struct Run {
     pub machine: Machine,
     stage: Stage,
     is_test: bool,
-    /// The result is the text of a value.
     is_shown: bool,
     /// their names and globals
     tests: Vec<(String, u32)>,
     /// of the tests that are done
-    lines: Vec<String>,
-    passed: usize,
+    results: Vec<TestLine>,
     has_error: bool,
     /// Why the entry could not be started.
     early: Option<Error>,
+}
+
+/// How a test ended.
+pub struct TestLine {
+    pub name: String,
+    pub has_passed: bool,
+    /// why it failed, if that is known
+    pub reason: String,
 }
 
 /// What the machine works on.
@@ -44,8 +50,8 @@ enum Stage {
 
 impl Run {
     pub fn new(p: &Program, machine: Machine, is_test: bool) -> Self {
-        let (tests, is_shown, lines) = (p.tests.clone(), p.inspect.is_some(), Vec::new());
-        let mut run = Run { machine, stage: Stage::Entry, is_test, is_shown, tests, lines, passed: 0, has_error: false, early: None };
+        let (tests, is_shown, results) = (p.tests.clone(), p.inspect.is_some(), Vec::new());
+        let mut run = Run { machine, stage: Stage::Entry, is_test, is_shown, tests, results, has_error: false, early: None };
         let started = match (p.inspect, p.entry) {
             _ if is_test => {
                 run.start_test(0);
@@ -66,10 +72,20 @@ impl Run {
         }
     }
 
+    /// The result is the text of a value.
+    pub fn is_shown(&self) -> bool {
+        self.is_shown
+    }
+
+    /// The results of the tests that are done.
+    pub fn results(&self) -> &[TestLine] {
+        &self.results
+    }
+
     /// Runs until the end. `None`: the host has to do the call of `Machine::request` first.
     pub fn go(&mut self) -> Option<Finished> {
         if self.is_test {
-            while self.lines.len() < self.tests.len() {
+            while self.results.len() < self.tests.len() {
                 self.go_on_with_test()?;
             }
             return Some(self.end_of_tests());
@@ -93,43 +109,41 @@ impl Run {
             result => result,
         };
         let (Stage::Test(n) | Stage::Reason(n)) = self.stage else { unreachable!("a run of tests") };
-        let name = &self.tests[n].0;
-        let line = match (&self.stage, result) {
+        let (has_passed, reason) = match (&self.stage, result) {
             (_, Err(e)) => {
                 self.has_error = true;
-                format!("FAIL {name}: {e}")
+                (false, e.to_string())
             }
-            (Stage::Reason(_), Ok(())) => match show::safe(&self.machine.text()) {
-                reason if reason.is_empty() => format!("FAIL {name}"),
-                reason => format!("FAIL {name}: {reason}"),
-            },
+            (Stage::Reason(_), Ok(())) => (false, show::safe(&self.machine.text())),
             (_, Ok(())) => match self.machine.test_result() {
-                TestResult::Passed => {
-                    self.passed += 1;
-                    format!("ok   {name}")
-                }
-                TestResult::Failed => format!("FAIL {name}"),
+                TestResult::Passed => (true, String::new()),
+                TestResult::Failed => (false, String::new()),
                 TestResult::FailedWithReason => {
                     self.stage = Stage::Reason(n);
                     return Some(());
                 }
             },
         };
-        self.lines.push(line);
+        self.results.push(TestLine { name: self.tests[n].0.clone(), has_passed, reason });
         self.start_test(n + 1);
         Some(())
     }
 
     fn end_of_tests(&mut self) -> Finished {
-        let count = self.tests.len();
-        self.lines.push(format!(";; tests: {count}, passed: {}", self.passed));
+        let count = self.results.len();
+        let passed = self.results.iter().filter(|r| r.has_passed).count();
+        let line = |r: &TestLine| match r {
+            TestLine { name, has_passed: true, .. } => format!("ok   {name}\n"),
+            TestLine { name, reason, .. } if reason.is_empty() => format!("FAIL {name}\n"),
+            TestLine { name, reason, .. } => format!("FAIL {name}: {reason}\n"),
+        };
+        let lines: String = self.results.iter().map(line).collect();
         let code = match () {
             () if self.has_error => 3,
-            () if self.passed < count => 1,
+            () if passed < count => 1,
             () => 0,
         };
-        let text = self.lines.join("\n");
-        self.end(Ok(text), code)
+        self.end(Ok(format!("{lines};; tests: {count}, passed: {passed}")), code)
     }
 
     fn end(&mut self, result: Result<String, Error>, code: i32) -> Finished {
@@ -161,7 +175,9 @@ pub fn capture(p: &Program, mut m: Machine, is_test: bool, input: Vec<u8>, host:
 }
 
 fn captured(finished: Finished, has_text: bool, machine: &mut Machine) -> String {
-    let written = machine.consoles[0].captured.take().unwrap();
+    let captured = machine.consoles[0].captured.take().unwrap();
+    let mark = |(text, is_error)| [if is_error { "[stderr] " } else { "" }, text];
+    let written: String = captured.parts().flat_map(mark).collect();
     let written = written.strip_suffix('\n').unwrap_or(&written);
     match finished.result.map_err(|e| if matches!(e, Error::Failed) { Error::Exit(1) } else { e }) {
         Ok(s) if has_text => format!("output {s}"),

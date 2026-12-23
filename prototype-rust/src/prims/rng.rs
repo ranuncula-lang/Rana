@@ -49,3 +49,10 @@ pub fn int(a: BigInt, b: BigInt, mut s: Seed) -> (BigInt, Seed) {
         }
     }
 }
+
+/// A seed from random bytes.
+pub fn seed_from(bytes: &[u8; 32]) -> Seed {
+    let seed = std::array::from_fn(|i| u64::from_le_bytes(bytes[8 * i..8 * i + 8].try_into().expect("8 bytes")));
+    // all zeros is no state of the generator
+    if seed == [0; 4] { seed_of(0) } else { seed }
+}

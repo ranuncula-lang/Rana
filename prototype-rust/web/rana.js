@@ -1,103 +1,70 @@
-// Runs sources with rana_machine.wasm, in a browser or in Node.js.
+// SPDX-License-Identifier: MPL-2.0. Rana, licensed under the Mozilla Public License 2.0; the notices of the
+// software it contains are in THIRD-PARTY-NOTICES.txt (https://github.com/ranuncula-lang/Rana).
+//
+// The WebAssembly version of Rana for pages. Load it as an ES module:
+//
+//   import rana from "./rana.js";
+//   const r = rana.run(source, { stdin: "", args: [], maxMemoryBytes: 256 * 1024 * 1024 });
+//
+// The default export has run, runAsync, check, test, tokenize, version and languageVersion, as before the Rust version.
+// Diagnostics are { severity, message, from, to, code } (code is a code such as E0402), with `related` for notes.
+// Places count UTF-16 units. rana_web.js and code-*.wasm have to be in the same folder.
+import * as web from "./rana_web.js";
 
-const bytes = (t) => (typeof t === "string" ? new TextEncoder().encode(t) : t);
+/** For tests: gives the bytes of the wasm modules that `extern` names. */
+export const __testing = { provide: (path, bytes) => web.provided.set(path, bytes) };
 
-/** The input of `run_sources`: each text after its length in four bytes. */
-export function pack({ stdin = "", args = [], files, modules = [] }) {
-  const parts = [stdin, args.map((a) => a + "\0").join(""), ...files.flat(), ...modules.flat()].map(bytes);
-  const all = new Uint8Array(parts.reduce((n, p) => n + 4 + p.length, 0));
-  let at = 0;
-  for (const p of parts) {
-    new DataView(all.buffer).setUint32(at, p.length, true);
-    all.set(p, at + 4);
-    at += 4 + p.length;
-  }
-  return all;
+// Text of a page can have unpaired surrogates, which UTF-8 cannot. In the source they are an error, and elsewhere each
+// becomes U+FFFD, as TextEncoder does it.
+const SURROGATE = /\p{Surrogate}/u;
+
+function surrogateIn(source) {
+  const from = source.search(SURROGATE);
+  if (from < 0) return null;
+  const code = source.charCodeAt(from).toString(16).toUpperCase();
+  const message = `syntax error [E0607]: the source contains an unpaired surrogate (U+${code})`;
+  return { severity: "error", message, from, to: from + 1, code: "E0607" };
 }
 
-/** The parts of a list as `pack` writes it. */
-function unpack(list) {
-  const parts = [];
-  for (let at = 0; at < list.length; ) {
-    const len = new DataView(list.buffer, list.byteOffset).getUint32(at, true);
-    parts.push(list.slice(at + 4, at + 4 + len));
-    at += 4 + len;
-  }
-  return parts;
+const isStackOverflow = (e) => e instanceof RangeError || e?.name === "InternalError";
+
+/** The error for an exception, which only a limit of the host or a mistake in Rana causes, and its exit code. */
+function failure(e) {
+  if (isStackOverflow(e)) return [2, web.about.tooDeep];
+  const message = `runtime error [R0999]: internal error: ${e?.message ?? e}`;
+  return [3, { severity: "error", message, from: 0, to: 0, code: "R0999" }];
 }
 
-/** Runs the functions of wasm modules (`extern`) with the WebAssembly of this host. `modules`: a list of [path, bytes]. */
-class Modules {
-  constructor(modules) {
-    this.files = new Map(modules);
-    this.compiled = new Map();
-    /** the instances for the functions that return computations */
-    this.kept = new Map();
-  }
-
-  /** a new instance of a module, set up with `_initialize` if the module has it */
-  start(path) {
-    if (!this.compiled.has(path)) this.compiled.set(path, new WebAssembly.Module(this.files.get(path)));
-    const { exports } = new WebAssembly.Instance(this.compiled.get(path), {});
-    exports._initialize?.();
-    return exports;
-  }
-
-  /** Returns the kind and the input of `answer`. */
-  call(path, name, isIo, args) {
-    try {
-      if (isIo && !this.kept.has(path)) this.kept.set(path, this.start(path));
-      return [0, this.pass(isIo ? this.kept.get(path) : this.start(path), name, args)];
-    } catch (e) {
-      return [1, bytes(e instanceof Error ? e.message : String(e))];
-    }
-  }
-
-  pass(x, name, args) {
-    if (!(x.memory instanceof WebAssembly.Memory)) throw new Error("the module does not export memory");
-    const place = x.alloc(args.length);
-    new Uint8Array(x.memory.buffer).set(args, place >>> 0);
-    const result = x[name](place, args.length);
-    const numbers = new DataView(x.memory.buffer);
-    const [at, len] = [numbers.getInt32(result >>> 0, true), numbers.getInt32((result >>> 0) + 4, true)];
-    const all = new Uint8Array(x.memory.buffer);
-    if ((at >>> 0) + (len >>> 0) > all.length) throw new Error("the result bytes are outside the memory");
-    const value = all.slice(at >>> 0, (at >>> 0) + (len >>> 0));
-    if (x.dealloc) {
-      x.dealloc(place, args.length);
-      x.dealloc(at, len);
-    }
-    return value;
+/** Calls `f` with the source. `failed` makes the result from an exit code and an error. */
+function guard(source, f, failed) {
+  source = String(source ?? "");
+  const error = surrogateIn(source);
+  if (error) return failed(2, error);
+  try {
+    return f(source);
+  } catch (e) {
+    return failed(...failure(e));
   }
 }
 
-/**
- * Checks and runs a program. `files` is a list of [name, text], `modules` is a list of [path, bytes] with the wasm modules
- * that the program names (they cannot have imports), `mode` is "run", "check" or "test", and `check` is 0 or
- * collects before each `check`th allocation. `text` is `output` and what the program wrote, or `error` and the message.
- */
-export function runSources(module, { mode = "run", check = 0, ...program }) {
-  // a fresh instance, so the size of its memory is the most that this run used
-  const x = new WebAssembly.Instance(module, {}).exports;
-  const give = (input) => {
-    const at = x.input(input.length);
-    new Uint8Array(x.memory.buffer, at, input.length).set(input);
-  };
-  const read = (at, len) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(new Uint8Array(x.memory.buffer, at, len));
-  const modules = new Modules(program.modules ?? []);
-  give(pack(program));
-  let isWaiting = x.run_sources(["run", "check", "test"].indexOf(mode), check, program.files.length);
-  while (isWaiting) {
-    const [path, name, io, args] = unpack(new Uint8Array(x.memory.buffer, x.text_ptr(), x.text_len()));
-    const text = (b) => new TextDecoder().decode(b);
-    const [kind, input] = modules.call(text(path), text(name), io.length > 0, args);
-    give(input);
-    isWaiting = x.answer(kind);
-  }
-  return {
-    text: read(x.text_ptr(), x.text_len()),
-    warnings: read(x.warnings_ptr(), x.warnings_len()),
-    memoryKiB: x.memory.buffer.byteLength / 1024,
-    collections: Number(x.collections()),
-  };
-}
+const failedRun = (exitCode, error) => ({ events: [], exitCode, value: null, diagnostics: [error] });
+
+const runOptions = ({ stdin, args, maxMemoryBytes } = {}) => ({
+  stdin: String(stdin ?? ""),
+  args: (args ?? []).map(String),
+  maxMemoryBytes: maxMemoryBytes ?? 256 * 1024 * 1024,
+});
+
+export default {
+  run: (source, options) => guard(source, (s) => web.run(s, runOptions(options)), failedRun),
+  // the same as run, as a Promise: the program may wait (Io.sleep)
+  runAsync: async (source, options) => {
+    const run = (s) => web.runAsync(s, runOptions(options)).catch((e) => failedRun(...failure(e)));
+    return guard(source, run, failedRun);
+  },
+  check: (source) => guard(source, web.check, (_, error) => ({ diagnostics: [error] })),
+  test: (source) => guard(source, web.test, (exitCode, error) => ({ results: [], exitCode, diagnostics: [error] })),
+  tokenize: (source) => web.tokenize(String(source ?? "")),
+  version: web.about.version,
+  languageVersion: web.about.languageVersion,
+};

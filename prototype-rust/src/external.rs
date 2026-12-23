@@ -10,6 +10,7 @@ use crate::console::Console;
 use crate::heap::{kind, Id};
 use crate::machine::{fail_code, Error, Machine, Mode, Step, Val};
 use crate::num::Q;
+use crate::page::Ask;
 use crate::prims::{self, wrong};
 use num_bigint::{BigInt, BigUint, Sign};
 use num_traits::Zero;
@@ -103,17 +104,17 @@ impl Host for NoModules {
     }
 }
 
-/// The call that the machine waits for.
-pub(crate) struct Waiting {
-    /// its number in `functions`
-    function: usize,
-    bytes: Vec<u8>,
+/// What the machine waits for.
+pub(crate) enum Waiting {
+    /// `function`: its number in `functions`
+    Call { function: usize, bytes: Vec<u8> },
+    Ask(Ask),
 }
 
 impl Machine {
-    /// The call that the run waits for.
+    /// The call that the run waits for. `None` in a page if it waits for something else (`Machine::ask`).
     pub fn request(&self) -> Option<Request<'_>> {
-        let Waiting { function, bytes } = self.waiting.as_ref()?;
+        let Some(Waiting::Call { function, bytes }) = &self.waiting else { return None };
         let f = &self.functions[*function];
         let (file, args) = (&self.modules[f.module], &self.program_args);
         Some(Request { module: f.module, file, function: &f.name, is_io: f.signature.is_io, bytes, args })
@@ -130,11 +131,15 @@ impl Machine {
     /// Goes on after a request, when the run continues.
     pub fn answer(&mut self, answer: Answer) {
         let waiting = self.waiting.take().expect("a request");
-        self.answered = Some((waiting.function, answer));
+        self.answered = Some((waiting, answer));
     }
 
     /// Gives the value of an answer.
-    pub(crate) fn take_answer(&mut self, function: usize, answer: Answer) -> Step {
+    pub(crate) fn take_answer(&mut self, waiting: Waiting, answer: Answer) -> Step {
+        let function = match waiting {
+            Waiting::Call { function, .. } => function,
+            Waiting::Ask(ask) => return self.take_page_answer(ask, answer),
+        };
         let name = |m: &Machine| m.functions[function].full_name.clone();
         let bytes = match answer {
             Answer::Bytes(bytes) => bytes,
@@ -247,7 +252,7 @@ pub(crate) fn call(m: &mut Machine) -> Step {
     let Val::Int(function) = m.arg(0) else { return wrong("the number of a function") };
     let (function, args) = (function as usize, m.array(1)?);
     let bytes = m.write_values(&m.functions[function].signature, &args)?;
-    m.waiting = Some(Waiting { function, bytes });
+    m.waiting = Some(Waiting::Call { function, bytes });
     m.mode = Mode::Wait;
     Ok(())
 }

@@ -83,7 +83,7 @@ pub fn check() -> Result<(), Error> {
     if EXCEEDED.get() { Err(too_deep()) } else { Ok(()) }
 }
 
-fn too_deep() -> Error {
+pub fn too_deep() -> Error {
     let msg = "implementation limit: the expression is nested too deeply to check (split deeply nested parentheses, long `|>` chains or `do` blocks, or `case` with many arms)";
     Error::new(Kind::Syntax, "E0601", None, msg)
 }

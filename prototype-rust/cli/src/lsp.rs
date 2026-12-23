@@ -6,15 +6,15 @@
 //! - Files that the editor has open are read as they are there.
 //! - A check waits until no message has come for some time (`--delay SECONDS`), or until its result is asked for.
 
-mod json;
 mod names;
 mod text;
 mod unit;
 
 use crate::output::{eprintln, print};
 use crate::Done;
-use json::{object, Json};
 use names::{Initial, Names};
+use rana_machine::message::Json;
+use rana_machine::object;
 use rana_machine::driver::Prelude;
 use rana_machine::project::{self, VERSION};
 use rana_machine::source::{Source, Sources};

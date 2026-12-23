@@ -168,7 +168,7 @@ impl Machine {
         // without imports a wasm module has only what the page gave it before the run
         let given = ["Io.args", "Io.exit", "Io.read-all-bytes", "#entry-failed"];
         match base {
-            Some(Host::All) if cfg!(target_arch = "wasm32") && !info.stdio && !given.contains(&info.name) => {
+            Some(Host::All) if cfg!(target_arch = "wasm32") && !self.is_page && !info.stdio && !given.contains(&info.name) => {
                 return unsupported(format!("{} on this host", info.name));
             }
             Some(Host::All) => {}

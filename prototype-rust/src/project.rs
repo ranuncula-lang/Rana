@@ -13,6 +13,11 @@ use std::collections::{HashMap, HashSet};
 
 pub const VERSION: &str = "0.16.2";
 
+/// The version of the language.
+pub fn language() -> String {
+    format!("Ranuncula {} Beta", VERSION.rsplit_once('.').map_or(VERSION, |(short, _)| short))
+}
+
 type Read<T> = Result<T, Error>;
 
 /// A program after parsing.

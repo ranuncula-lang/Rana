@@ -1,12 +1,12 @@
 //! `rana repl`: reads inputs from standard input until its end or `:quit`.
 
 use crate::output::{eprintln, print, println};
-use crate::{language, show_warnings, Done, Stop};
+use crate::{show_warnings, Done, Stop};
 use rana_cli::modules::WasmModules;
 use rana_machine::console::WriteError;
 use rana_machine::driver::{self, Loaded, Prelude};
 use rana_machine::machine::{Error, Machine};
-use rana_machine::project::VERSION;
+use rana_machine::project::{language, VERSION};
 use rana_machine::repl::{is_open, Input, Session};
 use rana_machine::run;
 use rana_machine::source::Sources;
