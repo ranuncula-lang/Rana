@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod files;
+mod lsp;
 mod memory;
 mod output;
 mod repl;
@@ -25,12 +26,13 @@ use std::time::Instant;
 
 const USAGE: &str = "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]
        rana repl
+       rana lsp
        rana fmt [--check] [FILE...]
        rana doc [--prelude] [--with-private] [FILE...]
        rana --version";
 
 /// What the Scala version has and this one does not.
-const LEFT_OUT: [&str; 3] = ["lsp", "serve", "bundle"];
+const LEFT_OUT: [&str; 2] = ["serve", "bundle"];
 
 /// The command ends with this exit code. The messages are written already.
 pub struct Stop(i32);
@@ -99,6 +101,7 @@ fn command(mut args: Vec<String>, phases: Phases) -> Done {
             println(&format!("rana {VERSION} ({})", language()));
             return Ok(0);
         }
+        Some("lsp") => return lsp::serve(&args[1..]),
         Some("repl") => return repl::repl(memory::default()?),
         Some("fmt") => return tools::format(args.split_off(1)),
         Some("doc") => return tools::document(args.split_off(1)),

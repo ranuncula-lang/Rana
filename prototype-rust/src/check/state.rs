@@ -171,6 +171,7 @@ pub struct Tentative {
 #[derive(Clone)]
 pub struct Binding {
     pub name: Name,
+    pub pos: Pos,
     pub ty: TypeId,
     pub id: LocalId,
 }
@@ -341,6 +342,8 @@ pub struct Checker {
     pub warnings: Vec<Warning>,
     /// the namespace, the name, and the description of what is deprecated
     pub deprecated: HashMap<(SpaceId, Name), Name>,
+    /// only for an editor
+    pub record: Option<super::record::Record>,
 }
 
 impl Checker {
@@ -425,6 +428,7 @@ impl Checker {
             in_prelude: true,
             warnings: Vec::new(),
             deprecated: HashMap::new(),
+            record: None,
         }
     }
 

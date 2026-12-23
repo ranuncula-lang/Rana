@@ -61,6 +61,13 @@ jobs:
       - name: Programs that use up the memory
         if: runner.os == 'Linux'
         run: python3 tools/test-memory.py target/release/rana
+      # the OCaml rana's harnesses of tests/cli_test.ml, lsp_test.ml and adversarial_test.ml
+      - name: Install OCaml
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib
+      - name: Command line, REPL, language server, adversarial
+        if: runner.os == 'Linux'
+        run: RANA=$PWD/target/release/rana ../tools/test-ocaml-tools.sh
       - name: Extensions with WASI
         run: RANA_JVM=$PWD/target/release/rana ../tools/test-wasi.sh
       - name: JSONTestSuite

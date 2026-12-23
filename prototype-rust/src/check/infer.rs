@@ -134,11 +134,12 @@ impl Checker {
                 Frame::Bindings(bs) => bs.iter().find(|b| b.name == *name),
                 _ => None,
             });
-            let Binding { ty, id, .. } = binding.expect("a bound name");
-            return Ok((*ty, Core::Local(*id, pos).into()));
+            let Binding { ty, id, pos: place, .. } = *binding.expect("a bound name");
+            self.record_local_use(name, pos, place, ty);
+            return Ok((ty, Core::Local(id, pos).into()));
         }
-        let entry = self.value_at(name, pos)?.map(|found| found.entry);
-        self.infer_entry(entry, name, pos, true)
+        let found = self.value_at(name, pos)?;
+        self.infer_found(found, name, pos)
     }
 
     /// The first frame, from the inside out, for which `f` gives something.
@@ -156,7 +157,7 @@ impl Checker {
     }
 
     /// `written`: the name is one that the program has, not one that expansion inserted.
-    fn infer_entry(&mut self, entry: Option<Entry>, name: &str, pos: Pos, written: bool) -> Checked<Typed> {
+    pub(super) fn infer_entry(&mut self, entry: Option<Entry>, name: &str, pos: Pos, written: bool) -> Checked<Typed> {
         match entry {
             Some(Entry::Def(def)) => {
                 let instance = self.instantiate(self.current.level, &def.scheme);
@@ -432,7 +433,9 @@ impl Checker {
         self.current.level = outer.deeper();
         let ty = self.fresh();
         let id = self.new_local();
-        self.push_bindings(vec![Binding { name: name.clone(), ty, id }]);
+        let bindings = vec![Binding { name: name.clone(), pos, ty, id }];
+        self.record_locals(&bindings);
+        self.push_bindings(bindings);
         let (value_type, value_code) = self.infer(value)?;
         self.current.level = outer;
         self.unify_at(ty, value_type, value.pos, format_args!("the types of the uses of `{name}` do not match"))?;
@@ -453,8 +456,9 @@ impl Checker {
                 Some(a) => self.local_annotation(a)?,
                 None => self.fresh(),
             };
-            bindings.push(Binding { name: d.name.clone(), ty, id: self.new_local() });
+            bindings.push(Binding { name: d.name.clone(), pos: d.pos, ty, id: self.new_local() });
         }
+        self.record_locals(&bindings);
         self.push_bindings(bindings.clone());
         let mut code = Vec::new();
         for (d, b) in defs.iter().zip(&bindings) {

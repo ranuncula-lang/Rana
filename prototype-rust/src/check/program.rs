@@ -102,6 +102,7 @@ impl Checker {
 
     fn check_spaces(&mut self, tree: &Tree, spaces: &[(SpaceId, &[Item])]) -> Checked<Outcome> {
         self.modules.base = tree.base.to_string();
+        self.record_definitions(&tree.namespaces);
         self.define_types(spaces)?;
         let mut found = self.collect(spaces)?;
         self.drop_incomparable(&mut found.implementations);
@@ -109,6 +110,9 @@ impl Checker {
         self.check_value_cycles(&found.all)?;
 
         let mut outcome = Outcome { tests: self.tests(&found.all), report: self.report(&found), ..Outcome::default() };
+        if let Some(record) = &mut self.record {
+            record.report = outcome.report.clone();
+        }
         match &tree.entry {
             Some((name, pos)) => self.check_entry(name, *pos, &found.all, &mut outcome)?,
             None if tree.needs_entry => {
@@ -568,9 +572,13 @@ impl Checker {
         report
     }
 
-    /// The type of a value of the prelude.
+    /// The type of a value of the prelude or of a built-in.
     pub fn type_text(&mut self, name: &str) -> Option<String> {
-        match self.values.get(name)?.clone() {
+        let Some(entry) = self.values.get(name).cloned() else {
+            let BuiltinType::Read(ty) = self.builtins.get(name)?.ty else { return None };
+            return Some(self.types.show(ty));
+        };
+        match entry {
             Entry::Def(def) => Some(self.show_scheme(&def.scheme)),
             Entry::Annotated(scheme) => Some(self.show_scheme(&scheme)),
             Entry::Group(g) => Some(self.types.show(self.groups[g].ty)),

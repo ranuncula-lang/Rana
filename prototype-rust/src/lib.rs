@@ -23,7 +23,7 @@ pub mod machine;
 pub mod nest;
 pub mod num;
 pub mod opt;
-mod path;
+pub mod path;
 mod prims;
 pub mod programs;
 pub mod project;

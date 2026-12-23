@@ -16,13 +16,15 @@ pub struct Case {
     pub mode: Mode,
     /// The wasm modules by path, from a host without files. Else they are read from files.
     pub modules: Option<GivenFiles>,
+    /// The texts of files that an editor has open, by absolute path. Libraries are read from them first.
+    pub open: HashMap<String, String>,
 }
 
 pub type GivenFiles = HashMap<String, Arc<[u8]>>;
 
 impl Case {
     pub fn new(texts: Vec<(String, String)>, base: &str, mode: Mode) -> Self {
-        Case { texts, base: base.to_string(), mode, modules: None }
+        Case { texts, base: base.to_string(), mode, modules: None, open: HashMap::new() }
     }
 }
 

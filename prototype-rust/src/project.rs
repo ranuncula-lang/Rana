@@ -1,5 +1,6 @@
 //! Reads the sources of a program and the libraries of its `project { }`, and finds its namespaces.
 
+use crate::cases::Case;
 use crate::check::types::Name;
 use crate::console::reason;
 use crate::diag::{Error, Kind, Pos, Warning};
@@ -41,10 +42,10 @@ pub fn files_in(folder: &str, extension: &str) -> Vec<String> {
     names.iter().map(|n| path::join(folder, n)).collect()
 }
 
-/// Reads the sources `texts` (names and texts). The paths of libraries start from the folder `base`.
-pub fn read(texts: &[(String, String)], base: &str, sources: &mut Sources) -> Read<Project> {
-    let mut reader = Reader { sources, types: parser::TypeNames::default(), warnings: Vec::new() };
-    reader.read(texts, base)
+/// Reads the sources of a program.
+pub fn read(case: &Case, sources: &mut Sources) -> Read<Project> {
+    let mut reader = Reader { sources, types: parser::TypeNames::default(), warnings: Vec::new(), open: &case.open };
+    reader.read(&case.texts, &case.base)
 }
 
 /// The items of one source without the others: the types that it defines decide how its right sides are read.
@@ -73,6 +74,8 @@ struct Reader<'a> {
     sources: &'a mut Sources,
     types: parser::TypeNames,
     warnings: Vec<Warning>,
+    /// `Case::open`
+    open: &'a HashMap<String, String>,
 }
 
 impl Reader<'_> {
@@ -170,8 +173,13 @@ impl Reader<'_> {
         }
         let mut texts = Vec::new();
         for file in files_in(&full, ".rana") {
-            let bytes = std::fs::read(&file).or_else(|e| fail("E0803", *pos, format!("cannot read the file: {}", reason(&e))))?;
-            let text = decode(&file, &bytes, self.sources)?;
+            let text = match self.open.get(&path::normalize(&file)) {
+                Some(text) => text.clone(),
+                None => {
+                    let bytes = std::fs::read(&file).or_else(|e| fail("E0803", *pos, format!("cannot read the file: {}", reason(&e))))?;
+                    decode(&file, &bytes, self.sources)?
+                }
+            };
             texts.push((file, text));
         }
         let files = texts.iter().map(|(name, text)| self.tokens(name, text)).collect::<Read<_>>()?;

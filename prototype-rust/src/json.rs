@@ -22,11 +22,13 @@ fn invalid<T>(at: usize, msg: impl Into<String>) -> Read<T> {
 pub struct Reader<'t> {
     text: &'t str,
     pub at: usize,
+    /// an unpaired surrogate is no error, but U+FFFD
+    pub is_lossy: bool,
 }
 
 impl<'t> Reader<'t> {
     pub fn new(text: &'t str) -> Self {
-        Reader { text, at: 0 }
+        Reader { text, at: 0, is_lossy: false }
     }
 
     pub fn peek(&self) -> Option<u8> {
@@ -124,6 +126,10 @@ impl<'t> Reader<'t> {
 
     fn unicode_escape(&mut self) -> Read<char> {
         let unit = self.four_digits(self.at + 2)?;
+        if self.is_lossy && self.is_unpaired(unit) {
+            self.at += 6;
+            return Ok(char::REPLACEMENT_CHARACTER);
+        }
         let unpaired = |why| invalid(self.at, format!("unpaired surrogate \\u{unit:04X} (a {why})"));
         if let 0xdc00..=0xdfff = unit {
             return unpaired("low surrogate without a high one");
@@ -140,6 +146,16 @@ impl<'t> Reader<'t> {
             }
         }
         unpaired("high surrogate must be followed by a low one")
+    }
+
+    /// Whether the unit of the escape that is next is a surrogate without its other half.
+    fn is_unpaired(&self, unit: u32) -> bool {
+        let is_low = |low| matches!(low, Ok(0xdc00..=0xdfff));
+        match unit {
+            0xd800..=0xdbff => !(self.text[self.at + 6..].starts_with("\\u") && is_low(self.four_digits(self.at + 8))),
+            0xdc00..=0xdfff => true,
+            _ => false,
+        }
     }
 
     fn four_digits(&self, at: usize) -> Read<u32> {

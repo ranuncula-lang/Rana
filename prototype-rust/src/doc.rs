@@ -68,6 +68,19 @@ pub fn of_prelude(prelude: &Prelude, with_private: bool) -> Result<String, Error
     Ok(out)
 }
 
+/// The comments of the definitions of the prelude, by name.
+pub fn prelude_comments() -> HashMap<String, Vec<String>> {
+    let sources = driver::sources();
+    let mut definitions = Vec::new();
+    let items = parse_alone(&sources, 0, true).expect("the prelude");
+    items.iter().for_each(|item| collect(&[], item, &mut definitions));
+    let mut comments = HashMap::new();
+    for d in definitions {
+        comments.entry(d.full_name()).or_insert_with(|| comment_above(sources.get(0), d.name.pos.offset));
+    }
+    comments
+}
+
 struct Page<'a> {
     source: &'a Source,
     /// the namespace of the bindings outside a namespace
@@ -93,7 +106,7 @@ impl Page<'_> {
         for d in definitions.iter().filter(is_shown) {
             let comment = comments.entry(d.full_name()).or_default();
             if comment.is_empty() {
-                *comment = self.comment_above(d.name.pos.offset);
+                *comment = comment_above(self.source, d.name.pos.offset);
             }
         }
         let mut written = HashSet::new();
@@ -136,23 +149,23 @@ impl Page<'_> {
             writeln!(out, "{name}: {t}").unwrap();
         }
     }
+}
 
-    /// The `;;;` lines right above the line of a name, if the name is the first on its line, or after `type` or `alias`.
-    fn comment_above(&self, offset: usize) -> Vec<String> {
-        let (mut number, start) = self.source.line_of(offset);
-        if !["", "type", "alias"].contains(&trim(&self.source.slice(start, offset))) {
-            return Vec::new();
-        }
-        let mut lines = Vec::new();
-        while number > 1 {
-            number -= 1;
-            let line = self.source.line(number);
-            let Some(text) = trim(&line).strip_prefix(";;;") else { break };
-            lines.push(text.strip_prefix(' ').unwrap_or(text).to_string());
-        }
-        lines.reverse();
-        lines
+/// The `;;;` lines right above the line of a name, if the name is the first on its line, or after `type` or `alias`.
+pub fn comment_above(source: &Source, offset: usize) -> Vec<String> {
+    let (mut number, start) = source.line_of(offset);
+    if !["", "type", "alias"].contains(&trim(&source.slice(start, offset))) {
+        return Vec::new();
     }
+    let mut lines = Vec::new();
+    while number > 1 {
+        number -= 1;
+        let line = source.line(number);
+        let Some(text) = trim(&line).strip_prefix(";;;") else { break };
+        lines.push(text.strip_prefix(' ').unwrap_or(text).to_string());
+    }
+    lines.reverse();
+    lines
 }
 
 /// `trim` of Java.
@@ -174,8 +187,8 @@ fn collect(path: &[String], item: &Item, out: &mut Vec<Definition>) {
     out.push(Definition { path: path.to_vec(), name: name.clone(), ctors });
 }
 
-/// Built-in functions that the Scala version leaves out of this list.
-const NOT_LISTED: [&str; 2] = ["Io.utc-offset", "Text.from-code-points"];
+/// Built-in functions for the prelude only.
+pub const NOT_LISTED: [&str; 2] = ["Io.utc-offset", "Text.from-code-points"];
 
 /// The built-in functions, which have no source: their names and types by namespace.
 fn write_builtins(out: &mut String, documented: &HashSet<String>) {

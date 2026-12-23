@@ -12,7 +12,8 @@
 //! `late.rs` has the decisions that wait for types found later, `annotate.rs` reads types, `expand.rs` expands `case`
 //! and the other forms that need constructors, `names.rs` looks names up. `define.rs` checks one definition,
 //! `prelude.rs` and `program.rs` the whole. `cover.rs` looks for missing and unreachable arms of a `case`,
-//! `external.rs` checks declarations with `extern`, and `hints.rs` finds what an error about a name can suggest.
+//! `external.rs` checks declarations with `extern`, `hints.rs` finds what an error about a name can suggest, and
+//! `record.rs` keeps for an editor where names are used.
 //!
 //! `read.rs` reads trees that the Scala version writes, and `result.rs` writes what is found, to compare the two.
 
@@ -32,6 +33,7 @@ pub(crate) mod names;
 mod prelude;
 pub mod program;
 pub mod read;
+pub mod record;
 mod result;
 mod select;
 pub mod state;

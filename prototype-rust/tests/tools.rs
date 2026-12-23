@@ -31,6 +31,13 @@ fn documents_a_program() {
     assert_eq!(doc, expected);
 }
 
+#[test]
+fn comments_of_the_prelude_are_found_by_full_name() {
+    let comments = doc::prelude_comments();
+    let expected = "Handles `Random` with the sequence decided by the seed: the same seed gives the same numbers.";
+    assert_eq!(comments["Random.with-seed"], [expected]);
+}
+
 /// What `rana -e` shows for an input.
 fn answer(prelude: &Prelude, input: &str) -> String {
     let mut sources = driver::sources();

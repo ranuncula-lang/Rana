@@ -2,6 +2,7 @@
 
 use crate::check::program::Outcome;
 use crate::cases::Case;
+use crate::check::record::Record;
 use crate::check::Checker;
 use crate::code::Program;
 use crate::compile;
@@ -106,7 +107,8 @@ impl Definitions {
         tree.base = self.checker.modules.base.as_str().into();
         let mut checker = self.checker.clone();
         let result = checker.check_more(tree);
-        finish(checker, result, scope, warnings, sources)
+        let Checked { outcome, warnings, scope } = finish(&checker, result, scope, warnings, sources)?;
+        Ok(Loaded { checker, outcome, warnings, scope })
     }
 }
 
@@ -123,8 +125,14 @@ fn add_names(tokens: &[Token], names: &mut HashSet<Name>) {
     }
 }
 
-/// `result`: that of the check. An entry that needs a server is an error.
-fn finish(checker: Checker, result: Result<Outcome, Error>, scope: Scope, mut warnings: Vec<Warning>, sources: &mut Sources) -> Result<Loaded, Failed> {
+/// What a check gives besides the checker.
+struct Checked {
+    outcome: Outcome,
+    warnings: Vec<Warning>,
+    scope: Scope,
+}
+
+fn finish(checker: &Checker, result: Result<Outcome, Error>, scope: Scope, mut warnings: Vec<Warning>, sources: &mut Sources) -> Result<Checked, Failed> {
     let result = nest::check().and(result);
     // a warning can be about the code that shows the value of the entry (`ENTRY_SOURCE`)
     for name in checker.sources.iter().skip(sources.len()) {
@@ -132,7 +140,7 @@ fn finish(checker: Checker, result: Result<Outcome, Error>, scope: Scope, mut wa
     }
     warnings.extend(checker.warnings.iter().cloned());
     match result {
-        Ok(outcome) => Ok(Loaded { checker, outcome, warnings, scope }),
+        Ok(outcome) => Ok(Checked { outcome, warnings, scope }),
         Err(error) => Err(Failed { error, warnings }),
     }
 }
@@ -226,8 +234,23 @@ impl Prelude {
 
     /// `load` that says when the program is parsed and desugared.
     pub fn load_with(&self, case: &Case, sources: &mut Sources, parsed: impl FnOnce()) -> Result<Loaded, Failed> {
+        let mut checker = self.checker.clone();
+        let Checked { outcome, warnings, scope } = self.check_with(&mut checker, case, sources, parsed)?;
+        Ok(Loaded { checker, outcome, warnings, scope })
+    }
+
+    /// Checks a program for an editor. The checker has the `Record`, also after an error.
+    pub fn record(&self, case: &Case, sources: &mut Sources) -> (Result<Vec<Warning>, Failed>, Checker) {
+        let mut checker = self.checker.clone();
+        checker.record = Some(Record::default());
+        let result = self.check_with(&mut checker, case, sources, || ());
+        (result.map(|checked| checked.warnings), checker)
+    }
+
+    /// Checks a program with a copy of the checker of the prelude.
+    fn check_with(&self, checker: &mut Checker, case: &Case, sources: &mut Sources, parsed: impl FnOnce()) -> Result<Checked, Failed> {
         let first = sources.len();
-        self.load_once(case, sources, parsed).map_err(|mut failed| {
+        self.check_once(checker, case, sources, parsed).map_err(|mut failed| {
             let e = &mut failed.error;
             if let Some(pos) = e.pos.filter(|_| HINTED.contains(&e.code)) {
                 e.notes.extend(self.annotation_hint(case, sources, first, pos));
@@ -236,26 +259,24 @@ impl Prelude {
         })
     }
 
-    fn load_once(&self, case: &Case, sources: &mut Sources, parsed: impl FnOnce()) -> Result<Loaded, Failed> {
+    fn check_once(&self, checker: &mut Checker, case: &Case, sources: &mut Sources, parsed: impl FnOnce()) -> Result<Checked, Failed> {
         nest::start();
-        let Case { texts, base, mode, modules } = case;
-        let Project { namespaces, entry, mut warnings } = project::read(texts, base, sources)?;
-        let names = sources.names().skip(self.checker.sources.len()).collect();
+        let Project { namespaces, entry, mut warnings } = project::read(case, sources)?;
+        let names = sources.names().skip(checker.sources.len()).collect();
         let (mut tree, found, scope) = lower::program(namespaces, Scope::new(self.fresh), names)?;
         warnings.extend(found);
         tree.entry = entry.clone().map(|e| (e.name, e.pos));
-        tree.needs_entry = *mode == Mode::Run;
-        tree.base = base.as_str().into();
+        tree.needs_entry = case.mode == Mode::Run;
+        tree.base = case.base.as_str().into();
         parsed();
-        let mut checker = self.checker.clone();
-        checker.modules.given = modules.clone();
+        checker.modules.given = case.modules.clone();
         let result = checker.check_program(tree);
-        let loaded = finish(checker, result, scope, warnings, sources)?;
-        if let Some(Ident { name, pos }) = entry.filter(|_| *mode == Mode::Run && loaded.outcome.is_server) {
+        let checked = finish(checker, result, scope, warnings, sources)?;
+        if let Some(Ident { name, pos }) = entry.filter(|_| case.mode == Mode::Run && checked.outcome.is_server) {
             let msg = format!("the entry `{name}` is the handler of a server (`Request -> Eff {{..}} Response`); start it with `rana serve`, or make a Worker with `rana bundle --target workers`");
-            return Err(Failed { error: Error::new(Kind::Type, "E0573", pos, msg), warnings: loaded.warnings });
+            return Err(Failed { error: Error::new(Kind::Type, "E0573", pos, msg), warnings: checked.warnings });
         }
-        Ok(loaded)
+        Ok(checked)
     }
 
     /// The code of a checked program.
@@ -280,10 +301,10 @@ impl Prelude {
         let right = source.slice(start, end);
         let fixed = format!("{}({right}){}", source.slice(0, start), source.slice(end, source.len()));
         let fix = |(n, t): &(String, String)| (n.clone(), if n == name { fixed.clone() } else { t.clone() });
-        let fixed_case = Case { modules: case.modules.clone(), ..Case::new(case.texts.iter().map(fix).collect(), &case.base, Mode::Check) };
+        let fixed_case = Case { modules: case.modules.clone(), open: case.open.clone(), ..Case::new(case.texts.iter().map(fix).collect(), &case.base, Mode::Check) };
         let mut fixed_sources = self::sources();
         debug_assert!(sources.len() >= fixed_sources.len());
-        self.load_once(&fixed_case, &mut fixed_sources, || ()).ok()?;
+        self.check_once(&mut self.checker.clone(), &fixed_case, &mut fixed_sources, || ()).ok()?;
         let words: Vec<&str> = right.split([' ', '\t', '\n', '\r']).filter(|w| !w.is_empty()).collect();
         let mut shown = words.join(" ");
         if shown.chars().count() > 40 {
