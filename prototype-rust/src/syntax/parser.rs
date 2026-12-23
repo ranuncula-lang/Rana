@@ -943,10 +943,6 @@ impl<'a> Parser<'a> {
             match t.tok {
                 Tok::Sym("]") => {
                     self.advance();
-                    // as in the Scala version, a list whose only element is a range is that range
-                    if let [Expr { kind: ExprKind::Range { .. }, .. }] = items[..] {
-                        return Ok(items.remove(0));
-                    }
                     return Ok(Expr { kind: ExprKind::List(items), pos });
                 }
                 Tok::Sym(sym @ (".." | "..=")) => {

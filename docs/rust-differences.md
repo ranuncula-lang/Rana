@@ -28,7 +28,10 @@ here. A test whose result differs is in `prototype-rust/tests/different.txt`.
 
 ## Corrections
 
-(None yet.)
+These are mistakes of the Scala version. Each has a test in `prototype-rust/tests/corrections/`.
+
+- **A list with one range.** `[[1 .. 3]]` is a list that contains a list, `[[1 2]]`. The Scala version drops the outer
+  list and gives `[1 2]`.
 
 ## Error numbers that no source gives
 

@@ -101,6 +101,22 @@ fn the_tests_of_the_scala_version_give_the_same_results_from_their_sources() {
     });
 }
 
+/// Where the Scala version has a mistake: see "Corrections" in docs/rust-differences.md.
+#[test]
+fn the_corrections_give_what_the_first_line_says() {
+    with_stack(|| {
+        let prelude = Prelude::new().unwrap();
+        for entry in std::fs::read_dir(folder("tests/corrections")).unwrap() {
+            let path = entry.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let want = text.lines().next().and_then(|l| l.strip_prefix(";; expect: ")).unwrap();
+            let case = cases::read(path.to_str().unwrap(), &mut driver::sources()).unwrap();
+            let found = run::capture_sources(&prelude, &case, Vec::new(), Vec::new(), 0, &mut NoModules);
+            assert_eq!(found.text, format!("output {want}"), "{}", path.display());
+        }
+    });
+}
+
 #[test]
 fn the_stored_prelude_is_always_the_same() {
     with_stack(|| assert!(Prelude::build().unwrap() == Prelude::build().unwrap()));
