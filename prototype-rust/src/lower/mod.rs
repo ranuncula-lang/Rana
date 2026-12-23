@@ -39,6 +39,24 @@ impl Aliases {
     }
 }
 
+/// What the desugaring of later definitions has to know of earlier ones.
+#[derive(Clone, Default)]
+pub struct Scope {
+    /// how many names were made
+    fresh: usize,
+    /// the namespaces of the program, by full name
+    namespaces: HashSet<Name>,
+    /// the aliases directly in the namespace `Main`
+    aliases: Aliases,
+}
+
+impl Scope {
+    /// After the prelude, for which `fresh` names were made.
+    pub fn new(fresh: usize) -> Self {
+        Scope { fresh, ..Scope::default() }
+    }
+}
+
 #[derive(Default)]
 pub struct Lowering {
     pub warnings: Vec<Warning>,
@@ -46,10 +64,7 @@ pub struct Lowering {
     operations: Vec<Name>,
     uncommon_fields: Vec<Name>,
     externs: Vec<tree::Extern>,
-    /// the namespaces of the program, by full name
-    namespaces: HashSet<Name>,
-    /// how many names were made
-    fresh: usize,
+    scope: Scope,
     /// whether the expression is in an arm of `handle` for an operation
     in_arm: bool,
 }
@@ -133,9 +148,8 @@ fn type_error<T>(code: &'static str, pos: Pos, msg: String) -> Lowered<T> {
 }
 
 impl Lowering {
-    /// `fresh`: how many names were made for the prelude.
-    pub fn new(fresh: usize) -> Self {
-        Lowering { fresh, ..Lowering::default() }
+    pub fn new(scope: Scope) -> Self {
+        Lowering { scope, ..Lowering::default() }
     }
 
     fn warn(&mut self, pos: Pos, code: &'static str, msg: impl Into<String>) {
@@ -143,8 +157,8 @@ impl Lowering {
     }
 
     fn fresh_name(&mut self, base: &str) -> Name {
-        self.fresh += 1;
-        format!("#{base}{}", self.fresh).into()
+        self.scope.fresh += 1;
+        format!("#{base}{}", self.scope.fresh).into()
     }
 
     /// The aliases inside a group of items: those bound there, and those outside.
@@ -159,10 +173,10 @@ impl Lowering {
             if CORE_TYPES.contains(&&**alias) {
                 return type_error("E0508", pos, format!("`{alias}` is a core type of the language and cannot be the name of a namespace"));
             }
-            if self.namespaces.contains(alias) || NAMESPACES.contains(&&**alias) {
+            if self.scope.namespaces.contains(alias) || NAMESPACES.contains(&&**alias) {
                 self.warn(pos, "W0006", format!("the alias `{alias}` hides the namespace with the same name (`{alias}.x` refers to names through the alias)"));
             }
-            let target = if self.namespaces.contains(&target.name) {
+            let target = if self.scope.namespaces.contains(&target.name) {
                 format!("#root.{}", target.name)
             } else if NAMESPACES.contains(&&*target.name) {
                 format!("#prelude.{}", target.name)
@@ -192,7 +206,7 @@ impl Lowering {
             };
             let full = format!("{path}.{}", name.name);
             self.collect_namespaces(&full, inner);
-            self.namespaces.insert(full.into());
+            self.scope.namespaces.insert(full.into());
         }
     }
 
@@ -200,6 +214,9 @@ impl Lowering {
     fn items(&mut self, outer: &Aliases, path: Option<&[Name]>, items: Vec<Item>) -> Lowered<Vec<tree::Item>> {
         let _levels = nest::levels(2)?;
         let aliases = self.aliases(outer, &items)?;
+        if path.is_some_and(is_main) {
+            self.scope.aliases = aliases.clone();
+        }
         let mut out = Vec::new();
         // what types and effects put in the namespaces of their names
         let mut members: Vec<Members> = Vec::new();
@@ -389,27 +406,34 @@ fn check_clashes(ty: &str, accessors: &[tree::Item], written: &[tree::Item]) -> 
     Ok(())
 }
 
-/// The items directly in a program, which are in namespaces.
-pub fn program(namespaces: Vec<ast::Namespace>, fresh: usize, sources: Vec<Name>) -> Lowered<(tree::Tree, Vec<Warning>)> {
-    let mut lowering = Lowering::new(fresh);
+fn is_main(path: &[Name]) -> bool {
+    matches!(path, [name] if &**name == "Main")
+}
+
+/// The items directly in a program, which are in namespaces. `scope`: what is before them. Also returns the scope
+/// after them.
+pub fn program(namespaces: Vec<ast::Namespace>, scope: Scope, sources: Vec<Name>) -> Lowered<(tree::Tree, Vec<Warning>, Scope)> {
+    let mut lowering = Lowering::new(scope);
     for ns in &namespaces {
-        lowering.namespaces.insert(ns.name.name.clone());
+        lowering.scope.namespaces.insert(ns.name.name.clone());
         lowering.collect_namespaces(&ns.name.name, &ns.items);
     }
     let mut lowered = Vec::new();
     for ns in namespaces {
         let path = vec![ns.name.name.clone()];
-        let items = lowering.items(&Aliases::default(), Some(&path), ns.items)?;
+        let outer = if is_main(&path) { lowering.scope.aliases.clone() } else { Aliases::default() };
+        let items = lowering.items(&outer, Some(&path), ns.items)?;
         lowered.push(tree::Namespace { name: ns.name.name, path, pos: ns.name.pos, items });
     }
     nest::check()?;
     let warnings = std::mem::take(&mut lowering.warnings);
-    Ok((tree::Tree { namespaces: lowered, ..lowering.finish(sources) }, warnings))
+    let scope = std::mem::take(&mut lowering.scope);
+    Ok((tree::Tree { namespaces: lowered, ..lowering.finish(sources) }, warnings, scope))
 }
 
 /// The prelude: a flat list of items, where namespaces become a part of the names. Also how many names were made.
 pub fn prelude_tree(items: Vec<Item>, sources: &mut Sources) -> Lowered<(tree::Tree, usize)> {
-    let mut lowering = Lowering::new(0);
+    let mut lowering = Lowering::default();
     let mut lowered = Vec::new();
     // each definition of a type is lowered where it stands, and the items between two of them together
     let mut group = Vec::new();
@@ -425,7 +449,7 @@ pub fn prelude_tree(items: Vec<Item>, sources: &mut Sources) -> Lowered<(tree::T
     let mut flat = Vec::new();
     lowered.into_iter().for_each(|item| flatten("", item, &mut flat));
     let builtins = lowering.builtins(sources)?;
-    let fresh = lowering.fresh;
+    let fresh = lowering.scope.fresh;
     let tree = lowering.finish(sources.names().collect());
     Ok((tree::Tree { items: flat, builtins, ..tree }, fresh))
 }

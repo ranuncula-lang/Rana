@@ -73,7 +73,6 @@ const MAX_ROUNDS: usize = 30;
 impl Checker {
     pub fn check_program(&mut self, mut tree: Tree) -> Checked<Outcome> {
         self.add_declarations(&mut tree);
-        self.modules.base = tree.base.to_string();
         let mut spaces = Vec::new();
         for ns in &tree.namespaces {
             self.add_space(self.root, ns, &mut spaces)?;
@@ -82,8 +81,29 @@ impl Checker {
             let name = &ns.name;
             self.warn(ns.pos, "W0005", format!("the namespace `{name}` hides the namespace `{name}` of the initial environment (`{name}.x` refers to names in this namespace)"));
         }
-        self.define_types(&spaces)?;
-        let mut found = self.collect(&spaces)?;
+        self.check_spaces(&tree, &spaces)
+    }
+
+    /// Checks more definitions of a program that is checked. What is checked must not use their names.
+    pub fn check_more(&mut self, mut tree: Tree) -> Checked<Outcome> {
+        self.add_declarations(&mut tree);
+        let mut spaces = Vec::new();
+        for ns in &tree.namespaces {
+            match self.spaces[self.root].child(&ns.name) {
+                Some(id) => {
+                    self.spaces[id].declare(&ns.items);
+                    spaces.push((id, &ns.items[..]));
+                }
+                None => self.add_space(self.root, ns, &mut spaces)?,
+            }
+        }
+        self.check_spaces(&tree, &spaces)
+    }
+
+    fn check_spaces(&mut self, tree: &Tree, spaces: &[(SpaceId, &[Item])]) -> Checked<Outcome> {
+        self.modules.base = tree.base.to_string();
+        self.define_types(spaces)?;
+        let mut found = self.collect(spaces)?;
         self.drop_incomparable(&mut found.implementations);
         self.check_definitions(&found)?;
         self.check_value_cycles(&found.all)?;
@@ -117,11 +137,7 @@ impl Checker {
             return fail("E0454", ns.pos, format!("there are two namespaces named `{}`", ns.path.join(".")));
         }
         let mut space = Space::new(ns.path.clone(), Some(parent));
-        for item in &ns.items {
-            if matches!(item.kind, ItemKind::Def { .. } | ItemKind::Declaration(_)) {
-                space.declared.insert(item.name.clone());
-            }
-        }
+        space.declare(&ns.items);
         let id = self.spaces.add(space);
         self.spaces[parent].children.push((ns.name.clone(), id));
         found.push((id, &ns.items));

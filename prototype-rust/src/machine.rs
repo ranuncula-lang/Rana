@@ -30,6 +30,8 @@ pub enum Error {
     Run(&'static str, String),
     /// `Io.exit`.
     Exit(i32),
+    /// The entry left a `Fail`, which is written already.
+    Failed,
     /// The program used a built-in that this prototype does not have.
     Unsupported(String),
     /// What the program wrote could not be written.
@@ -61,6 +63,7 @@ impl fmt::Display for Error {
         match self {
             Error::Run(code, msg) => write!(f, "runtime error [{code}]: {}", prims::show::safe(msg)),
             Error::Exit(n) => write!(f, "exit {n}"),
+            Error::Failed => write!(f, "exit 1"),
             Error::Unsupported(what) => write!(f, "not supported by this prototype: {what}"),
             Error::Waiting => write!(f, "waiting for the host"),
             Error::Write(WriteError::BrokenPipe | WriteError::NoRoom) => Ok(()),

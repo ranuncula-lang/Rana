@@ -132,7 +132,7 @@ pub fn exit(m: &mut Machine) -> Step {
 pub fn entry_failed(m: &mut Machine) -> Step {
     let s = format!("failed: {}\n", m.s(0)?);
     m.console().err(&s)?;
-    Err(Box::new(Error::Exit(1)))
+    Err(Box::new(Error::Failed))
 }
 
 pub fn act_failed(m: &mut Machine) -> Step {

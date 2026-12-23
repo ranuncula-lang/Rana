@@ -81,6 +81,7 @@ impl Run {
         let code = match &result {
             Ok(_) => 0,
             Err(Error::Exit(n)) => *n,
+            Err(Error::Failed) => 1,
             Err(_) => 3,
         };
         Some(self.end(result, code))
@@ -162,7 +163,7 @@ pub fn capture(p: &Program, mut m: Machine, is_test: bool, input: Vec<u8>, host:
 fn captured(finished: Finished, has_text: bool, machine: &mut Machine) -> String {
     let written = machine.consoles[0].captured.take().unwrap();
     let written = written.strip_suffix('\n').unwrap_or(&written);
-    match finished.result {
+    match finished.result.map_err(|e| if matches!(e, Error::Failed) { Error::Exit(1) } else { e }) {
         Ok(s) if has_text => format!("output {s}"),
         Ok(_) => format!("output {written}"),
         Err(Error::Exit(n)) if written.is_empty() => format!("output [exit {n}]"),

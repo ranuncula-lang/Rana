@@ -4,7 +4,7 @@ use rana_machine::cases::Case;
 use rana_machine::driver::{self, Mode, Prelude};
 use rana_machine::external::NoModules;
 use rana_machine::machine::Machine;
-use rana_machine::once::{self, Input};
+use rana_machine::repl::{Input, Session};
 use rana_machine::{doc, fmt, run};
 use std::path::Path;
 
@@ -34,12 +34,13 @@ fn documents_a_program() {
 /// What `rana -e` shows for an input.
 fn answer(prelude: &Prelude, input: &str) -> String {
     let mut sources = driver::sources();
-    match once::read(prelude, input, &mut sources) {
+    match Session::new(prelude).read(input, &mut sources) {
         Ok(Input::Answer { text, .. }) => text,
         Ok(Input::Run(loaded)) => {
             let program = prelude.compile(&loaded).unwrap();
             run::run(&program, Machine::new(&program, false).unwrap(), false, &mut NoModules).0.result.unwrap()
         }
+        Ok(Input::Quit) => String::new(),
         Err(failed) => failed.error.render(&sources),
     }
 }

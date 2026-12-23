@@ -1,0 +1,121 @@
+;; Rana 0.16.2 (Ranuncula 0.16 Beta) REPL. :help for help, :quit to exit
+rana> ;; base
+rana> ;; f
+rana> 3
+rana> Num -> Num
+rana> ;; twice
+rana> 5
+rana> ;; base
+rana> 21
+rana> ;; double
+rana> 40
+rana> <repl>:1:11: type error [E0403]: the argument type does not match: where `Num` is expected, a value of type `Text` cannot be used
+  nope: + 1 "a"
+            ^
+rana> 40
+rana> ;; use
+rana> <repl>:1:1: warning [W0002]: the new binding of `length` hides `length`, a name with implementations (the implementations of the original name are unchanged)
+  length: \x. 0
+  ^
+;; length
+rana> 0
+rana> <repl>:1:1: warning [W0002]: the new binding of `length` hides `length`, a name with implementations (the implementations of the original name are unchanged)
+  length: 3
+  ^
+<repl>:1:18: type error [E0420]: applying arguments to a value that is not a function (type `Num`)
+  use: \xs. length xs
+                   ^
+rana> ;; Color Green Red
+rana> [Main.Red Main.Green]
+rana> ;; name
+rana> "red"
+rana> ;; J
+rana> Ok (Json.Array [(Json.Number 1)])
+rana> ;; parsed
+rana> Ok (Json.Number 1)
+rana> ;; even odd
+rana> False
+rana> ;; 
+rana> 3
+rana> ;; late
+rana> "1 2"
+rana> <repl>:1:1: type error [E0453]: in the namespace `Main`, `a` is defined twice
+  a: 5
+  ^
+rana> <repl>:1:26: warning [W0008]: this arm is unreachable (an earlier arm always matches first)
+  w: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c"
+                           ^
+;; w
+rana> "a"
+rana> <repl>:1:26: warning [W0008]: this arm is unreachable (an earlier arm always matches first)
+  v: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c", u: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c"
+                           ^
+<repl>:1:74: warning [W0008]: this arm is unreachable (an earlier arm always matches first)
+  v: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c", u: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c"
+                                                                           ^
+;; u v
+rana> "c"
+rana> <repl>:1:19: type error [E0447]: the name `base` is not defined
+  A: { y: 5, z: + y base, }
+                    ^
+rana> <repl>:1:1: type error [E0447]: the name `A.z` is not defined
+  A.z
+  ^
+rana> <repl>:1:10: syntax error [E0296]: `r: Color ...` is read as a type annotation, because its right side starts with the type name `Color`, and a type cannot contain what follows
+  r: Color 1
+           ^
+rana> ....> 11
+rana> failed: InvalidNumber
+rana> [exit 3]
+rana> hi
+rana> 11
+rana> f: \n. + base n
+,
+twice: \n. f (f n)
+,
+base: 10
+,
+double: Num -> Num, double: \x. * x base
+,
+use: \xs. length xs
+,
+length: \x. 0
+,
+type Color: | Red | Green derive inspect
+,
+name: \c. case c | Red -> "red" | Green -> "green"
+,
+J: Json
+,
+parsed: J.parse "1"
+,
+even: \n. case n | 0 -> True | _ -> odd (- n 1), odd: \n. case n | 0 -> False | _ -> even (- n 1)
+,
+(Pair a b): (Pair 1 2)
+,
+late: \_. "\(a) \(b)"
+,
+w: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c"
+,
+v: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c", u: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c"
+,
+rana> ;; definitions cleared
+rana> <repl>:1:1: type error [E0447]: the name `f` is not defined
+  f 1
+  ^
+rana> ;; Main
+rana> <repl>:1:1: syntax error [E0616]: `Main: { }` binds the namespace `Main`, which already holds the bindings outside a namespace in `<repl>` (move those bindings into `Main: { }`, or use another name)
+  Main: { x: 1, }
+  ^
+<repl>:1:1: note: the bindings outside a namespace begin here
+  Main.x
+  ^
+rana> <repl>:1:1: syntax error [E0616]: `Main: { }` binds the namespace `Main`, which already holds the bindings outside a namespace in `<repl>` (move those bindings into `Main: { }`, or use another name)
+  Main: { x: 1, }
+  ^
+<repl>:1:1: note: the bindings outside a namespace begin here
+  x: 2
+  ^
+rana> ....> <repl>:1:1: syntax error [E0808]: the input ends before this bracket, string or `\(` is closed
+  [1
+  ^

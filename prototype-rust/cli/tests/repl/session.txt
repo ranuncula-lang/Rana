@@ -1,0 +1,51 @@
+base: 2
+f: \n. + base n
+f 1
+:type f
+twice: \n. f (f n)
+twice 1
+base: 10
+twice 1
+double: Num -> Num, double: \x. * x base
+double 4
+nope: + 1 "a"
+double 4
+use: \xs. length xs
+length: \x. 0
+use [1 2 3]
+length: 3
+type Color: | Red | Green derive inspect
+[Red Green]
+name: \c. case c | Red -> "red" | Green -> "green"
+name Red
+J: Json
+J.parse "[1]"
+parsed: J.parse "1"
+parsed
+even: \n. case n | 0 -> True | _ -> odd (- n 1), odd: \n. case n | 0 -> False | _ -> even (- n 1)
+even 7
+(Pair a b): (Pair 1 2)
++ a b
+late: \_. "\(a) \(b)"
+late Unit
+a: 5
+w: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c"
+w 1
+v: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c", u: \x. case x | 1 -> "a" | 1 -> "b" | _ -> "c"
+v 2
+A: { y: 5, z: + y base, }
+A.z
+r: Color 1
+(+ base
+  1)
+Fail.fail InvalidNumber
+Io.exit 3
+Io.println "hi"
++ base 1
+:defs
+:reset
+f 1
+Main: { x: 1, }
+Main.x
+x: 2
+[1

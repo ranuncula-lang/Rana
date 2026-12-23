@@ -60,7 +60,7 @@ fn main() {
         match &finished.result {
             Ok(text) if text.is_empty() => (),
             Ok(text) => println!("{text}"),
-            Err(Error::Exit(_)) => (),
+            Err(Error::Exit(_) | Error::Failed) => (),
             Err(e) => eprintln!("{e}"),
         }
         (finished.code, m)

@@ -22,6 +22,8 @@ here. A test whose result differs is in `prototype-rust/tests/different.txt`.
   the limit are accepted that the Scala version rejects with R0008. The message names the same number.
 - **`Url.decode`.** The message about an invalid `%` shows whole characters. The Scala version cuts the text after three
   UTF-16 units, so half of an emoji becomes `?`.
+- **`rana repl`: standard input.** When the inputs come from a file or a pipe, a program that reads standard input gets
+  the line after its own input. In the Scala version the REPL has often read that line already.
 - **Messages of the system.** The reason in E0803 (a file cannot be read or written) is that of the operating system. It
   is the same as in the Scala version for the usual reasons.
 - **`extern`: messages.** The reason why a module is not valid (E0705) and why a function failed (R0008) are in the words

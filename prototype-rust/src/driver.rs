@@ -5,16 +5,19 @@ use crate::cases::Case;
 use crate::check::Checker;
 use crate::code::Program;
 use crate::compile;
+use crate::check::types::Name;
 use crate::diag::{Error, Kind, Note, Pos, Warning};
+use crate::lower::Scope;
 use crate::opt::Optimizer;
 use crate::project::{self, Project};
 use crate::source::{Source, Sources};
-use crate::syntax::ast::Ident;
-use crate::syntax::lexer::{self, Tok, Token};
-use crate::syntax::parser;
+use crate::syntax::ast::{Ident, Item, Namespace};
+use crate::syntax::lexer::{self, Part, Tok, Token};
+use crate::syntax::parser::{self, TypeNames};
 use crate::stored::{self, Library};
 use crate::{lower, nest};
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 pub const PRELUDE: &str = include_str!("../../rana/shared/src/main/rana/prelude.rana");
 
@@ -40,6 +43,98 @@ pub struct Loaded {
     pub checker: Checker,
     pub outcome: Outcome,
     pub warnings: Vec<Warning>,
+    scope: Scope,
+}
+
+/// The checked definitions of a program, for `Definitions::load_more`.
+pub struct Definitions {
+    checker: Checker,
+    scope: Scope,
+    types: TypeNames,
+    /// every part of every name in their sources
+    names: HashSet<Name>,
+}
+
+impl Definitions {
+    pub fn new(loaded: Loaded, tokens: &[Token]) -> Self {
+        let mut definitions =
+            Definitions { checker: loaded.checker, scope: loaded.scope, types: TypeNames::default(), names: HashSet::new() };
+        definitions.note(tokens);
+        definitions
+    }
+
+    /// Adds what `load_more` has checked. `tokens`: those of its source.
+    pub fn add(&mut self, loaded: Loaded, tokens: &[Token]) {
+        (self.checker, self.scope) = (loaded.checker, loaded.scope);
+        self.note(tokens);
+    }
+
+    fn note(&mut self, tokens: &[Token]) {
+        self.checker.warnings.clear();
+        self.types.collect(tokens);
+        add_names(tokens, &mut self.names);
+    }
+
+    /// Whether `items` can be checked after the definitions, with the same result as a check of everything together.
+    pub fn can_take(&self, items: &[Item], tokens: &[Token]) -> bool {
+        let is_new = |item: &Item| match item {
+            Item::Value { name, .. } | Item::Annotation { name, .. } => !self.has(&name.name),
+            _ => false,
+        };
+        // the functions of `extern` are numbered from the start of the program, and bindings outside a namespace are an
+        // error after `Main: { }`
+        items.iter().all(is_new) && !tokens.iter().any(|t| t.tok == Tok::Keyword("extern")) && !self.has("Main")
+    }
+
+    /// Whether the name is used or defined.
+    pub fn has(&self, name: &str) -> bool {
+        self.names.contains(name)
+    }
+
+    /// Checks another source of definitions of `Main`. `entry`: the full name of the one to run.
+    pub fn load_more(&self, tokens: &[Token], entry: Option<Name>, sources: &mut Sources) -> Result<Loaded, Failed> {
+        nest::start();
+        let mut types = self.types.clone();
+        types.collect(tokens);
+        let items = parser::parse(tokens, &types, sources, false)?;
+        let pos = tokens[0].pos;
+        let main = Namespace { name: Ident { name: "Main".into(), pos }, items };
+        let names = sources.names().skip(self.checker.sources.len()).collect();
+        let (mut tree, warnings, scope) = lower::program(vec![main], self.scope.clone(), names)?;
+        tree.needs_entry = entry.is_some();
+        tree.entry = entry.map(|name| (name, pos));
+        tree.base = self.checker.modules.base.as_str().into();
+        let mut checker = self.checker.clone();
+        let result = checker.check_more(tree);
+        finish(checker, result, scope, warnings, sources)
+    }
+}
+
+fn add_names(tokens: &[Token], names: &mut HashSet<Name>) {
+    let Some(_level) = nest::enter() else { return };
+    for t in tokens {
+        match &t.tok {
+            Tok::Name(name) => names.extend(name.split('.').map(Name::from)),
+            Tok::Interpolation(parts) => {
+                parts.iter().for_each(|p| if let Part::Code(tokens, _) = p { add_names(tokens, names) });
+            }
+            _ => (),
+        }
+    }
+}
+
+/// `result`: that of the check. An entry that needs a server is an error.
+fn finish(checker: Checker, result: Result<Outcome, Error>, scope: Scope, mut warnings: Vec<Warning>, sources: &mut Sources) -> Result<Loaded, Failed> {
+    let result = nest::check().and(result);
+    // a warning can be about the code that shows the value of the entry (`ENTRY_SOURCE`)
+    for name in checker.sources.iter().skip(sources.len()) {
+        sources.add(Source::new(name, ""));
+    }
+    warnings.extend(checker.warnings.iter().cloned());
+    match result {
+        Ok(outcome) => Ok(Loaded { checker, outcome, warnings, scope }),
+        Err(error) => Err(Failed { error, warnings }),
+    }
 }
 
 impl Loaded {
@@ -144,10 +239,9 @@ impl Prelude {
     fn load_once(&self, case: &Case, sources: &mut Sources, parsed: impl FnOnce()) -> Result<Loaded, Failed> {
         nest::start();
         let Case { texts, base, mode, modules } = case;
-        let first = sources.len();
         let Project { namespaces, entry, mut warnings } = project::read(texts, base, sources)?;
-        let names = sources.names().skip(first).collect();
-        let (mut tree, found) = lower::program(namespaces, self.fresh, names)?;
+        let names = sources.names().skip(self.checker.sources.len()).collect();
+        let (mut tree, found, scope) = lower::program(namespaces, Scope::new(self.fresh), names)?;
         warnings.extend(found);
         tree.entry = entry.clone().map(|e| (e.name, e.pos));
         tree.needs_entry = *mode == Mode::Run;
@@ -156,21 +250,12 @@ impl Prelude {
         let mut checker = self.checker.clone();
         checker.modules.given = modules.clone();
         let result = checker.check_program(tree);
-        let result = nest::check().and(result);
-        // a warning can be about the code that shows the value of the entry (`ENTRY_SOURCE`)
-        for name in checker.sources.iter().skip(sources.len()) {
-            sources.add(Source::new(name, ""));
-        }
-        warnings.extend(checker.warnings.iter().cloned());
-        let outcome = match result {
-            Ok(outcome) => outcome,
-            Err(error) => return Err(Failed { error, warnings }),
-        };
-        if let Some(Ident { name, pos }) = entry.filter(|_| *mode == Mode::Run && outcome.is_server) {
+        let loaded = finish(checker, result, scope, warnings, sources)?;
+        if let Some(Ident { name, pos }) = entry.filter(|_| *mode == Mode::Run && loaded.outcome.is_server) {
             let msg = format!("the entry `{name}` is the handler of a server (`Request -> Eff {{..}} Response`); start it with `rana serve`, or make a Worker with `rana bundle --target workers`");
-            return Err(Failed { error: Error::new(Kind::Type, "E0573", pos, msg), warnings });
+            return Err(Failed { error: Error::new(Kind::Type, "E0573", pos, msg), warnings: loaded.warnings });
         }
-        Ok(Loaded { checker, outcome, warnings })
+        Ok(loaded)
     }
 
     /// The code of a checked program.

@@ -2,7 +2,7 @@
 
 use super::annotate::NamedType;
 use super::state::*;
-use super::tree::Pos;
+use super::tree::{Item, ItemKind, Pos};
 use super::types::Name;
 use crate::diag::Warning;
 use std::collections::{HashMap, HashSet};
@@ -94,6 +94,12 @@ impl Space {
             types: HashMap::new(),
             children: Vec::new(),
         }
+    }
+
+    /// Notes the names of the values in `items`.
+    pub fn declare(&mut self, items: &[Item]) {
+        let values = items.iter().filter(|i| matches!(i.kind, ItemKind::Def { .. } | ItemKind::Declaration(_)));
+        self.declared.extend(values.map(|i| i.name.clone()));
     }
 
     pub fn child(&self, name: &str) -> Option<SpaceId> {

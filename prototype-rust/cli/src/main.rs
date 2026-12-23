@@ -6,15 +6,17 @@
 mod files;
 mod memory;
 mod output;
+mod repl;
 mod tools;
 
 use output::{eprintln, print, println};
 use rana_machine::cases::Case;
+use rana_machine::console::WriteError;
 use rana_machine::diag::{safe, Error, Warning};
 use rana_machine::driver::{self, Failed, Loaded, Mode, Prelude};
 use rana_machine::machine::{self, Machine};
-use rana_machine::once::{self, Input};
 use rana_machine::project::VERSION;
+use rana_machine::repl::{read_tests, Input, Session};
 use rana_machine::source::Sources;
 use rana_cli::modules::WasmModules;
 use rana_machine::{nest, run};
@@ -22,12 +24,13 @@ use std::process::exit;
 use std::time::Instant;
 
 const USAGE: &str = "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]
+       rana repl
        rana fmt [--check] [FILE...]
        rana doc [--prelude] [--with-private] [FILE...]
        rana --version";
 
 /// What the Scala version has and this one does not.
-const LEFT_OUT: [&str; 4] = ["repl", "lsp", "serve", "bundle"];
+const LEFT_OUT: [&str; 3] = ["lsp", "serve", "bundle"];
 
 /// The command ends with this exit code. The messages are written already.
 pub struct Stop(i32);
@@ -85,13 +88,18 @@ fn main() {
     exit(run.join().unwrap_or(3));
 }
 
+/// The version of the language.
+fn language() -> String {
+    format!("Ranuncula {} Beta", VERSION.rsplit_once('.').map_or(VERSION, |(short, _)| short))
+}
+
 fn command(mut args: Vec<String>, phases: Phases) -> Done {
     let mode = match args.first().map(String::as_str) {
         Some("--version") if args.len() == 1 => {
-            let language = VERSION.rsplit_once('.').map_or(VERSION, |(short, _)| short);
-            println(&format!("rana {VERSION} (Ranuncula {language} Beta)"));
+            println(&format!("rana {VERSION} ({})", language()));
             return Ok(0);
         }
+        Some("repl") => return repl::repl(memory::default()?),
         Some("fmt") => return tools::format(args.split_off(1)),
         Some("doc") => return tools::document(args.split_off(1)),
         Some(name) if LEFT_OUT.contains(&name) => {
@@ -171,16 +179,17 @@ fn run_input(input: &str, mode: Mode, run: Run) -> Done {
     let mut sources = driver::sources();
     let prelude = rana_prelude::prelude();
     if mode == Mode::Test {
-        let (loaded, warnings) = once::read_tests(&prelude, input, &mut sources).map_err(|f| Stop::failed(&f, &sources))?;
+        let (loaded, warnings) = read_tests(&prelude, input, &mut sources).map_err(|f| Stop::failed(&f, &sources))?;
         show_warnings(&warnings, &sources);
         return run.execute(&prelude, loaded, Mode::Test, &sources);
     }
-    match once::read(&prelude, input, &mut sources).map_err(|f| Stop::failed(&f, &sources))? {
+    match Session::new(&prelude).read(input, &mut sources).map_err(|f| Stop::failed(&f, &sources))? {
         Input::Answer { text, warnings } => {
             show_warnings(&warnings, &sources);
             print(&text);
             Ok(0)
         }
+        Input::Quit => Ok(0),
         Input::Run(loaded) => run.execute(&prelude, *loaded, Mode::Run, &sources),
     }
 }
@@ -209,7 +218,7 @@ impl Run {
                     println(&text);
                 }
             }
-            Err(machine::Error::Exit(_) | machine::Error::Write(rana_machine::console::WriteError::BrokenPipe)) => (),
+            Err(machine::Error::Exit(_) | machine::Error::Failed | machine::Error::Write(WriteError::BrokenPipe)) => (),
             Err(e) => eprintln(&e.to_string()),
         }
         Ok(code)

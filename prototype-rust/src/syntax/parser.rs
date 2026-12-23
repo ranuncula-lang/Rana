@@ -19,6 +19,7 @@ const KNOWN_TYPES: [&str; 27] = [
     "List", "Order", "Unit", "Error", "Run", "Pair", "Test", "Eff", "Request", "Response", "Http", "Json", "Url",
 ];
 
+#[derive(Clone)]
 pub struct TypeNames(HashSet<Name>);
 
 impl Default for TypeNames {
