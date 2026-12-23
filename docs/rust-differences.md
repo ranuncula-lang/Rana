@@ -3,6 +3,11 @@
 The Rust version in `prototype-rust/` does what the Scala version 0.16.2 (`5a58b73`) does, except for what is listed
 here. A test whose result differs is in `prototype-rust/tests/different.txt`.
 
+## Not here yet
+
+`Http`, `rana serve` and `rana bundle`. A program that uses `Http` is checked as usual and ends with R0001 when it sends a
+request.
+
 ## From another design
 
 - **Memory.** `--max-memory` counts the values that a collection finds alive and the stack of the machine. The Scala
@@ -17,6 +22,8 @@ here. A test whose result differs is in `prototype-rust/tests/different.txt`.
 - **Deep nesting in a browser.** The stack of a browser is small, so E0601 comes earlier there for a few forms: types
   and `->` from about 2,000 levels (3,000 in the Scala version), `handle` from 600 (1,000), namespaces from 1,000
   (2,000), and definitions that use each other from 2,000 (3,000). The command is not affected.
+- **Pages.** `maxMemoryBytes` counts as `--max-memory` does, also in a Worker, where the Scala version estimates. More for
+  those who use the files for pages is in [playground.md](playground.md).
 - **Size of a regular expression.** The Scala version compiles a pattern in a 32-bit wasm module, the Rust version in a
   64-bit program, where the same pattern needs more bytes. The limit is therefore twice as high, and a few patterns near
   the limit are accepted that the Scala version rejects with R0008. The message names the same number.
@@ -59,7 +66,6 @@ These are mistakes of the Scala version. Each has a test in `prototype-rust/test
   errors in such a list have another number, because the items are now checked first.
 - **Nested `case`.** An arm that several patterns lead to is one piece of code. The Scala version copies it, so the code
   doubles with each `case` in the last arm of another one, and 24 levels take most of a minute. Results do not change.
-
 - **`rana lsp`: comments of the prelude.** Hover shows the comment of a name in a namespace of the prelude, such as
   `Random.with-seed`. The Scala version looks it up without the namespace, so it shows none.
 

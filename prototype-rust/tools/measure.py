@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure the prototype against the released Rana and check that all hosts give the same results.
+"""Measure the Rust version against the released Rana and check that all hosts give the same results.
 
 usage: measure.py RANA WASMTIME [REPEAT] [PROGRAMS]
   RANA      bin/rana of the unpacked release (the JVM version)

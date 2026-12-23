@@ -48,6 +48,8 @@ jobs:
         run: cargo build --release --locked --workspace --exclude rana-machine-wasm
       - name: Lints
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: The Unicode tables are up to date
+        run: python3 tools/gen_unicode.py --check
       - name: Rust tests
         run: cargo test --locked --workspace
       - name: Cases
@@ -77,6 +79,13 @@ jobs:
           test "$(TZ=Asia/Tokyo target/release/rana run ../tests/time/offset.rana)" = 540
           test "$(TZ=Asia/Kolkata target/release/rana run ../tests/time/offset.rana)" = 330
           test "$(TZ=UTC target/release/rana run ../tests/time/offset.rana)" = 0
+      # unpacked elsewhere, as a user would
+      - name: The archive for a release
+        run: |
+          tools/dist-native.sh "$RUNNER_TEMP/dist"
+          mkdir "$RUNNER_TEMP/inst"
+          tar -C "$RUNNER_TEMP/inst" -xzf "$RUNNER_TEMP"/dist/rana-*.tar.gz
+          RANA_JVM=$(echo "$RUNNER_TEMP"/inst/rana-*/bin/rana) RANA_TARGETS=jvm ../tools/test-programs.sh
 
   wasm:
     runs-on: ubuntu-24.04

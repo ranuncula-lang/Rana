@@ -1,4 +1,4 @@
-//! Prototype: the abstract machine and garbage collector of Rana in Rust.
+//! Rana, the implementation of the Ranuncula language: from the source to the result of the program.
 #![forbid(unsafe_code)]
 
 pub mod builtins;

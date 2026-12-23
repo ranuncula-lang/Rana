@@ -3,7 +3,7 @@ name = "rana-machine-wasm"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "Prototype: the exports of rana_machine.wasm"
+description = "Rana as WebAssembly with exports for tests"
 
 [lib]
 crate-type = ["cdylib"]

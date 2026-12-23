@@ -379,11 +379,11 @@ pub static LOWER_MAP: Table = LazyLock::new(|| {
 /// East_Asian_Width W or F: closed ranges
 pub static EAST_ASIAN_WIDE: Table = LazyLock::new(|| {
     decode("\
-        6ps,5a,706,2,s,2,am,6,8,0,6,0,t0,2,18,2,1i,e,y,m,2g,0,m,a,8,0,s,0,i,2,10,2,c,2,i,0,c,0,18,0,g,2,4,0,a,0,6,0,g,0,\
-        a,2,1m,0,20,0,4,0,a,4,4,0,3g,4,1e,0,u,0,1bs,2,2w,0,a,0,192,1e,4,4w,q,bu,1i,4c,6,4q,6,5o,c,2c,4,56,4,4q,k,2m,4,26\
-        ,i,194o,8,30,1tg,1k,zs,h8m,d6i,se,17m,i,1a,1w,4,10,4,6,8c,5a,74,c,188k,8,o,c,k,bec,22,1u,5c,6c,s,1eq,u,2s,bwc,6,\
-        4,c,4,2,4,gg,k,0,1o,4,6,0,u,8,g,ly,cne,4s,k,18,ba4,0,ba,0,am,0,6,i,14,0,4k,4,s,2e,a,g,g,2,u,a,8m,1s,q,g,4,3u,4,1\
-        6,q,2c,a,8,q,w,8,0,8,3w,4,0,4,ac,6,3g,s,6,4,1a,12,0,1i,2,s,0,4u,4o,2q,3u,e,0,8,4,6,8,6,6,o,2,g,g,cc,0,c,m,a,0,fs\
-        ,2k,4,i,4,a8,6a,o,8,3w,4,0,8,y,4,o,8,m,1zg,2t4q,6,2t4q\
+        6ps,5a,706,2,s,2,am,6,8,0,6,0,t0,2,18,2,1i,e,y,m,2g,0,m,a,8,0,s,0,i,2,10,2,c,2,i,0,c,0,18,0,g,2,4,0,a,0,6,0,g,\
+        0,a,2,1m,0,20,0,4,0,a,4,4,0,3g,4,1e,0,u,0,1bs,2,2w,0,a,0,192,1e,4,4w,q,bu,1i,4c,6,4q,6,5o,c,2c,4,56,4,4q,k,2m,\
+        4,26,i,194o,8,30,1tg,1k,zs,h8m,d6i,se,17m,i,1a,1w,4,10,4,6,8c,5a,74,c,188k,8,o,c,k,bec,22,1u,5c,6c,s,1eq,u,2s,\
+        bwc,6,4,c,4,2,4,gg,k,0,1o,4,6,0,u,8,g,ly,cne,4s,k,18,ba4,0,ba,0,am,0,6,i,14,0,4k,4,s,2e,a,g,g,2,u,a,8m,1s,q,g,\
+        4,3u,4,16,q,2c,a,8,q,w,8,0,8,3w,4,0,4,ac,6,3g,s,6,4,1a,12,0,1i,2,s,0,4u,4o,2q,3u,e,0,8,4,6,8,6,6,o,2,g,g,cc,0,\
+        c,m,a,0,fs,2k,4,i,4,a8,6a,o,8,3w,4,0,8,y,4,o,8,m,1zg,2t4q,6,2t4q\
     ")
 });

@@ -6,7 +6,7 @@ name = "rana-machine"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "Prototype: the abstract machine and garbage collector of Rana in Rust"
+description = "Rana, the implementation of the Ranuncula language"
 
 [dependencies]
 num-bigint = { version = "0.4", default-features = false }

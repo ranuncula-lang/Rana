@@ -3,7 +3,7 @@ name = "rana-cli"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "Prototype: the command `rana` in Rust"
+description = "The command `rana`"
 
 [[bin]]
 name = "rana"

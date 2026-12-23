@@ -16,5 +16,6 @@ mkdir -p "$out"
 rm -f "$out"/code-*.wasm
 cp "$wasm" "$out/code-$hash.wasm"
 sed "s/code-HASH/code-$hash/" "$root/web/rana_web.js" > "$out/rana_web.js"
-cp "$root/web/rana.js" "$root/../LICENSE" "$root/../THIRD-PARTY-NOTICES.txt" "$out/"
+cp "$root/web/rana.js" "$root/../LICENSE" "$out/"
+python3 "$root/tools/notices.py" rana-web wasm32-unknown-unknown > "$out/THIRD-PARTY-NOTICES.txt"
 chmod 644 "$out"/*
