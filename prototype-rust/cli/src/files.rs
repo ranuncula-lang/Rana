@@ -2,6 +2,7 @@
 
 use crate::output::eprintln;
 use crate::{refuse, Stop, USAGE};
+use rana_machine::console::reason;
 use rana_machine::project;
 use rana_machine::source::Sources;
 use std::path::Path;
@@ -15,12 +16,7 @@ pub fn read(files: Vec<String>, sources: &mut Sources) -> Result<Texts, Stop> {
 
 pub fn read_file(file: &str, sources: &mut Sources) -> Result<String, Stop> {
     let bytes = std::fs::read(file).map_err(|e| {
-        let reason = match e.kind() {
-            std::io::ErrorKind::NotFound => "No such file or directory".to_string(),
-            std::io::ErrorKind::PermissionDenied => "Permission denied".to_string(),
-            _ => e.to_string(),
-        };
-        refuse("E0803", &format!("cannot read the file: {file}: {reason}"), None)
+        refuse("E0803", &format!("cannot read the file: {file}: {}", reason(&e)), None)
     })?;
     project::decode(file, &bytes, sources).map_err(|e| Stop::error(&e, sources))
 }

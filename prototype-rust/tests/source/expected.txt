@@ -414,6 +414,10 @@ main.rana:2:4: type error [E0406]: the type `Shape` is not defined
 e0407.rana:2:4: type error [E0407]: the type `P` takes 1 arguments (0 given)
   f: P -> Num,
      ^
+== e0413
+e0413.rana:2:4: type error [E0413]: invalid type expression
+  f: (has inspect) Num,
+     ^
 == e0419
 e0419.rana:2:6: type error [E0419]: the type `L` is defined twice in the same namespace
   type L: | L,
@@ -484,6 +488,10 @@ e0468.rana:5:1: type error [E0468]: `inspect`: the type `_a -> Text` is ambiguou
 e0470.rana:3:1: type error [E0470]: `f`: the implementation `Pair a Num -> Num` overlaps with the implementation `Pair Num a -> Num` (see the reference section on coherence)
   f @(Pair a Num): \x. 2,
   ^
+== e0471
+e0471.rana:3:1: type error [E0471]: a declaration of a name with per-type implementations needs a hole like `_a`
+  f: K _a -> Num,
+  ^
 == e0491
 e0491.rana:2:16: type error [E0491]: `Foo` in the pattern is not a constructor
   main: case 1 | Foo -> 1,
@@ -495,6 +503,10 @@ e0497.rana:3:7: type error [E0497]: `case` does not handle the case `A _ _`
 == e0501
 e0501.rana:1:1: type error [E0501]: the type of the constructor `Cons` has 2 constructors, so the pattern can fail to match (use `case`)
   ([a ..b]): [1],
+  ^
+== e0504
+e0504.rana:2:1: type error [E0504]: a list pattern can fail to match, so it cannot destructure (use `case`)
+  ([..r x]): [1],
   ^
 == e0505
 e0505.rana:1:1: type error [E0505]: `e` is declared with a hole, so write its implementations as `e @Type: ...`
@@ -516,6 +528,10 @@ e0531.rana:1:1: type error [E0531]: the right side of this destructuring refers 
 e0533.rana:1:4: type error [E0533]: the first argument of `Eff` is an effect row, like `{Io}` or `{(Fail e) ..r}`
   f: Eff Num Num -> Num,
      ^
+== e0534
+e0534.rana:2:15: type error [E0534]: write an effect name in an effect row
+  f: Eff {((Num -> Num) Num)} Num,
+                ^
 == e0535
 e0535.rana:1:9: type error [E0535]: `Num` is a type, not an effect (an effect row holds effects such as `Io` and `Fail e`)
   f: Eff {Num} Num -> Num,

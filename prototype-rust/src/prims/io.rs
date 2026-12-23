@@ -2,7 +2,8 @@
 
 use crate::heap::Id;
 use crate::machine::{fail, unsupported, Error, Frame, Host, Machine, Step, Val};
-use crate::{console::Console, path, text};
+use crate::console::{reason, Console};
+use crate::{path, text};
 use std::io::ErrorKind;
 
 /// A failure of the system.
@@ -17,10 +18,7 @@ impl Sys {
         match e.kind() {
             ErrorKind::NotFound | ErrorKind::NotADirectory => Sys::NotFound,
             ErrorKind::PermissionDenied => Sys::Denied,
-            _ => {
-                let text = e.to_string();
-                Sys::Other(format!("{path}: {}", text.split(" (os error").next().unwrap()))
-            }
+            _ => Sys::Other(format!("{path}: {}", reason(&e))),
         }
     }
 }

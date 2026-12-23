@@ -4,6 +4,7 @@ use crate::files::{self, folder_of};
 use crate::output::{eprintln, print, println};
 use crate::{refuse, Done, Stop};
 use rana_machine::cases::Case;
+use rana_machine::console::reason;
 use rana_machine::driver::{self, Mode};
 use rana_machine::source::{Source, Sources};
 use rana_machine::{doc, fmt, project};
@@ -53,7 +54,7 @@ pub fn format(args: Vec<String>) -> Done {
             is_needed = true;
             println(&file);
         } else if let Err(e) = std::fs::write(&file, new) {
-            return Err(refuse("E0803", &format!("cannot write the file: {file}: {e}"), None));
+            return Err(refuse("E0803", &format!("cannot write the file: {file}: {}", reason(&e)), None));
         }
     }
     Ok(i32::from(is_needed))

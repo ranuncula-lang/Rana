@@ -15,7 +15,8 @@ here. A test whose result differs is in `prototype-rust/tests/different.txt`.
   the limit are accepted that the Scala version rejects with R0008. The message names the same number.
 - **`Url.decode`.** The message about an invalid `%` shows whole characters. The Scala version cuts the text after three
   UTF-16 units, so half of an emoji becomes `?`.
-- **Messages of the system.** The reason in E0803 (a file cannot be read) is that of the operating system, not of Java.
+- **Messages of the system.** The reason in E0803 (a file cannot be read or written) is that of the operating system. It
+  is the same as in the Scala version for the usual reasons.
 - **`extern`: messages.** The reason why a module is not valid (E0705) and why a function failed (R0008) are in the words
   of what runs the module: wasmi for the command, the browser itself on a page. The codes are the same.
 - **`extern`: the version of the format.** The checker reads `ranuncula_abi_version` from the module without running it.
@@ -28,3 +29,24 @@ here. A test whose result differs is in `prototype-rust/tests/different.txt`.
 ## Corrections
 
 (None yet.)
+
+## Error numbers that no source gives
+
+The tests of both versions have an example for every number that a source can give. The Scala version has code for these
+21 numbers too, but no source reaches it, because an earlier step reports the problem or because the case cannot happen:
+
+| Number | Why |
+| --- | --- |
+| E0401 E0409 E0430 E0442 E0443 | They are about `%n`, which the lexer rejects with E0114 since `%n` is no longer part of the language. |
+| E0408 | Retired in 0.2.0. Only a list of the REPL still names it. |
+| E0264 E0449 | A lowercase name with a `.` is never one token, so the parser stops at the `.` (E0262, E0123, E0125). For `A.b` it gives E0268 or E0283. |
+| E0358 | The parser reports an empty `do { }` with E0272. |
+| E0411 | The parser only makes `->` with a type on both sides (else E0262). |
+| E0439 | The parser only makes constructors with a name (else E0291 or E0298). |
+| E0454 | The same namespace twice is E0611 or E0613 in files, E0363 in a namespace and E0616 for `Main`. |
+| E0511 E0514 E0516 E0519 | The parser checks the form of `#record(` and `#copy(` (E0262, E0276, E0277). |
+| E0555 | The parser only accepts names after `has` (else E0389 or E0262). |
+| E0428 | A hole is a new type variable when it is compared with the type after `@`, and that type has no variables of its own, so they always match. |
+| E0467 | Two implementations that match the same type overlap, which E0469 or E0470 reports where they are written. |
+| E0498 | One value is compared with the arms of a `case`, so the missing case always has one pattern: E0497 or E0549. |
+| E0541 | The effects of an entry end with a type variable or with nothing: E0533 rejects all else. A variable becomes "no more effects". |

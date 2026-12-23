@@ -16,11 +16,14 @@ type Written = Result<(), WriteError>;
 pub fn write(mut to: impl Write, stream: &'static str, bytes: &[u8]) -> Written {
     to.write_all(bytes).and_then(|()| to.flush()).map_err(|e| match e.kind() {
         ErrorKind::BrokenPipe => WriteError::BrokenPipe,
-        _ => {
-            let msg = e.to_string();
-            WriteError::Other { stream, msg: msg.split(" (os error").next().unwrap_or(&msg).to_string() }
-        }
+        _ => WriteError::Other { stream, msg: reason(&e) },
     })
+}
+
+/// Why the system did not do something, without the number that Rust adds.
+pub fn reason(e: &std::io::Error) -> String {
+    let text = e.to_string();
+    text.split(" (os error").next().unwrap_or(&text).to_string()
 }
 
 #[derive(Default)]

@@ -1,0 +1,4 @@
+project { entry: Main.main, },
+f: (has inspect) Num,
+f: 1,
+main: 1,

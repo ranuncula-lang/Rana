@@ -1,6 +1,7 @@
 //! Reads the sources of a program and the libraries of its `project { }`, and finds its namespaces.
 
 use crate::check::types::Name;
+use crate::console::reason;
 use crate::diag::{Error, Kind, Pos, Warning};
 use crate::path;
 use crate::source::{Source, Sources};
@@ -169,7 +170,7 @@ impl Reader<'_> {
         }
         let mut texts = Vec::new();
         for file in files_in(&full, ".rana") {
-            let bytes = std::fs::read(&file).or_else(|e| fail("E0803", *pos, format!("cannot read the file: {e}")))?;
+            let bytes = std::fs::read(&file).or_else(|e| fail("E0803", *pos, format!("cannot read the file: {}", reason(&e))))?;
             let text = decode(&file, &bytes, self.sources)?;
             texts.push((file, text));
         }

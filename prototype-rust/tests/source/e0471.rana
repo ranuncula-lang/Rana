@@ -1,0 +1,4 @@
+project { entry: Main.main, },
+alias K a: Num,
+f: K _a -> Num,
+main: 1,
