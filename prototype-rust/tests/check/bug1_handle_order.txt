@@ -1,2 +1,0 @@
-rana-check-result 2
-error	R0999	runtime error	internal error: `later` is not inferred yet

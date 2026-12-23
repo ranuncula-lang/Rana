@@ -32,6 +32,8 @@ These are mistakes of the Scala version. Each has a test in `prototype-rust/test
 
 - **A list with one range.** `[[1 .. 3]]` is a list that contains a list, `[[1 2]]`. The Scala version drops the outer
   list and gives `[1 2]`.
+- **Definitions that only a `handle` uses.** A definition without a type annotation can use another one that comes later,
+  also inside `handle`. The Scala version stops with R0999.
 
 ## Error numbers that no source gives
 

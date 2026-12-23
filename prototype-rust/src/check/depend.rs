@@ -7,16 +7,24 @@ use super::types::Name;
 use crate::nest;
 
 /// The names in an expression that are not bound inside it, the last one first.
-///
-/// The names inside a `handle` are not found, as in the Scala version.
 pub fn free_names(e: &Expr) -> Vec<Name> {
-    let mut walk = Walk { bound: Vec::new(), found: Vec::new() };
+    names(e, true)
+}
+
+/// The names in an expression without those in a `handle`, which is a computation: a definition can use itself there.
+pub fn names_outside_handles(e: &Expr) -> Vec<Name> {
+    names(e, false)
+}
+
+fn names(e: &Expr, in_handles: bool) -> Vec<Name> {
+    let mut walk = Walk { in_handles, bound: Vec::new(), found: Vec::new() };
     walk.expr(e);
     walk.found.reverse();
     walk.found
 }
 
 struct Walk {
+    in_handles: bool,
     bound: Vec<Name>,
     found: Vec<Name>,
 }
@@ -66,6 +74,10 @@ impl Walk {
                 self.expr(value);
                 self.inside(pattern_names(std::slice::from_ref(pattern)), |w| w.expr(body));
             }
+            ExprKind::Handle(computation, arms) if self.in_handles => {
+                self.expr(computation);
+                arms.iter().for_each(|a| self.expr(&a.function));
+            }
             ExprKind::Lit(_) | ExprKind::Handle(..) => (),
         }
     }
@@ -91,7 +103,7 @@ pub fn check_cycle(name: &Name, value: &Expr, pos: Pos) -> Checked<()> {
         ExprKind::Lambda(..) | ExprKind::CaseLambda(..) => true,
         ExprKind::App(f, _) if f.as_var().is_some_and(|n| makes_value(n)) => true,
         // names bound by a destructuring: the error is that of the right side of the destructuring
-        _ => free_names(value).iter().any(|n| after("#d", n).is_some()),
+        _ => names_outside_handles(value).iter().any(|n| after("#d", n).is_some()),
     };
     match is_value {
         true => Ok(()),

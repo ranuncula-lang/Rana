@@ -1,0 +1,12 @@
+;; expect: 2 7 hi
+project { entry: Main.main, },
+effect Tick {
+  tick: Num -> Num,
+},
+main: Io.println "\(use 1) \(ticks 3) \(shown "hi")",
+use: \x. Eff.run (handle (pure x) | pure y -> later y),
+later: \z. + z 1,
+ticks: \n. Eff.run (handle (both n) | pure y -> y | Tick.tick k -> resume (later k)),
+both: \n. do { a <- Tick.tick n, b <- Tick.tick (- n 1), pure (+ a b), },
+shown: \x. Eff.run (handle (pure x) | pure y -> polymorphic y),
+polymorphic: \x. x,

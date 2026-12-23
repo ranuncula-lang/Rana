@@ -3,7 +3,7 @@
 use super::annotate::{is_sum, type_params, Alias, AliasState, NamedType};
 use super::core::*;
 use super::define::{Annotated, Plain};
-use super::depend::{check_cycle, free_names, groups, is_cycle};
+use super::depend::{check_cycle, free_names, groups, is_cycle, names_outside_handles};
 use super::names::*;
 use super::select::Deferrable;
 use super::state::*;
@@ -497,7 +497,7 @@ impl Checker {
                 let found = self.lookup(get, p.space?, n)?;
                 index.get(&(Some(found.space), &found.item)).copied()
             };
-            free_names(&p.value).iter().filter_map(used).collect()
+            names_outside_handles(&p.value).iter().filter_map(used).collect()
         };
         for group in groups(all.len(), uses) {
             if is_cycle(&group, uses) {

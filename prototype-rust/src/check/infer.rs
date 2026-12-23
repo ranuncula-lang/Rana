@@ -2,7 +2,7 @@
 
 use super::annotate::with_types_after_at;
 use super::core::*;
-use super::depend::{check_cycle, free_names, groups, is_cycle};
+use super::depend::{check_cycle, groups, is_cycle, names_outside_handles};
 use super::hints::{foreign_word, removed_name};
 use super::late::{Coercion, DoBind};
 use super::names::*;
@@ -477,7 +477,7 @@ impl Checker {
     /// Bindings on a cycle are checked at the end of the definition.
     fn note_cycles(&mut self, defs: &[LocalDef]) {
         let uses = |i: usize| -> Vec<usize> {
-            let names = free_names(&defs[i].value);
+            let names = names_outside_handles(&defs[i].value);
             names.iter().filter_map(|n| defs.iter().position(|d| d.name == *n)).collect()
         };
         for group in groups(defs.len(), uses) {
