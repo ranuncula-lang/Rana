@@ -45,6 +45,12 @@ impl Source {
         self.chars()[start..].iter().take_while(|c| **c != '\n').collect()
     }
 
+    /// A line by its number, which counts from 1.
+    pub fn line(&self, number: usize) -> String {
+        let mut lines = self.chars().split(|c| *c == '\n');
+        lines.nth(number - 1).unwrap_or_default().iter().collect()
+    }
+
     pub fn slice(&self, start: usize, end: usize) -> String {
         self.chars()[start..end].iter().collect()
     }

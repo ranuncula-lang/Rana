@@ -549,6 +549,16 @@ impl Checker {
         report
     }
 
+    /// The type of a value of the prelude.
+    pub fn type_text(&mut self, name: &str) -> Option<String> {
+        match self.values.get(name)?.clone() {
+            Entry::Def(def) => Some(self.show_scheme(&def.scheme)),
+            Entry::Annotated(scheme) => Some(self.show_scheme(&scheme)),
+            Entry::Group(g) => Some(self.types.show(self.groups[g].ty)),
+            _ => None,
+        }
+    }
+
     /// A type, and the implementations that a definition needs, for `rana check`.
     fn show_scheme(&mut self, scheme: &Scheme) -> String {
         let (ty, needs) = self.show_needs(scheme);

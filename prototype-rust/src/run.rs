@@ -29,7 +29,10 @@ pub fn run(p: &Program, mut m: Machine, tests: bool) -> Outcome {
         (result, code)
     };
     m.consoles.truncate(1);
-    m.consoles[0].flush();
+    let (result, code) = match m.consoles[0].flush() {
+        Err(e) if !matches!(result, Err(Error::Write(_))) => (Err(Error::Write(e)), 3),
+        _ => (result, code),
+    };
     Outcome { result, code, machine: m }
 }
 
@@ -115,6 +118,7 @@ pub fn capture_sources(prelude: &Prelude, case: &Case, args: Vec<String>, input:
         return Answer { text: format!("output {}", loaded.report()), warnings, ..Answer::default() };
     };
     let mut machine = Machine::new(&program, check_gc > 0);
+    machine.set_max_memory(1 << 30);
     if check_gc > 0 {
         machine.set_check_interval(check_gc);
     }

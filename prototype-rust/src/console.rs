@@ -1,6 +1,27 @@
 //! Standard input and output of a program: the real ones, or texts in memory (tests, `Test.run-io`, wasm).
 
-use std::io::{BufRead, Read, Write};
+use std::io::{BufRead, ErrorKind, Read, Write};
+
+/// Why standard output or standard error could not be written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WriteError {
+    /// The reader is gone, which ends the program without a message.
+    BrokenPipe,
+    Other { stream: &'static str, msg: String },
+}
+
+type Written = Result<(), WriteError>;
+
+/// Write to one of the real streams.
+pub fn write(mut to: impl Write, stream: &'static str, bytes: &[u8]) -> Written {
+    to.write_all(bytes).and_then(|()| to.flush()).map_err(|e| match e.kind() {
+        ErrorKind::BrokenPipe => WriteError::BrokenPipe,
+        _ => {
+            let msg = e.to_string();
+            WriteError::Other { stream, msg: msg.split(" (os error").next().unwrap_or(&msg).to_string() }
+        }
+    })
+}
 
 #[derive(Default)]
 pub struct Console {
@@ -19,21 +40,22 @@ impl Console {
         Console { input: Some(input), captured: Some(String::new()), quiet, waiting: Vec::new() }
     }
 
-    pub fn out(&mut self, s: &str) {
+    pub fn out(&mut self, s: &str) -> Written {
         match &mut self.captured {
             Some(t) => t.push_str(s),
             None => {
                 self.waiting.extend_from_slice(s.as_bytes());
                 if self.waiting.len() >= 8192 {
-                    self.flush();
+                    self.flush()?;
                 }
             }
         }
+        Ok(())
     }
 
-    pub fn err(&mut self, s: &str) {
+    pub fn err(&mut self, s: &str) -> Written {
         if self.quiet {
-            return;
+            return Ok(());
         }
         match &mut self.captured {
             Some(t) => {
@@ -41,20 +63,19 @@ impl Console {
                 t.push_str(s);
             }
             None => {
-                self.flush();
-                eprint!("{s}");
+                self.flush()?;
+                write(std::io::stderr(), "standard error", s.as_bytes())?;
             }
         }
+        Ok(())
     }
 
-    pub fn flush(&mut self) {
-        let mut out = std::io::stdout();
-        let _ = out.write_all(&self.waiting).and_then(|()| out.flush());
-        self.waiting.clear();
+    pub fn flush(&mut self) -> Written {
+        write(std::io::stdout(), "standard output", &std::mem::take(&mut self.waiting))
     }
 
     /// A line with its line break, or `None` at the end.
-    pub fn read_line(&mut self) -> Option<Vec<u8>> {
+    pub fn read_line(&mut self) -> Result<Option<Vec<u8>>, WriteError> {
         let mut line = Vec::new();
         match &mut self.input {
             Some(input) => {
@@ -62,22 +83,22 @@ impl Console {
                 line.extend(input.drain(..n));
             }
             None => {
-                self.flush();
+                self.flush()?;
                 let _ = std::io::stdin().lock().read_until(b'\n', &mut line);
             }
         }
-        if line.is_empty() { None } else { Some(line) }
+        Ok(if line.is_empty() { None } else { Some(line) })
     }
 
-    pub fn read_all(&mut self) -> Vec<u8> {
-        match &mut self.input {
+    pub fn read_all(&mut self) -> Result<Vec<u8>, WriteError> {
+        Ok(match &mut self.input {
             Some(input) => std::mem::take(input),
             None => {
-                self.flush();
+                self.flush()?;
                 let mut all = Vec::new();
                 let _ = std::io::stdin().lock().read_to_end(&mut all);
                 all
             }
-        }
+        })
     }
 }

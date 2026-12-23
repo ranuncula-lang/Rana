@@ -16,6 +16,10 @@ const fn io(name: &'static str, ty: &'static str, arity: u32) -> Builtin {
     Builtin { name, ty, arity, is_io: true }
 }
 
+pub fn all() -> impl Iterator<Item = &'static Builtin> {
+    TABLE.iter()
+}
+
 /// By name.
 pub fn find(name: &str) -> Option<&'static Builtin> {
     TABLE.binary_search_by(|b| b.name.cmp(name)).ok().map(|i| &TABLE[i])

@@ -39,6 +39,8 @@ pub(crate) struct State {
     todo: Vec<Id>,
     live: usize,
     limit: usize,
+    /// The words of the runs that were found since the last collection. Runs that are too short do not count.
+    found: usize,
     pub(crate) factor: f64,
     /// The checking mode: collect before every allocation, or before each `check`th. 0: off.
     pub(crate) check: u32,
@@ -50,7 +52,7 @@ pub(crate) struct State {
 impl State {
     pub(crate) fn new(check: bool) -> Self {
         let limit = if check { CHECK_STEP } else { MIN_LIMIT };
-        State { marks: vec![0], todo: Vec::new(), live: 0, limit, factor: FACTOR, check: check as u32, wait: 1, stats: Stats::default() }
+        State { marks: vec![0], todo: Vec::new(), live: 0, limit, found: 0, factor: FACTOR, check: check as u32, wait: 1, stats: Stats::default() }
     }
 }
 
@@ -133,11 +135,26 @@ impl Heap {
         }
     }
 
-    pub fn finish(&mut self, start: Start) {
+    /// `most`: how many bytes the program may use, and `used`: how many of them are not in the heap. Returns whether
+    /// what is alive fits.
+    pub fn finish(&mut self, start: Start, most: usize, used: usize) -> bool {
         // start again at the beginning of the heap
         self.next = 1;
         self.run_end = 1;
+        let room = most.saturating_sub(used) / 8;
+        let fits = self.gc.live <= room;
         self.gc.limit = self.gc.limit.max((self.gc.factor * self.gc.live as f64) as usize);
+        if fits {
+            // an eighth more than allowed, so that collections stay rare when nearly everything is used
+            let extra = most / 8 / 8;
+            let mut limit = room.max(self.gc.live + extra);
+            if self.gc.found < extra / 2 {
+                // the free words are in runs that are too short
+                limit = limit.max(self.words.len() + extra);
+            }
+            self.gc.limit = self.gc.limit.min(limit);
+        }
+        self.gc.found = 0;
         if self.checking() {
             let mut pos = 1;
             while let Some((from, to)) = self.free_run(pos) {
@@ -153,6 +170,7 @@ impl Heap {
         }
         #[cfg(target_arch = "wasm32")]
         let () = start;
+        fits
     }
 
     // ---------------- sweep ----------------
@@ -187,6 +205,7 @@ impl Heap {
             self.next = from;
             self.run_end = to;
             if to - from >= size {
+                self.gc.found += to - from;
                 return true;
             }
         }
@@ -202,6 +221,7 @@ impl Heap {
         self.gc.marks.resize(new / 64 + 1, 0);
         self.next = old;
         self.run_end = new;
+        self.gc.found += new - old;
         true
     }
 

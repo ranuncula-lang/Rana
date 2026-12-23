@@ -123,12 +123,22 @@ pub fn is_one_atom(text: &str) -> bool {
 }
 
 /// Where reading starts: after a byte order mark and a line `#!`.
-fn start_offset(chars: &[char]) -> usize {
+pub fn start_offset(chars: &[char]) -> usize {
     let start = usize::from(chars.first() == Some(&'\u{feff}'));
     match &chars[start..] {
         ['#', '!', ..] => chars.iter().position(|c| *c == '\n').unwrap_or(chars.len()),
         _ => start,
     }
+}
+
+pub fn starts_with_shebang(chars: &[char]) -> bool {
+    matches!(chars, ['#', '!', ..] | ['\u{feff}', '#', '!', ..])
+}
+
+/// Where the string that starts at `start` ends, in a source without a syntax error.
+pub fn string_end(source: &Source, start: usize) -> usize {
+    let mut lexer = Lexer { chars: source.chars(), source: 0, internal: false, any_name: false };
+    lexer.string(start).map_or(source.len(), |(end, _)| end)
 }
 
 /// Characters that look like a space but are not allowed as one.
@@ -137,7 +147,7 @@ fn is_unicode_space(c: char) -> bool {
         | '\u{202f}' | '\u{205f}' | '\u{3000}')
 }
 
-fn ends_word(c: char) -> bool {
+pub fn ends_word(c: char) -> bool {
     matches!(c, ' ' | '\t' | '\n' | '\r' | '(' | ')' | '[' | ']' | '{' | '}' | '"' | ';' | ',' | ':' | '\\' | '@')
         || is_unicode_space(c)
 }

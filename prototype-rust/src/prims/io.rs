@@ -66,36 +66,36 @@ impl Machine {
 
 pub fn print(m: &mut Machine) -> Step {
     let s = m.s(0)?;
-    m.console().out(&s);
+    m.console().out(&s)?;
     m.give_unit()
 }
 
 pub fn println(m: &mut Machine) -> Step {
     let s = m.s(0)? + "\n";
-    m.console().out(&s);
+    m.console().out(&s)?;
     m.give_unit()
 }
 
 pub fn eprint(m: &mut Machine) -> Step {
     let s = m.s(0)?;
-    m.console().err(&s);
+    m.console().err(&s)?;
     m.give_unit()
 }
 
 pub fn eprintln(m: &mut Machine) -> Step {
     let s = m.s(0)? + "\n";
-    m.console().err(&s);
+    m.console().err(&s)?;
     m.give_unit()
 }
 
 pub fn trace(m: &mut Machine) -> Step {
     let s = m.s(0)? + "\n";
-    m.console().err(&s);
+    m.console().err(&s)?;
     m.force_arg(1)
 }
 
 pub fn read_line(m: &mut Machine) -> Step {
-    let Some(mut line) = m.console().read_line() else { return m.give_maybe(None) };
+    let Some(mut line) = m.console().read_line()? else { return m.give_maybe(None) };
     if line.ends_with(b"\n") {
         line.pop();
         if line.ends_with(b"\r") {
@@ -107,12 +107,12 @@ pub fn read_line(m: &mut Machine) -> Step {
 }
 
 pub fn read_all(m: &mut Machine) -> Step {
-    let all = m.console().read_all();
+    let all = m.console().read_all()?;
     m.give_text(&String::from_utf8_lossy(&all))
 }
 
 pub fn read_all_bytes(m: &mut Machine) -> Step {
-    let all = m.console().read_all();
+    let all = m.console().read_all()?;
     m.give_bytes(&all)
 }
 
@@ -132,7 +132,7 @@ pub fn exit(m: &mut Machine) -> Step {
 /// A `Fail` that nothing handled reached the entry.
 pub fn entry_failed(m: &mut Machine) -> Step {
     let s = format!("failed: {}\n", m.s(0)?);
-    m.console().err(&s);
+    m.console().err(&s)?;
     Err(Box::new(Error::Exit(1)))
 }
 
@@ -244,9 +244,9 @@ pub fn is_dir(m: &mut Machine) -> Step {
 }
 
 pub fn current_dir(m: &mut Machine) -> Step {
-    match std::env::current_dir().map(|p| p.into_os_string().into_string()) {
-        Ok(Ok(p)) => m.give_text(&p),
-        _ => unsupported("Io.current-dir on this host"),
+    match std::env::current_dir() {
+        Ok(p) => m.give_text(&p.to_string_lossy()),
+        Err(_) => unsupported("Io.current-dir on this host"),
     }
 }
 
@@ -288,7 +288,7 @@ pub fn env(m: &mut Machine) -> Step {
 pub fn run(m: &mut Machine) -> Step {
     use std::process::{Command, Stdio};
     let (prog, args, input) = (m.s(0)?, m.list_of_texts(1)?, m.s(2)?);
-    m.console().flush();
+    m.console().flush()?;
     let mut command = Command::new(&prog);
     command.args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let mut child = match command.spawn() {
@@ -369,7 +369,7 @@ mod clock {
 
     pub fn sleep(m: &mut Machine) -> Step {
         let ms = u64::try_from(m.q(0)?.trunc().max(0.into())).unwrap_or(u64::MAX);
-        m.console().flush();
+        m.console().flush()?;
         std::thread::sleep(Duration::from_millis(ms));
         m.give_unit()
     }

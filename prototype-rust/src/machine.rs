@@ -11,6 +11,7 @@
 
 use crate::code::{Code, CodeId, List, Lit, Program};
 use crate::console::Console;
+use crate::console::WriteError;
 use crate::heap::{kind, Heap, Id, MAX_SLOTS};
 use crate::library;
 use crate::num::Q;
@@ -29,6 +30,14 @@ pub enum Error {
     Exit(i32),
     /// The program used a built-in that this prototype does not have.
     Unsupported(String),
+    /// What the program wrote could not be written.
+    Write(WriteError),
+}
+
+impl From<WriteError> for Box<Error> {
+    fn from(e: WriteError) -> Self {
+        Box::new(Error::Write(e))
+    }
 }
 
 impl Error {
@@ -46,6 +55,10 @@ impl fmt::Display for Error {
             Error::Run(code, msg) => write!(f, "runtime error [{code}]: {}", prims::show::safe(msg)),
             Error::Exit(n) => write!(f, "exit {n}"),
             Error::Unsupported(what) => write!(f, "not supported by this prototype: {what}"),
+            Error::Write(WriteError::BrokenPipe) => Ok(()),
+            Error::Write(WriteError::Other { stream, msg }) => {
+                write!(f, "runtime error [R0017]: cannot write to {stream}: {msg}")
+            }
         }
     }
 }
@@ -212,6 +225,10 @@ pub struct Machine {
     /// The built-in that is running.
     pub(crate) prim: u16,
     max_stack: usize,
+    /// How many bytes the program may use for its values and its stack.
+    max_memory: usize,
+    /// The last collection found more than that.
+    is_full: bool,
 
     /// Standard input and output; `Test.run-io` puts its own on top.
     pub consoles: Vec<Console>,
@@ -252,6 +269,8 @@ impl Machine {
             tmp: Vec::new(),
             prim: 0,
             max_stack: 0,
+            max_memory: usize::MAX,
+            is_full: false,
             consoles: vec![Console::default()],
             program_args: Vec::new(),
         };
@@ -408,6 +427,11 @@ impl Machine {
         loop {
             match self.run_steps() {
                 Ok(()) if self.stack.is_empty() && self.mode == Mode::Return => return Ok(()),
+                Ok(()) if self.is_full => {
+                    self.is_full = false;
+                    self.unwind();
+                    return fail("out of memory").map_err(|e| *e);
+                }
                 Ok(()) => {}
                 Err(e) => {
                     self.unwind();
@@ -443,6 +467,11 @@ impl Machine {
 
     fn lits_prim(&mut self, prim: usize) -> Id {
         self.alloc(kind::PRIM, prim as u32, 0)
+    }
+
+    /// End the program with R0001 when it needs more than this many bytes for its values and its stack.
+    pub fn set_max_memory(&mut self, bytes: usize) {
+        self.max_memory = bytes;
     }
 
     /// The heap may grow to this many times what the last collection found alive.
@@ -575,7 +604,9 @@ impl Machine {
                 self.heap.mark_from(id);
             }
         }
-        self.heap.finish(start);
+        let stack = self.stack.len() * size_of::<Frame>();
+        // `finish` starts the program's error, where a built-in or a step cannot be in the middle of its work
+        self.is_full = !self.heap.finish(start, self.max_memory, stack);
     }
 
     #[inline(always)]
@@ -1119,9 +1150,9 @@ impl Machine {
         Ok(Val::Obj(id))
     }
 
-    /// An error if an object cannot have this many slots.
+    /// An error if an object cannot have this many slots, or if the memory is used up.
     pub(crate) fn check_room(&self, slots: usize) -> Step {
-        if slots > MAX_SLOTS { fail("out of memory") } else { Ok(()) }
+        if slots > MAX_SLOTS || slots > self.max_memory / 8 || self.is_full { fail("out of memory") } else { Ok(()) }
     }
 
     #[inline(always)]

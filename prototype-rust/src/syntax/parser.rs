@@ -82,7 +82,13 @@ fn check_bangs(tokens: &[Token]) -> Parsed<()> {
 /// The items of a source. `internal`: names can be written as in the prelude.
 pub fn parse(tokens: &[Token], types: &TypeNames, sources: &Sources, internal: bool) -> Parsed<Vec<Item>> {
     check_bangs(tokens)?;
-    Parser { tokens, next: 0, types, sources, internal }.source()
+    Parser { tokens, next: 0, types, sources, internal }.source(false)
+}
+
+/// The items of an input of `rana -e`, which can be expressions.
+pub fn parse_input(tokens: &[Token], types: &TypeNames, sources: &Sources) -> Parsed<Vec<Item>> {
+    check_bangs(tokens)?;
+    Parser { tokens, next: 0, types, sources, internal: false }.source(true)
 }
 
 /// A type alone, as in the table of the built-ins.
@@ -238,7 +244,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn source(&mut self) -> Parsed<Vec<Item>> {
+    fn source(&mut self, with_expressions: bool) -> Parsed<Vec<Item>> {
         let mut items = Vec::new();
         loop {
             self.no_extra_comma()?;
@@ -251,7 +257,7 @@ impl<'a> Parser<'a> {
             }
             no_bracket(self)?;
             items.push(self.with_comma_hint(|p| {
-                let item = p.item(false)?;
+                let item = p.item(with_expressions)?;
                 no_bracket(p)?;
                 p.expect_comma()?;
                 Ok(item)

@@ -3,22 +3,58 @@
 //! With the environment variable RANA_PHASES, the time of each phase goes to standard error.
 #![forbid(unsafe_code)]
 
+mod files;
+mod memory;
+mod output;
+mod tools;
+
+use output::{eprintln, print, println};
 use rana_machine::cases::Case;
-use rana_machine::diag::Error;
-use rana_machine::driver::{self, Failed, Mode};
-use rana_machine::machine::Machine;
-use rana_machine::project::{self, VERSION};
+use rana_machine::diag::{safe, Error, Warning};
+use rana_machine::driver::{self, Failed, Loaded, Mode, Prelude};
+use rana_machine::machine::{self, Machine};
+use rana_machine::once::{self, Input};
+use rana_machine::project::VERSION;
 use rana_machine::source::Sources;
 use rana_machine::{nest, run};
 use std::process::exit;
 use std::time::Instant;
 
-const USAGE: &str = "usage: rana [run|check|test] [FILE | DIR] [ARG...]
-       rana [run|check|test] -- ARG...
+const USAGE: &str = "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]
+       rana fmt [--check] [FILE...]
+       rana doc [--prelude] [--with-private] [FILE...]
        rana --version";
 
 /// What the Scala version has and this one does not.
-const LEFT_OUT: [&str; 6] = ["fmt", "repl", "doc", "lsp", "serve", "bundle"];
+const LEFT_OUT: [&str; 4] = ["repl", "lsp", "serve", "bundle"];
+
+/// The command ends with this exit code. The messages are written already.
+pub struct Stop(i32);
+
+type Done = Result<i32, Stop>;
+
+impl Stop {
+    fn error(e: &Error, sources: &Sources) -> Stop {
+        eprintln(&e.render(sources));
+        Stop(2)
+    }
+
+    fn failed(Failed { error, warnings, .. }: &Failed, sources: &Sources) -> Stop {
+        show_warnings(warnings, sources);
+        Stop::error(error, sources)
+    }
+}
+
+/// An error of the command line.
+fn refuse(code: &str, msg: &str, usage: Option<&str>) -> Stop {
+    eprintln(&format!("error [{code}]: {}", safe(msg, false)));
+    usage.into_iter().for_each(eprintln);
+    Stop(2)
+}
+
+fn show_warnings(warnings: &[Warning], sources: &Sources) {
+    warnings.iter().for_each(|w| eprintln(&w.render(sources)));
+}
 
 /// Prints the time since the last phase, if RANA_PHASES is set.
 struct Phases {
@@ -29,7 +65,7 @@ struct Phases {
 impl Phases {
     fn end(&mut self, name: &str) {
         if self.shown {
-            eprintln!("rana: {name} {:.2} ms", self.last.elapsed().as_secs_f64() * 1e3);
+            eprintln(&format!("rana: {name} {:.2} ms", self.last.elapsed().as_secs_f64() * 1e3));
         }
         self.last = Instant::now();
     }
@@ -38,23 +74,23 @@ impl Phases {
 fn main() {
     let phases = Phases { last: Instant::now(), shown: std::env::var_os("RANA_PHASES").is_some() };
     let args = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
-    let run = std::thread::Builder::new().stack_size(nest::STACK).spawn(move || command(args, phases));
+    let command = move || command(args, phases).unwrap_or_else(|Stop(code)| code);
+    let run = std::thread::Builder::new().stack_size(nest::STACK).spawn(command);
     exit(run.expect("a thread").join().unwrap_or(3));
 }
 
-fn refuse(code: &str, msg: &str) -> i32 {
-    eprintln!("error [{code}]: {msg}");
-    2
-}
-
-fn command(mut args: Vec<String>, mut phases: Phases) -> i32 {
+fn command(mut args: Vec<String>, phases: Phases) -> Done {
     let mode = match args.first().map(String::as_str) {
         Some("--version") if args.len() == 1 => {
             let language = VERSION.rsplit_once('.').map_or(VERSION, |(short, _)| short);
-            println!("rana {VERSION} (Ranuncula {language} Beta)");
-            return 0;
+            println(&format!("rana {VERSION} (Ranuncula {language} Beta)"));
+            return Ok(0);
         }
-        Some(name) if LEFT_OUT.contains(&name) => return refuse("E0801", &format!("`rana {name}` is not in this prototype")),
+        Some("fmt") => return tools::format(args.split_off(1)),
+        Some("doc") => return tools::document(args.split_off(1)),
+        Some(name) if LEFT_OUT.contains(&name) => {
+            return Err(refuse("E0801", &format!("`rana {name}` is not in this prototype"), None))
+        }
         Some("run") => Some(Mode::Run),
         Some("check") => Some(Mode::Check),
         Some("test") => Some(Mode::Test),
@@ -63,108 +99,110 @@ fn command(mut args: Vec<String>, mut phases: Phases) -> i32 {
     if mode.is_some() {
         args.remove(0);
     }
-    let target = match args.first().map(String::as_str) {
-        Some("-h" | "--help") => {
-            println!("{USAGE}");
-            return 0;
-        }
+    let mode = mode.unwrap_or(Mode::Run);
+    let mut max_memory = None;
+    while args.len() >= 2 && args[0] == "--max-memory" {
+        max_memory = Some(memory::from_option(&args[1])?);
+        args.drain(..2);
+    }
+    let first = args.first().map(String::as_str);
+    if let Some("-h" | "--help") = first {
+        println(USAGE);
+        return Ok(0);
+    }
+    let is_input = first == Some("-e") && args.len() >= 2;
+    let max_memory = match max_memory {
+        Some(size) => size,
+        // the variable is only checked where the limit is used
+        None if mode == Mode::Check && !is_input => usize::MAX,
+        None => memory::default()?,
+    };
+    if is_input {
+        let input = args.remove(1);
+        args.remove(0);
+        return run_input(&input, mode, Run { args, max_memory, phases });
+    }
+    let target = match first {
         Some("--") => {
             args.remove(0);
             None
         }
         Some(option) if option.starts_with('-') && option != "-" => {
-            let code = refuse("E0801", &format!("unknown option: {option}"));
-            eprintln!("{USAGE}");
-            return code;
+            return Err(refuse("E0801", &format!("unknown option: {option}"), Some(USAGE)));
         }
         Some(_) => Some(args.remove(0)),
         None => None,
     };
-    let mut sources = driver::sources();
-    let case = match read(target.as_deref(), &mut sources) {
-        Ok((texts, base)) => Case { texts, base, mode: mode.unwrap_or(Mode::Run) },
-        Err(code) => return code,
-    };
-    phases.end("reading the files");
-    let prelude = rana_prelude::prelude();
-    phases.end("reading the prelude");
-    match execute(&prelude, &case, args, &mut sources, &mut phases) {
-        Ok(code) => code,
-        Err(Failed { error, warnings }) => {
-            warnings.iter().for_each(|w| eprintln!("{}", w.render(&sources)));
-            eprintln!("{}", error.render(&sources));
-            2
-        }
-    }
+    run_program(target.as_deref(), mode, Run { args, max_memory, phases })
 }
 
-type Texts = Vec<(String, String)>;
-
-/// The sources of a file or a folder with their names, and the folder where the paths in them start.
-fn read(target: Option<&str>, sources: &mut Sources) -> Result<(Texts, String), i32> {
-    let target = target.unwrap_or(".");
-    let is_folder = std::path::Path::new(target).is_dir();
-    if let Some(warning) = project::old_extension(target, is_folder) {
-        eprintln!("{warning}");
-    }
-    let files = if is_folder { project::files_in(target, ".rana") } else { vec![target.to_string()] };
-    let mut texts = Vec::new();
-    for file in files {
-        let bytes = std::fs::read(&file).map_err(|e| {
-            let reason = match e.kind() {
-                std::io::ErrorKind::NotFound => "No such file or directory".to_string(),
-                std::io::ErrorKind::PermissionDenied => "Permission denied".to_string(),
-                _ => e.to_string(),
-            };
-            refuse("E0803", &format!("cannot read the file: {file}: {reason}"))
-        })?;
-        let text = project::decode(&file, &bytes, sources).map_err(|e| {
-            eprintln!("{}", e.render(sources));
-            2
-        })?;
-        texts.push((file, text));
-    }
-    if texts.is_empty() {
-        let code = refuse("E0804", "no .rana files to load");
-        eprintln!("{USAGE}");
-        return Err(code);
-    }
-    let folder = std::path::Path::new(target).parent().and_then(|p| p.to_str()).filter(|p| !p.is_empty());
-    let base = if is_folder { target } else { folder.unwrap_or(".") };
-    Ok((texts, base.to_string()))
-}
-
-fn execute(
-    prelude: &driver::Prelude,
-    case: &Case,
+/// How a program is run.
+struct Run {
     args: Vec<String>,
-    sources: &mut Sources,
-    phases: &mut Phases,
-) -> Result<i32, Failed> {
-    let loaded = prelude.load_with(case, sources, || phases.end("parsing"))?;
-    phases.end("checking");
-    let show_warnings = |sources: &Sources| loaded.warnings.iter().for_each(|w| eprintln!("{}", w.render(sources)));
-    if case.mode == Mode::Check {
-        show_warnings(sources);
-        println!("{}", loaded.report());
+    max_memory: usize,
+    phases: Phases,
+}
+
+fn run_program(target: Option<&str>, mode: Mode, mut run: Run) -> Done {
+    let mut sources = driver::sources();
+    let (texts, base) = files::read_program(target, &mut sources)?;
+    run.phases.end("reading the files");
+    let prelude = rana_prelude::prelude();
+    run.phases.end("reading the prelude");
+    let loaded = prelude.load_with(&Case { texts, base, mode }, &mut sources, || run.phases.end("parsing"));
+    let loaded = loaded.map_err(|f| Stop::failed(&f, &sources))?;
+    run.phases.end("checking");
+    if mode == Mode::Check {
+        show_warnings(&loaded.warnings, &sources);
+        println(&loaded.report());
         return Ok(0);
     }
-    let program = prelude.compile(&loaded).map_err(|error: Error| Failed { error, warnings: loaded.warnings.clone() })?;
-    phases.end("compiling");
-    let mut machine = Machine::new(&program, false);
-    machine.program_args = args;
-    let is_test = case.mode == Mode::Test;
-    let run::Outcome { result, code, .. } = run::run(&program, machine, is_test);
-    phases.end("running");
-    match result {
-        Ok(text) => {
-            show_warnings(sources);
-            if is_test || program.inspect.is_some() {
-                println!("{text}");
-            }
-        }
-        Err(rana_machine::machine::Error::Exit(_)) => (),
-        Err(e) => eprintln!("{e}"),
+    run.execute(&prelude, loaded, mode, &sources)
+}
+
+/// `-e SOURCE`
+fn run_input(input: &str, mode: Mode, run: Run) -> Done {
+    let mut sources = driver::sources();
+    let prelude = rana_prelude::prelude();
+    if mode == Mode::Test {
+        let (loaded, warnings) = once::read_tests(&prelude, input, &mut sources).map_err(|f| Stop::failed(&f, &sources))?;
+        show_warnings(&warnings, &sources);
+        return run.execute(&prelude, loaded, Mode::Test, &sources);
     }
-    Ok(code)
+    match once::read(&prelude, input, &mut sources).map_err(|f| Stop::failed(&f, &sources))? {
+        Input::Answer { text, warnings } => {
+            show_warnings(&warnings, &sources);
+            print(&text);
+            Ok(0)
+        }
+        Input::Run(loaded) => run.execute(&prelude, *loaded, Mode::Run, &sources),
+    }
+}
+
+impl Run {
+    /// Runs the entry or the tests of a checked program.
+    fn execute(mut self, prelude: &Prelude, loaded: Loaded, mode: Mode, sources: &Sources) -> Done {
+        let program = prelude.compile(&loaded).map_err(|e| {
+            show_warnings(&loaded.warnings, sources);
+            Stop::error(&e, sources)
+        })?;
+        self.phases.end("compiling");
+        let mut machine = Machine::new(&program, false);
+        machine.program_args = self.args;
+        machine.set_max_memory(self.max_memory);
+        let is_test = mode == Mode::Test;
+        let run::Outcome { result, code, .. } = run::run(&program, machine, is_test);
+        self.phases.end("running");
+        match result {
+            Ok(text) => {
+                show_warnings(&loaded.warnings, sources);
+                if is_test || program.inspect.is_some() {
+                    println(&text);
+                }
+            }
+            Err(machine::Error::Exit(_) | machine::Error::Write(rana_machine::console::WriteError::BrokenPipe)) => (),
+            Err(e) => eprintln(&e.to_string()),
+        }
+        Ok(code)
+    }
 }

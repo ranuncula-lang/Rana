@@ -67,7 +67,7 @@ pub struct Warning {
 }
 
 /// Text from a program, safe for a terminal: control characters are written as escape sequences.
-fn safe(s: &str, keep_tabs: bool) -> String {
+pub fn safe(s: &str, keep_tabs: bool) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {

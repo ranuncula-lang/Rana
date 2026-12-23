@@ -1,0 +1,2 @@
+# Tests whose result is not that of the Scala version, and the result. docs/rust-differences.md says why.
+x_recursion_limit.rana error runtime error [R0001]: out of memory

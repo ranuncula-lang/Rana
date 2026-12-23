@@ -116,7 +116,7 @@ fn marking_a_long_chain_needs_no_stack() {
         }
         let start = h.begin();
         h.mark_from(last);
-        h.finish(start);
+        h.finish(start, usize::MAX, 0);
         assert_eq!(h.stats().marked_words, 3_000_000);
     };
     std::thread::Builder::new().stack_size(64 * 1024).spawn(mark).unwrap().join().unwrap();

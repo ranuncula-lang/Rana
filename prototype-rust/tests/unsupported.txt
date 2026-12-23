@@ -24,4 +24,3 @@ v26_d3_dealloc.rana #extern:0
 v26_d4_num_extra_bytes.rana #extern:0
 v32_a1_run_io_extern.rana #extern:0
 x_http_send_fail_text.rana Http.send
-x_recursion_limit.rana a limit of the memory

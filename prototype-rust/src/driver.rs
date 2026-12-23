@@ -56,6 +56,18 @@ pub struct Failed {
     pub warnings: Vec<Warning>,
 }
 
+impl Failed {
+    /// Whether the error has the note about a right side that was read as a type annotation.
+    pub fn has_hint(&self) -> bool {
+        self.error.notes.iter().any(|n| n.msg.contains(HINT))
+    }
+}
+
+const HINT: &str = "is read as a type annotation, because its right side starts with a type name";
+
+/// The errors that such a right side can cause.
+pub const HINTED: [&str; 6] = ["E0296", "E0451", "E0407", "E0262", "E0408", "E0409"];
+
 impl From<Error> for Failed {
     fn from(error: Error) -> Self {
         Failed { error, warnings: Vec::new() }
@@ -122,8 +134,7 @@ impl Prelude {
         let first = sources.len();
         self.load_once(case, sources, parsed).map_err(|mut failed| {
             let e = &mut failed.error;
-            let is_suspect = ["E0296", "E0451", "E0407", "E0262", "E0408", "E0409"].contains(&e.code);
-            if let Some(pos) = e.pos.filter(|_| is_suspect) {
+            if let Some(pos) = e.pos.filter(|_| HINTED.contains(&e.code)) {
                 e.notes.extend(self.annotation_hint(case, sources, first, pos));
             }
             failed
@@ -188,7 +199,7 @@ impl Prelude {
         if shown.chars().count() > 40 {
             shown = shown.chars().take(37).chain("...".chars()).collect();
         }
-        let msg = format!("`{bound}: {shown}` is read as a type annotation, because its right side starts with a type name; if it is meant as a value, wrap the right side in parentheses: `{bound}: ({shown})`");
+        let msg = format!("`{bound}: {shown}` {HINT}; if it is meant as a value, wrap the right side in parentheses: `{bound}: ({shown})`");
         Some(Note { pos: tokens[binding].pos, msg })
     }
 }

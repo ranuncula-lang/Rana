@@ -46,6 +46,16 @@ pub fn read(texts: &[(String, String)], base: &str, sources: &mut Sources) -> Re
     reader.read(texts, base)
 }
 
+/// The items of one source without the others: the types that it defines decide how its right sides are read.
+pub fn parse_alone(sources: &Sources, number: usize, internal: bool) -> Read<Vec<Item>> {
+    crate::nest::start();
+    let tokens = lexer::tokens(sources.get(number), number, internal)?;
+    let mut types = parser::TypeNames::default();
+    types.collect(&tokens);
+    let items = parser::parse(&tokens, &types, sources, internal);
+    crate::nest::check().and(items)
+}
+
 /// The tokens of a file.
 struct File {
     name: String,
