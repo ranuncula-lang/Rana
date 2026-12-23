@@ -3,6 +3,7 @@
 # THIRD-PARTY-NOTICES.txt. A tag with a pre-release part (v0.12.0-rc.1) makes a pre-release.
 # The browser files have the names of the OCaml rana's release (rana.js, rana_web.js, code-*.wasm),
 # so the playground fetches them unchanged; there is no regex.wasm, as the standard regex extension is built in.
+# The release does not wait for macOS: its bundle is added afterwards, if its tests pass.
 # Tags that do not start with v (draft/...) make no release.
 name: ci
 
@@ -105,57 +106,18 @@ jobs:
     needs: test
     strategy:
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 25
-      # the dependencies of sbt, one cache per job and machine (the test job also needs those of Scala.js); the
-      # key names the build files without ** (hashFiles would walk the whole tree)
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/coursier
-            ~/Library/Caches/Coursier
-            ~/.ivy2/cache
-            ~/.sbt
-          key: sbt-deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', 'project/*.scala') }}
-          restore-keys: sbt-deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
-      # sbt 1.x: the disk cache of sbt 2 is not used
-      - uses: sbt/setup-sbt@v1
-        with:
-          disk-cache: false
-      - name: Check the tag against the version
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          v=$(sed -n 's/^  val version = "\(.*\)"$/\1/p' rana/shared/src/main/scala/rana/Driver.scala)
-          if [ "v$v" != "$GITHUB_REF_NAME" ]; then echo "tag $GITHUB_REF_NAME, but Driver.scala has $v" >&2; exit 1; fi
-      - uses: actions/download-artifact@v4
-        with:
-          name: workers-runtime
-          path: target/workers-runtime
-      - name: Bundle
-        run: tools/dist-jvm.sh --release
-      # unpacked elsewhere, as a user would; the AOT cache must load there (AOTMode=on stops otherwise)
-      - name: Check the bundle
-        run: |
-          mkdir -p "$RUNNER_TEMP/inst"
-          tar -C "$RUNNER_TEMP/inst" -xzf dist/rana-*.tar.gz
-          r=$(echo "$RUNNER_TEMP"/inst/rana-*)
-          "$r/bin/rana" --version
-          JAVA_TOOL_OPTIONS=-XX:AOTMode=on "$r/bin/rana" --version
-          RANA_JVM="$r/bin/rana" RANA_TARGETS=jvm tools/test-programs.sh
-          if [ "$(uname -s)" = Linux ]; then RANA_JVM="$r/bin/rana" tools/test-wasi.sh; fi
-          RANA_JVM="$r/bin/rana" tools/test-http.sh
-          RANA_JVM="$r/bin/rana" tools/test-serve.sh
-          "$r/bin/rana" bundle --target workers --out "$RUNNER_TEMP/worker" tests/serve/hello.rana
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rana-bundle-${{ matrix.os }}
-          path: dist/rana-*.tar.gz
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    uses: ./.github/workflows/bundle.yml
+    with:
+      os: ${{ matrix.os }}
+
+  # apart from the others: the release does not wait for macOS, and goes on if this fails or is cancelled
+  bundle-macos:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: test
+    uses: ./.github/workflows/bundle.yml
+    with:
+      os: macos-15
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -172,9 +134,26 @@ jobs:
         with:
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
-            assets/rana-*.tar.gz
+            assets/rana-*-linux-*.tar.gz
             assets/rana.js
             assets/rana_web.js
             assets/code-*.wasm
             assets/LICENSE
             assets/THIRD-PARTY-NOTICES.txt
+
+  # adds the bundle for macOS to the release, only if it was built and tested from the same commit
+  release-macos:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [release, bundle-macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rana-bundle-macos-15
+          path: assets
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: assets/rana-*-macos-*.tar.gz

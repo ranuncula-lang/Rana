@@ -1,8 +1,11 @@
-# The Rust version (prototype-rust): build and tests on the systems that Rana is released for.
+# The Rust version (prototype-rust): build and tests on Linux (x86_64, arm64) and in wasm on every push; also on macOS
+# when it is started by hand and on a tag v<version>.
 name: rust
 
 on:
   push:
+    branches: ["**"]
+    tags: ["v*"]
     paths: ["prototype-rust/**", "stdext/**", "tests/**", "tools/**", "rana/shared/src/main/rana/**", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
@@ -10,7 +13,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: rust-${{ github.ref }}
+  # a push does not cancel a run that was started by hand
+  group: rust-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
@@ -26,7 +30,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        os: >-
+          ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+          && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]' || '["ubuntu-24.04", "ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

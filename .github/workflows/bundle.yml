@@ -1,0 +1,66 @@
+# Builds the bundle for one system and tests it there. It is uploaded only if the tests pass. Called by ci.yml.
+name: bundle
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bundle:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      # the dependencies of sbt, one cache per job and machine (the test job also needs those of Scala.js); the
+      # key names the build files without ** (hashFiles would walk the whole tree)
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/coursier
+            ~/Library/Caches/Coursier
+            ~/.ivy2/cache
+            ~/.sbt
+          key: sbt-deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', 'project/*.scala') }}
+          restore-keys: sbt-deps-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-
+      # sbt 1.x: the disk cache of sbt 2 is not used
+      - uses: sbt/setup-sbt@v1
+        with:
+          disk-cache: false
+      - name: Check the tag against the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(sed -n 's/^  val version = "\(.*\)"$/\1/p' rana/shared/src/main/scala/rana/Driver.scala)
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then echo "tag $GITHUB_REF_NAME, but Driver.scala has $v" >&2; exit 1; fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: workers-runtime
+          path: target/workers-runtime
+      - name: Bundle
+        run: tools/dist-jvm.sh --release
+      # unpacked elsewhere, as a user would; the AOT cache must load there (AOTMode=on stops otherwise)
+      - name: Check the bundle
+        run: |
+          mkdir -p "$RUNNER_TEMP/inst"
+          tar -C "$RUNNER_TEMP/inst" -xzf dist/rana-*.tar.gz
+          r=$(echo "$RUNNER_TEMP"/inst/rana-*)
+          "$r/bin/rana" --version
+          JAVA_TOOL_OPTIONS=-XX:AOTMode=on "$r/bin/rana" --version
+          RANA_JVM="$r/bin/rana" RANA_TARGETS=jvm tools/test-programs.sh
+          if [ "$(uname -s)" = Linux ]; then RANA_JVM="$r/bin/rana" tools/test-wasi.sh; fi
+          RANA_JVM="$r/bin/rana" tools/test-http.sh
+          RANA_JVM="$r/bin/rana" tools/test-serve.sh
+          "$r/bin/rana" bundle --target workers --out "$RUNNER_TEMP/worker" tests/serve/hello.rana
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rana-bundle-${{ inputs.os }}
+          path: dist/rana-*.tar.gz
