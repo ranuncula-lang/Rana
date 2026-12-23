@@ -564,8 +564,7 @@ impl Checker {
         };
         let (ty, code) = self.infer(x)?;
         let (place, hole) = (self.fresh(), self.new_hole());
-        let depth = self.scope_depth();
-        self.current.coercions.push(Coercion { ty, place, hole, code, pos, depth, is_do_bind });
+        self.current.coercions.push(Coercion { ty, place, hole, code, pos, is_do_bind });
         Ok((place, Core::Hole(hole).into()))
     }
 

@@ -468,6 +468,10 @@ type error [E0457]: there is no entry to run (write `project { entry: Main.main,
 e0459.rana:1:18: type error [E0459]: type variables remain in the entry `Main.main`, so implementations cannot be selected (required: pure: Num -> _m Num)
   project { entry: Main.main, },
                    ^
+== e0462
+e0462.rana:2:7: type error [E0462]: resolving the implementation of `inspect` does not terminate (the type required by the implementation is not smaller than the original type)
+  main: inspect [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],
+        ^
 == e0463
 e0463.rana:3:8: type error [E0463]: no implementation of `Main.f` matches the type `a -> Num` (it matches none of the implementation types)
   g: \x. f x,

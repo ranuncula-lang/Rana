@@ -477,11 +477,6 @@ impl Checker {
         self.current.bound.contains_key(name)
     }
 
-    /// How many lambdas and groups of bindings are around the current place.
-    pub fn scope_depth(&self) -> usize {
-        self.current.scope.len()
-    }
-
     // ---- code ----
 
     pub fn new_local(&mut self) -> LocalId {

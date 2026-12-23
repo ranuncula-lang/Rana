@@ -34,6 +34,8 @@ These are mistakes of the Scala version. Each has a test in `prototype-rust/test
   list and gives `[1 2]`.
 - **Definitions that only a `handle` uses.** A definition without a type annotation can use another one that comes later,
   also inside `handle`. The Scala version stops with R0999.
+- **A value of the type `(has ...)` inside many blocks or lambdas.** The Scala version counts them as if each needed an
+  implementation, and gives E0462 for more than about 64. A type that is nested as deeply can be converted too.
 
 ## Error numbers that no source gives
 

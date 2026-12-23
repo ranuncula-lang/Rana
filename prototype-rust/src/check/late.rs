@@ -32,15 +32,7 @@ pub struct Coercion {
     pub hole: HoleId,
     pub code: CoreRef,
     pub pos: Pos,
-    pub depth: usize,
     pub is_do_bind: bool,
-}
-
-/// Where a value is converted, for the errors and the placeholders made there.
-#[derive(Clone, Copy)]
-struct Site {
-    pos: Pos,
-    depth: usize,
 }
 
 impl Checker {
@@ -118,7 +110,6 @@ impl Checker {
 
     pub fn finish_coercions(&mut self) -> Checked<()> {
         for c in std::mem::take(&mut self.current.coercions) {
-            let site = Site { pos: c.pos, depth: c.depth };
             let (mut ty, mut code) = (c.ty, c.code);
             if c.is_do_bind && self.result_value(ty).is_some() {
                 if self.head_is_unknown(c.place) {
@@ -136,7 +127,7 @@ impl Checker {
                     code = Core::apply(Core::Global(from_result.slot.clone(), c.pos), vec![code], c.pos);
                 }
             }
-            let converted = self.coerce(ty, c.place, code, site)?;
+            let converted = self.coerce(ty, c.place, code, c.pos)?;
             self.fill(c.hole, converted);
         }
         Ok(())
@@ -150,10 +141,10 @@ impl Checker {
     }
 
     /// The code that turns a value of the type `from` into one of the type `to`.
-    fn coerce(&mut self, from: TypeId, to: TypeId, code: CoreRef, site: Site) -> Checked<CoreRef> {
+    fn coerce(&mut self, from: TypeId, to: TypeId, code: CoreRef, pos: Pos) -> Checked<CoreRef> {
         let _level = nest::level()?;
         if !self.has_inside(to) || self.types.is_var(from) {
-            self.flow_at(to, from, site.pos, DOES_NOT_FIT)?;
+            self.flow_at(to, from, pos, DOES_NOT_FIT)?;
             return Ok(code);
         }
         if self.types.same(from, to) {
@@ -161,19 +152,19 @@ impl Checker {
         }
         match (self.types.view(from), self.types.view(to)) {
             (Type::Con(d1, _), Type::Con(d2, _)) if self.is_has_type(d1) && self.is_has_type(d2) => {
-                self.narrow(d1, d2, code, site)
+                self.narrow(d1, d2, code, pos)
             }
-            (_, Type::Con(d, _)) if self.is_has_type(d) => self.pack(from, d, code, site),
+            (_, Type::Con(d, _)) if self.is_has_type(d) => self.pack(from, d, code, pos),
             (Type::Con(d1, _), Type::Con(d2, _)) if d1 == d2 => match self.conversion_inside(d1, from, to) {
-                Some((helper, ty)) => self.coerce_inside(&helper, ty, from, to, code, site),
-                None => self.flow_at(to, from, site.pos, DOES_NOT_FIT).map(|_| code),
+                Some((helper, ty)) => self.coerce_inside(&helper, ty, from, to, code, pos),
+                None => self.flow_at(to, from, pos, DOES_NOT_FIT).map(|_| code),
             },
-            _ => self.flow_at(to, from, site.pos, DOES_NOT_FIT).map(|_| code),
+            _ => self.flow_at(to, from, pos, DOES_NOT_FIT).map(|_| code),
         }
     }
 
     /// From `(has a b c)` to `(has c a)`.
-    fn narrow(&mut self, from: DeclId, to: DeclId, code: CoreRef, site: Site) -> Checked<CoreRef> {
+    fn narrow(&mut self, from: DeclId, to: DeclId, code: CoreRef, pos: Pos) -> Checked<CoreRef> {
         let available = self.has_groups(from);
         let mut fields = Vec::new();
         for g in self.has_groups(to) {
@@ -182,15 +173,15 @@ impl Checker {
                 None => {
                     let [from, to] = [from, to].map(|d| &self.types.decls[d].name);
                     let name = &self.groups[g].name;
-                    return fail("E0559", site.pos, format!("a value of the type `{from}` cannot be used as `{to}`: it has no `{name}`"));
+                    return fail("E0559", pos, format!("a value of the type `{from}` cannot be used as `{to}`: it has no `{name}`"));
                 }
             }
         }
-        Ok(Core::prim(format!("#has-narrow:{}", fields.join(",")), vec![code], site.pos))
+        Ok(Core::prim(format!("#has-narrow:{}", fields.join(",")), vec![code], pos))
     }
 
     /// A value with its implementations.
-    fn pack(&mut self, from: TypeId, to: DeclId, code: CoreRef, site: Site) -> Checked<CoreRef> {
+    fn pack(&mut self, from: TypeId, to: DeclId, code: CoreRef, pos: Pos) -> Checked<CoreRef> {
         let mut fields = vec![code];
         for g in self.has_groups(to) {
             let declared = self.groups[g].ty;
@@ -199,12 +190,12 @@ impl Checker {
                 let var = instance.var(hole).expect("a hole of the declaration");
                 self.unify_fitting(var, from)?;
             }
-            let p = self.new_placeholder(Some(g), instance.ty, site.pos, site.depth);
+            let p = self.new_placeholder(Some(g), instance.ty, pos, 0);
             self.placeholders[p].packing = Some(Packing { has: to, value: from });
             self.current.pending.push(p);
             fields.push(self.hole_of(p));
         }
-        Ok(Core::prim(format!("#has-pack:{}", fields.len()), fields, site.pos))
+        Ok(Core::prim(format!("#has-pack:{}", fields.len()), fields, pos))
     }
 
     /// The function of the prelude that converts the values inside a type, with its type if the declared one does not
@@ -277,21 +268,20 @@ impl Checker {
         from: TypeId,
         to: TypeId,
         code: CoreRef,
-        site: Site,
+        pos: Pos,
     ) -> Checked<CoreRef> {
         let (params, result) = self.types.split_function(helper_type);
         let Some((value, conversions)) = params.split_last() else { unreachable!("a conversion takes a value") };
-        self.flow_at(*value, from, site.pos, DOES_NOT_FIT)?;
-        self.flow_at(result, to, site.pos, DOES_NOT_FIT)?;
+        self.flow_at(*value, from, pos, DOES_NOT_FIT)?;
+        self.flow_at(result, to, pos, DOES_NOT_FIT)?;
         let mut args = Vec::new();
         for c in conversions {
             let Type::Fun(a, b) = self.types.view(*c) else { unreachable!("a conversion is a function") };
             let x = self.new_local();
-            let inside = Site { depth: site.depth + 1, ..site };
-            let body = self.coerce(a, b, Core::Local(x, site.pos).into(), inside)?;
+            let body = self.coerce(a, b, Core::Local(x, pos).into(), pos)?;
             args.push(Core::Lam(vec![x], body).into());
         }
         args.push(code);
-        Ok(Core::apply(Core::Global(helper.slot.clone(), site.pos), args, site.pos))
+        Ok(Core::apply(Core::Global(helper.slot.clone(), pos), args, pos))
     }
 }
