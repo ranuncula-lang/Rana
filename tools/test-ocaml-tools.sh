@@ -13,9 +13,9 @@ mkdir -p "$work/bin" "$work/build" "$work/docs"
 cp -R "$root/tests" "$work/tests"
 cp -R "$root/examples" "$work/examples"
 cp "$root/docs/tutorial.md" "$root/docs/reference.typ" "$work/docs/"
-# the version markers of the tests ({VERSION}: rana's version, {LANGUAGE_VERSION}: Major.Minor), from Driver.version
-version=$(sed -n 's/^ *val version = "\([^"]*\)".*/\1/p' "$root/rana/shared/src/main/scala/rana/Driver.scala")
-[ -n "$version" ] || { echo "no version in Driver.scala" >&2; exit 1; }
+# the version markers of the tests ({VERSION}: rana's version, {LANGUAGE_VERSION}: Major.Minor), from the rana that is tested
+version=$("$rana" --version | sed -n '1s/^rana \([^ ]*\).*/\1/p')
+[ -n "$version" ] || { echo "no version in the output of $rana --version" >&2; exit 1; }
 langver=$(echo "${version%%-*}" | cut -d. -f1-2)
 grep -rlF -e '{VERSION}' -e '{LANGUAGE_VERSION}' "$work/tests" | while IFS= read -r f; do
   sed -i.bak -e "s/{VERSION}/$version/g" -e "s/{LANGUAGE_VERSION}/$langver/g" "$f" && rm -f "$f.bak"

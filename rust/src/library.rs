@@ -38,7 +38,7 @@ const TEXT: &str = "
   (True (#best c o y t))
   (False (#best c o b t))))))
 
-(List.sort-by (!c *xs) (#sort c (#singletons xs)))
+(List.sort-by (!c *xs) (case (#sort-at-once c xs) (Some s s) (None (#sort c (#singletons xs)))))
 (#sort (c runs) (case runs (Nil Nil) (Cons r t (case t (Nil r) (else (#sort c (#merge-runs c Nil runs)))))))
 (#merge-runs (c a runs) (case runs (Nil (#reverse Nil a)) (Cons x t (case t
   (Nil (#reverse Nil (Cons x a)))
@@ -57,6 +57,9 @@ const TEXT: &str = "
   (Lt (#balance j w (#insert join c k v l) r))
   (Eq (case join (None (#node k v l r)) (Some f (#node k (f v w) l r))))
   (Gt (#balance j w l (#insert join c k v r)))))))
+(#put (join c k v t) (case join
+  (None (seq u (#insert-at-once c k v t) (case u (Tip (#insert join c k v t)) (else u))))
+  (Some f (#insert join c k v t))))
 (#remove (c k t) (case t (Tip t) (Node j w l r (case (c k j)
   (Lt (#balance j w (#remove c k l) r))
   (Eq (#glue l r))
@@ -72,10 +75,10 @@ const TEXT: &str = "
 
 (#Map.get (!c !k !t) (#find c k t))
 (#Map.has? (!c !k !t) (case (#find c k t) (None False) (Some v True)))
-(#Map.insert (!c !k v !t) (#insert None c k v t))
+(#Map.insert (!c !k v !t) (#put None c k v t))
 (#Map.insert-with (!c f !k v !t) (#insert (Some f) c k v t))
 (#Map.remove (!c !k !t) (#remove c k t))
-(#Map.update (!c f !k !t) (seq m (#find c k t) (case (f m) (None (#remove c k t)) (Some v (#insert None c k v t)))))
+(#Map.update (!c f !k !t) (seq m (#find c k t) (case (f m) (None (#remove c k t)) (Some v (#put None c k v t)))))
 (#Map.map (f !t) (#map-tree (fn (k v) (f v)) t))
 (#Map.map-with-key (f !t) (#map-tree f t))
 (#map-tree (f t) (case t (Tip t) (Node k v l r (#node k (f k v) (#map-tree f l) (#map-tree f r)))))
@@ -88,11 +91,11 @@ const TEXT: &str = "
 (#Map.from-list-with (!c f *xs) (#add-pairs (Some f) c xs #empty))
 (#Map.union-with (!c f !a !b) (#add-pairs (Some (fn (x y) (f y x))) c (Map.to-pairs b) a))
 (#add-pairs (join c xs t) (case xs (Nil t) (Cons x rest (case x (Pair k v
-  (force k (seq u (#insert join c k v t) (#add-pairs join c rest u))))))))
+  (force k (seq u (#put join c k v t) (#add-pairs join c rest u))))))))
 
 (#Set.from-list (!c *xs) (#add-keys c xs #empty))
-(#add-keys (c xs t) (case xs (Nil t) (Cons x rest (force x (seq u (#insert None c x Unit t) (#add-keys c rest u))))))
-(#Set.insert (!c !x !t) (#insert None c x Unit t))
+(#add-keys (c xs t) (case xs (Nil t) (Cons x rest (force x (seq u (#put None c x Unit t) (#add-keys c rest u))))))
+(#Set.insert (!c !x !t) (#put None c x Unit t))
 (#Set.remove (!c !x !t) (#remove c x t))
 (#Set.has? (!c !x !t) (#Map.has? c x t))
 (#Set.filter (!p !t) (#map-of-reversed (#keep (fn (k v) (p k)) Nil (Map.to-pairs t))))

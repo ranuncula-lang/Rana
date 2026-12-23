@@ -10,7 +10,7 @@ import concurrent.futures, os, re, shutil, subprocess, sys, tempfile
 
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
-from directives import VERSION, arguments, directives, standard_input
+from directives import LANGUAGE_VERSION, VERSION, arguments, directives, standard_input
 
 flags = [a for a in sys.argv[1:] if a.startswith("--")]
 rest = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -57,7 +57,7 @@ def problem(name):
 
 def result(name):
     """None if the test passes, else what is wrong."""
-    lines = [l.replace("{VERSION}", VERSION).replace("{LANGUAGE_VERSION}", VERSION.rsplit(".", 1)[0]) for l in directives(name)]
+    lines = [l.replace("{VERSION}", VERSION).replace("{LANGUAGE_VERSION}", LANGUAGE_VERSION) for l in directives(name)]
     args = [os.fsencode(a) if isinstance(a, str) else a for a in arguments(lines)]
     r = subprocess.run([runner, *flags, name, *args], input=standard_input(lines), capture_output=True, timeout=300)
     got = r.stdout.decode("utf-8", "replace").removesuffix("\n")

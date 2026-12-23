@@ -1,4 +1,4 @@
-# Builds the bundle for one system and tests it there. It is uploaded only if the tests pass. Called by ci.yml.
+# Builds the bundle of the Scala version for one system and tests it there. It is uploaded only if the tests pass. Called by ci.yml.
 name: bundle
 
 on:
@@ -36,11 +36,6 @@ jobs:
       - uses: sbt/setup-sbt@v1
         with:
           disk-cache: false
-      - name: Check the tag against the version
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          v=$(sed -n 's/^  val version = "\(.*\)"$/\1/p' rana/shared/src/main/scala/rana/Driver.scala)
-          if [ "v$v" != "$GITHUB_REF_NAME" ]; then echo "tag $GITHUB_REF_NAME, but Driver.scala has $v" >&2; exit 1; fi
       - uses: actions/download-artifact@v4
         with:
           name: workers-runtime

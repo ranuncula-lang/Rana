@@ -1,21 +1,15 @@
-# Tests on every push; on a tag v<version> (the version of Driver.scala), also the bundles for Linux (x86_64,
-# aarch64) and macOS (aarch64), and a GitHub release of the tag with the bundles, the browser files, LICENSE and
-# THIRD-PARTY-NOTICES.txt. A tag with a pre-release part (v0.12.0-rc.1) makes a pre-release.
-# The browser files have the names of the OCaml rana's release (rana.js, rana_web.js, code-*.wasm),
-# so the playground fetches them unchanged; there is no regex.wasm, as the standard regex extension is built in.
-# The release does not wait for macOS: its bundle is added afterwards, if its tests pass.
-# Tags that do not start with v (draft/...) make no release.
+# The Scala version: tests on every push. Started by hand, also its bundles for Linux (x86_64, aarch64) and macOS (aarch64).
+# Releases are made by rust.yml, from the Rust version. Those of 0.16 are made by the ci.yml of their branch.
 name: ci
 
 on:
   push:
     branches: ["**"]
-    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 # bash with pipefail
 defaults:
@@ -101,7 +95,7 @@ jobs:
           path: dist/browser/
 
   bundle:
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     # the Worker runtime (lib/workers) comes from the test job
     needs: test
     strategy:
@@ -111,49 +105,9 @@ jobs:
     with:
       os: ${{ matrix.os }}
 
-  # apart from the others: the release does not wait for macOS, and goes on if this fails or is cancelled
   bundle-macos:
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     needs: test
     uses: ./.github/workflows/bundle.yml
     with:
       os: macos-15
-
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, bundle]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: assets
-          merge-multiple: true
-      - run: ls -l assets
-      - name: Attach to release
-        uses: softprops/action-gh-release@v2
-        with:
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          files: |
-            assets/rana-*-linux-*.tar.gz
-            assets/rana.js
-            assets/rana_web.js
-            assets/code-*.wasm
-            assets/LICENSE
-            assets/THIRD-PARTY-NOTICES.txt
-
-  # adds the bundle for macOS to the release, only if it was built and tested from the same commit
-  release-macos:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [release, bundle-macos]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: rana-bundle-macos-15
-          path: assets
-      - name: Attach to release
-        uses: softprops/action-gh-release@v2
-        with:
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          fail_on_unmatched_files: true
-          files: assets/rana-*-macos-*.tar.gz

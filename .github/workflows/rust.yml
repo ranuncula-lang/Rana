@@ -1,21 +1,26 @@
-# The Rust version (rust/): build and tests on Linux (x86_64, arm64) and in wasm on every push; also on macOS
-# when it is started by hand and on a tag v<version>.
+# The Rust version (rust/): build and tests on Linux (x86_64, arm64) and in wasm on every push. On a tag v<version> (the
+# version of rust/src/project.rs), also a GitHub release of the tag with the archives for Linux, the files for pages,
+# LICENSE and THIRD-PARTY-NOTICES.txt (that of the files for pages; each archive has its own). A tag with a pre-release
+# part (v0.17.0-rc.1) makes a pre-release, which does not become the latest release.
+# macOS is built and tested only on a tag and when this is started by hand. The release does not wait for it: its archive
+# is added afterwards, if its tests pass.
+# Started by hand, everything runs but the last step of `release` and `release-macos`: nothing is published.
 name: rust
 
 on:
   push:
     branches: ["**"]
     tags: ["v*"]
-    paths: ["rust/**", "stdext/**", "tests/**", "tools/**", "rana/shared/src/main/rana/**", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "stdext/**", "tests/**", "tools/**", "browser/test/**", "rana/shared/src/main/rana/**", ".github/workflows/rust.yml", ".github/workflows/native.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  # a push does not cancel a run that was started by hand
+  # a push does not cancel a run that was started by hand, and nothing cancels a release
   group: rust-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
   TOOLCHAIN: 1.97.0
@@ -23,72 +28,29 @@ env:
 defaults:
   run:
     shell: bash
-    working-directory: rust
 
 jobs:
-  native:
+  linux:
     strategy:
       fail-fast: false
       matrix:
-        os: >-
-          ${{ fromJSON((startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
-          && '["ubuntu-24.04", "ubuntu-24.04-arm", "macos-15"]' || '["ubuntu-24.04", "ubuntu-24.04-arm"]') }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: rustup toolchain install $TOOLCHAIN --profile minimal --component clippy && rustup default $TOOLCHAIN
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            rust/target
-          key: rust-${{ matrix.os }}-${{ hashFiles('rust/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: rust-${{ matrix.os }}-
-      - name: Build
-        run: cargo build --release --locked --workspace --exclude rana-machine-wasm
-      - name: Lints
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - name: The Unicode tables are up to date
-        run: python3 tools/gen_unicode.py --check
-      - name: Rust tests
-        run: cargo test --locked --workspace
-      - name: Cases
-        run: python3 tools/run_cases.py target/release/rana-case
-      - name: Programs
-        run: RANA_JVM=$PWD/target/release/rana RANA_TARGETS=jvm ../tools/test-programs.sh
-      - name: Files, locales, memory and output of the platform
-        # macOS has no file names that are not valid UTF-8
-        if: runner.os == 'Linux'
-        run: RANA_JVM=$PWD/target/release/rana ../tools/test-platform.sh
-      - name: Programs that use up the memory
-        if: runner.os == 'Linux'
-        run: python3 tools/test-memory.py target/release/rana
-      # the OCaml rana's harnesses of tests/cli_test.ml, lsp_test.ml and adversarial_test.ml
-      - name: Install OCaml
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib
-      - name: Command line, REPL, language server, adversarial
-        if: runner.os == 'Linux'
-        run: RANA=$PWD/target/release/rana ../tools/test-ocaml-tools.sh
-      - name: Extensions with WASI
-        run: RANA_JVM=$PWD/target/release/rana ../tools/test-wasi.sh
-      - name: JSONTestSuite
-        run: JSON_TEST_SUITE=$RUNNER_TEMP/json RANA_JVM=$PWD/target/release/rana ../tools/test-json-suite.sh
-      - name: The time zone of the environment
-        run: |
-          test "$(TZ=Asia/Tokyo target/release/rana run ../tests/time/offset.rana)" = 540
-          test "$(TZ=Asia/Kolkata target/release/rana run ../tests/time/offset.rana)" = 330
-          test "$(TZ=UTC target/release/rana run ../tests/time/offset.rana)" = 0
-      # unpacked elsewhere, as a user would
-      - name: The archive for a release
-        run: |
-          tools/dist-native.sh "$RUNNER_TEMP/dist"
-          mkdir "$RUNNER_TEMP/inst"
-          tar -C "$RUNNER_TEMP/inst" -xzf "$RUNNER_TEMP"/dist/rana-*.tar.gz
-          RANA_JVM=$(echo "$RUNNER_TEMP"/inst/rana-*/bin/rana) RANA_TARGETS=jvm ../tools/test-programs.sh
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    uses: ./.github/workflows/native.yml
+    with:
+      os: ${{ matrix.os }}
+
+  # apart from the others: the release does not wait for macOS, and goes on if this fails or is cancelled
+  macos:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/native.yml
+    with:
+      os: macos-15
 
   wasm:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: rust
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install $TOOLCHAIN --profile minimal --target wasm32-unknown-unknown && rustup default $TOOLCHAIN
@@ -119,3 +81,77 @@ jobs:
           export NODE_PATH=$(npm root --global)
           tools/dist-browser.sh "$RUNNER_TEMP/browser"
           tools/test-browser.sh "$RUNNER_TEMP/browser"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rana-browser
+          path: ${{ runner.temp }}/browser/
+          if-no-files-found: error
+
+  # the packages of flake.nix. A release does not wait for them
+  nix:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [rana, rana-scala]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: test "$(nix run ".#$PACKAGE" -L -- -e '+ 1 2')" = 3
+        env:
+          PACKAGE: ${{ matrix.package }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [linux, wasm]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rana-{ubuntu-*,browser}
+          path: assets
+          merge-multiple: true
+      # the text of the version in CHANGELOG.md
+      - name: Everything is there
+        run: |
+          version=$(sed -n 's/^pub const VERSION: &str = "\(.*\)";$/\1/p' rust/src/project.rs)
+          (cd assets && ls -l "rana-$version-linux-x86_64.tar.gz" "rana-$version-linux-aarch64.tar.gz" \
+            rana.js rana_web.js code-*.wasm LICENSE THIRD-PARTY-NOTICES.txt)
+          (cd assets && sha256sum -- *) | tee SHA256SUMS && mv SHA256SUMS assets/
+          rust/tools/release-notes.sh "$version" | tee notes.md
+          test -s notes.md
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
+          body_path: notes.md
+          fail_on_unmatched_files: true
+          files: assets/*
+
+  # adds the archive for macOS to the release, only if it was built and tested from the same commit
+  release-macos:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: [release, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: rana-macos-15
+          path: assets
+      - run: ls -l assets/rana-*-macos-aarch64.tar.gz
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          make_latest: ${{ !contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: assets/rana-*-macos-*.tar.gz

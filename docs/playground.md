@@ -71,7 +71,7 @@ Measured with Node.js 24 on the same computer, against the files of release 0.16
 | First `run` | 52 ms | 32 ms |
 | Next `run` | 8.6 ms | 1.3 ms |
 
-Most programs run faster too. An exception is `List.sort` of 1,000,000 numbers: 6.6 s instead of 3.9 s.
+Most programs run faster too: `List.sort` of 1,000,000 numbers takes 1.1 s instead of 4.9 s. `Map.insert` of 300,000 numbers takes about 1 s in both.
 
 ## How to build the files
 

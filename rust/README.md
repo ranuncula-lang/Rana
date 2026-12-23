@@ -100,30 +100,30 @@ tools/dist-browser.sh ../dist/browser
   of the bundles of the Scala version. `bin/rana` is at the same place in it.
 - `dist-browser.sh` puts the files for pages into a folder, with the names that the playground fetches.
 - `notices.py` makes `THIRD-PARTY-NOTICES.txt` for each of them from the crates that are in it.
-- **On Linux, build on the oldest system that has to work.** The command needs the glibc that it was built with, or a later one:
-  built on Ubuntu 24.04, it does not start on Ubuntu 22.04.
+- On Linux the command is linked statically with glibc, so it runs on every distribution. This needs `libc.a` (in `libc6-dev` on
+  Debian and Ubuntu). `cargo build` alone makes a command that needs the glibc of the computer.
+- `test-container.sh ARCHIVE` runs an archive in containers of Alpine and Debian 10.
 - The version is `VERSION` in `src/project.rs`. The versions in the `Cargo.toml` files are not used.
+
+### Making a release
+
+1. Set `VERSION` in `src/project.rs`, and write a section `### <version>` in `../CHANGELOG.md`. It becomes the text of the release.
+2. Start the workflow `rust` by hand on the branch. It does all that a release does, macOS too, but publishes nothing.
+3. Push the tag `v<version>`. [rust.yml](../.github/workflows/rust.yml) tests everything again from that commit and publishes the
+   archives for Linux and the files for pages. The archive for macOS is added later, if its tests pass.
+
+A version with a `-`, such as `0.17.0-rc.1`, becomes a pre-release and leaves the latest release as it is.
 
 ## Taking the place of the Scala version
 
-Nothing of this is done yet. Each step leaves the repository in a state that works.
+Releases from 0.17.0-rc.1 on are made from this version. What is left:
 
-1. Decide about `Http`, `rana serve` and `rana bundle`: wait for them, or keep releasing the Scala version beside this one for
-   those who need them.
-2. In `.github/workflows/bundle.yml`, build with `rust/tools/dist-native.sh dist` instead of `tools/dist-jvm.sh --release`. Use
-   `ubuntu-22.04` and `ubuntu-22.04-arm` in `ci.yml`, for the glibc. Leave out the steps for Java, sbt, the AOT cache and the
-   Worker runtime. In "Check the bundle", keep `test-programs.sh` and `test-wasi.sh`, add `test-platform.sh`, and leave out
-   `test-http.sh`, `test-serve.sh` and `bundle` until those exist.
-3. Compare the tag with `VERSION` of `rust/src/project.rs` instead of `Driver.scala`. The tests of the repository take the version from
-   `Driver.scala` too (`tools/test-ocaml-tools.sh`, `browser/test/version.mjs`): change both files together as long as both exist.
-4. In `ci.yml`, make the browser files with `rust/tools/dist-browser.sh` and test them with `rust/tools/test-browser.sh`. Each archive
-   has its own `THIRD-PARTY-NOTICES.txt`; attach that of the browser files to the release.
-5. Let the release wait for the jobs of `rust.yml`.
-6. Make a release candidate, `v<version>-rc.1`. It is a pre-release, so no one gets it by accident. Try the archives on the systems
-   that have to work, macOS too, and the playground with the browser files.
-7. Release. To go back, set the workflows back and release the next version: the archives have the same names and places.
-8. Change `flake.nix` to build with `rustPlatform.buildRustPackage` and `rust/Cargo.lock`. It has to read the whole repository, because
-   the prelude and the licenses are outside of this folder.
-9. When no release needs the Scala version any more, move the prelude here and remove `rana/`, `web/` and the build with sbt.
+1. Decide about `Http`, `rana serve` and `rana bundle`: wait for them, or keep releasing 0.16 for those who need them. The
+   releases of 0.16 are made by the workflows of its own branch.
+2. Merge into `main`, change `../README.md` (the version, what an archive contains, how to build), and update the playground
+   ([docs/playground.md](../docs/playground.md)).
+3. The tests of the repository read the version of the Scala version from `Driver.scala`, and that of this one from the
+   command or from `RANA_VERSION` (`browser/test/version.mjs`).
+4. When no release needs the Scala version any more, move the prelude here and remove `rana/`, `web/` and the build with sbt.
    Before that, change what reads or writes files of the Scala version today: `../tools/gen_messages.py` (`docs/errors.md`) and
    `../tools/gen_unicode.py`, whose result `tools/gen_unicode.py` turns into `src/unicode.rs`.

@@ -6,6 +6,7 @@
 //! that make them put them in `tmp`. An object number read from a slot is resolved first (`child`, `items`), since
 //! a collection removes the `IND`s.
 
+mod at_once;
 pub(crate) mod io;
 mod data;
 mod json;
@@ -99,9 +100,11 @@ const TABLE: &[Row] = &[
     ("#singletons", "c", Pure, singletons),
     ("#prepend-reversed", "cw", Pure, prepend_reversed),
     ("#order-is?", "ww", Pure, |m| { let o = m.tag_of(0)? as i64 - 1; let r = m.q(1)?.trunc() == o.into(); m.give_bool(r) }),
-    ("#node", "llww", Pure, |m| { let t = m.node_of_args(false)?; m.give(Val::Obj(t)); Ok(()) }),
-    ("#balance", "llww", Pure, |m| { let t = m.node_of_args(true)?; m.give(Val::Obj(t)); Ok(()) }),
+    ("#node", "llww", Pure, |m| { let [k, v, l, r] = m.parts(m.args); let t = m.node(k, v, l, r)?; m.give(Val::Obj(t)); Ok(()) }),
+    ("#balance", "llww", Pure, |m| { let t = m.balanced(m.parts(m.args))?; m.give(Val::Obj(t)); Ok(()) }),
     ("#map-of-reversed", "e", Pure, map_of_reversed),
+    ("#insert-at-once", "wwlw", Pure, at_once::insert),
+    ("#sort-at-once", "wc", Pure, at_once::sort),
     // Num
     ("#Num.add", "ww", Pure, |m| num2(m, Q::add)),
     ("#Num.sub", "ww", Pure, |m| num2(m, Q::sub)),
@@ -1007,32 +1010,35 @@ impl Machine {
         Ok(self.keep(id))
     }
 
-    /// The node of the four arguments. `balance`: one of the subtrees may have become too large
-    /// (weight-balanced trees with delta 3 and ratio 2).
-    fn node_of_args(&mut self, balance: bool) -> Result<Id, Box<Error>> {
-        let part = |t: Id| [0, 1, 2, 3].map(|i| self.child(t, i));
-        let [k, v, l, r] = part(self.args);
+    /// The key, the value and the subtrees of a node, or four arguments.
+    fn parts(&self, t: Id) -> [Id; 4] {
+        [0, 1, 2, 3].map(|i| self.child(t, i))
+    }
+
+    /// A tree from its parts, one of whose subtrees may have become too large (weight-balanced trees with delta 3 and
+    /// ratio 2).
+    fn balanced(&mut self, [k, v, l, r]: [Id; 4]) -> Result<Id, Box<Error>> {
         let (sl, sr) = (self.size(l), self.size(r));
-        if !balance || sl + sr <= 1 || sr <= 3 * sl && sl <= 3 * sr {
+        if sl + sr <= 1 || sr <= 3 * sl && sl <= 3 * sr {
             return self.node(k, v, l, r);
         }
         if sr > sl {
-            let [rk, rv, rl, rr] = part(r);
+            let [rk, rv, rl, rr] = self.parts(r);
             if self.size(rl) < 2 * self.size(rr) {
                 let a = self.node(k, v, l, rl)?;
                 return self.node(rk, rv, a, rr);
             }
-            let [mk, mv, ml, mr] = part(rl);
+            let [mk, mv, ml, mr] = self.parts(rl);
             let a = self.node(k, v, l, ml)?;
             let b = self.node(rk, rv, mr, rr)?;
             self.node(mk, mv, a, b)
         } else {
-            let [lk, lv, ll, lr] = part(l);
+            let [lk, lv, ll, lr] = self.parts(l);
             if self.size(lr) < 2 * self.size(ll) {
                 let a = self.node(k, v, lr, r)?;
                 return self.node(lk, lv, ll, a);
             }
-            let [mk, mv, ml, mr] = part(lr);
+            let [mk, mv, ml, mr] = self.parts(lr);
             let a = self.node(lk, lv, ll, ml)?;
             let b = self.node(k, v, mr, r)?;
             self.node(mk, mv, a, b)

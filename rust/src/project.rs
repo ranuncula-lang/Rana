@@ -11,11 +11,16 @@ use crate::syntax::lexer::{self, Token};
 use crate::syntax::{fail, parser};
 use std::collections::{HashMap, HashSet};
 
-pub const VERSION: &str = "0.16.2";
+pub const VERSION: &str = "0.17.0-rc.1";
 
-/// The version of the language.
+/// The first two numbers of the version: that of the language.
+pub fn language_version() -> &'static str {
+    VERSION.match_indices('.').nth(1).map_or(VERSION, |(end, _)| &VERSION[..end])
+}
+
+/// The name of the language with its version.
 pub fn language() -> String {
-    format!("Ranuncula {} Beta", VERSION.rsplit_once('.').map_or(VERSION, |(short, _)| short))
+    format!("Ranuncula {} Beta", language_version())
 }
 
 type Read<T> = Result<T, Error>;

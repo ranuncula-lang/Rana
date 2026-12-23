@@ -57,6 +57,17 @@ entries.append("The Rust standard library\n  https://www.rust-lang.org\n  Copyri
 entries.append("Unicode Character Database\n  https://www.unicode.org\n  Copyright (c) 1991-2026 Unicode, Inc.\n"
                f"  License: Unicode License v3 (text {number(shared_text('E'))})")
 
+if "-linux-gnu" in target:
+    def ours(name):
+        return number(open(os.path.join(here, "licenses", name), encoding="utf-8").read().strip("\n"))
+
+    entries.append("GNU C Library (glibc), linked statically\n  https://www.gnu.org/software/libc/\n"
+                   f"  License: LGPL-2.1-or-later (text {ours('LGPL-2.1.txt')}); parts have the licenses of text {ours('glibc.txt')}\n"
+                   "  The source of Rana, with rust/tools/dist-native.sh, builds this command again with another glibc:\n"
+                   "  https://github.com/ranuncula-lang/Rana")
+    entries.append("The runtime library of GCC (libgcc)\n  https://gcc.gnu.org\n"
+                   "  License: GPL-3.0-or-later with the GCC Runtime Library Exception, which allows this use under any license")
+
 print("Third-party notices for Rana\n============================\n")
 print("Rana is licensed under the Mozilla Public License 2.0 (LICENSE). This distribution also contains the\n"
       "software below, under the licenses named for each. The texts of these licenses follow the list.\n")

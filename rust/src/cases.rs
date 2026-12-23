@@ -2,7 +2,7 @@
 
 use crate::diag::Error;
 use crate::driver::Mode;
-use crate::project::{decode, files_in, VERSION};
+use crate::project::{decode, files_in, language_version, VERSION};
 use crate::source::Sources;
 use std::collections::HashMap;
 use std::path::Path;
@@ -32,11 +32,10 @@ impl Case {
 pub fn read(path: &str, sources: &mut Sources) -> Result<Case, Error> {
     let is_folder = Path::new(path).is_dir();
     let files = if is_folder { files_in(path, ".rana") } else { vec![path.to_string()] };
-    let short = VERSION.rsplit_once('.').map_or(VERSION, |(short, _)| short);
     let mut texts = Vec::new();
     for file in files {
         let bytes = std::fs::read(&file).map_err(|e| Error::internal(format!("{file}: {e}")))?;
-        let text = decode(&file, &bytes, sources)?.replace("{VERSION}", VERSION).replace("{LANGUAGE_VERSION}", short);
+        let text = decode(&file, &bytes, sources)?.replace("{VERSION}", VERSION).replace("{LANGUAGE_VERSION}", language_version());
         let name = Path::new(&file).file_name().map_or(file.clone(), |n| n.to_string_lossy().into_owned());
         texts.push((name, text));
     }

@@ -80,7 +80,7 @@ ln -s "$PWD/rana-0.16.2-linux-x86_64/bin/rana" ~/.local/bin/rana
 
 macOS bundles are not signed: a bundle downloaded with a browser is quarantined, and `xattr -dr com.apple.quarantine rana-0.16.2-macos-aarch64` lifts it (one fetched with `curl` is not quarantined).
 
-With Nix, `nix build github:ranuncula-lang/Rana` (or `nix build` in a checkout) builds the same bundle (`result/bin/rana`), and `nix develop` gives JDK 25, sbt, Node.js 24, binaryen and Python.
+With Nix, `nix run github:ranuncula-lang/Rana` runs Rana, and `nix develop` gives what is needed to build it. From this source, the flake has the Rust version (`rana`, the default; [rust/README.md](rust/README.md)) and the Scala version (`rana-scala`).
 
 To build from source, see [docs/development.md](docs/development.md#building). Running the examples:
 

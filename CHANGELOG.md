@@ -4,6 +4,51 @@ Ranuncula and Rana share one version, `0.n.x` until 1.0. `n` goes up with a rele
 
 In this changelog, `Dnn`, `Nnn` and `A-n` are the numbers of design decisions and questions counted through all periods; `Ann` (such as A14-5) refers to the decisions cited in the specifications.
 
+## 0.17
+
+### 0.17.0-rc.1
+
+A release candidate to try. The latest stable version is still 0.16.
+
+**Rana is now written in Rust.** The command is one file that needs nothing else: no Java, and on Linux no particular distribution. The language has not changed. Programs for 0.16 run as they are, except for those that use what is missing below.
+
+#### Not in this version
+
+These are planned. **If you need one of them, stay with 0.16.**
+
+- `Http`: a program that uses it is checked as usual, but ends with `R0001` when it sends a request.
+- `rana serve`.
+- `rana bundle` (Cloudflare Workers).
+
+#### What has changed
+
+- The command starts in about 4 ms instead of 180 ms, and the download is 3 MB instead of 40 MB.
+- On Linux the command is linked statically. It was tested on Ubuntu 24.04, Debian 10 and Alpine, for x86_64 and aarch64.
+- The REPL checks only what an input adds, and the language server checks a file of 1,000 lines again in about 10 ms.
+- The files for pages have the same names and the same functions. They need no garbage collection for WebAssembly, no tail calls and no exceptions from the browser. `regex.wasm` is still not needed. See [the page for the playground](https://github.com/ranuncula-lang/Rana/blob/v0.17.0-rc.1/docs/playground.md).
+- `nix run github:ranuncula-lang/Rana/v0.17.0-rc.1` runs this version. The Scala version is the package `rana-scala` there.
+
+#### What is different on purpose
+
+The full list is in [Differences of the Rust version](https://github.com/ranuncula-lang/Rana/blob/v0.17.0-rc.1/docs/rust-differences.md). What you are most likely to see:
+
+- `spec: 0.16` in `project { }` gives the warning `W0010`, as with every new number. It does no harm.
+- `--max-memory` counts the values of the program and its stack, not the heap of Java. A program near the limit can end with `R0001` in one version only.
+- A text, a `Bytes`, an array or an integer takes at most 128 MiB.
+- Recursion ends with `R0016` when the stack has 256 MiB, or a quarter of `--max-memory` if that is less. That is about 5 million calls of a small function.
+- Modules of `extern` are interpreted. They are ready at once, but long calculations in them take longer.
+- Some mistakes of 0.16 are corrected, such as `[[1 .. 3]]`, which lost its outer list.
+
+#### Trying it
+
+```bash
+curl -LO https://github.com/ranuncula-lang/Rana/releases/download/v0.17.0-rc.1/rana-0.17.0-rc.1-linux-x86_64.tar.gz
+tar -xzf rana-0.17.0-rc.1-linux-x86_64.tar.gz
+rana-0.17.0-rc.1-linux-x86_64/bin/rana --version
+```
+
+It can stay beside 0.16, because each version has a folder of its own. Please report what differs from 0.16 and is not in the list above as an [issue](https://github.com/ranuncula-lang/Rana/issues). The archive for macOS is added only if its tests pass; it is not signed.
+
 ## 0.16
 
 ### 0.16.2

@@ -1,4 +1,4 @@
-;; Rana 0.16.2 (Ranuncula 0.16 Beta) REPL. :help for help, :quit to exit
+;; Rana {VERSION} (Ranuncula {LANGUAGE_VERSION} Beta) REPL. :help for help, :quit to exit
 rana> ;; base
 rana> ;; f
 rana> 3

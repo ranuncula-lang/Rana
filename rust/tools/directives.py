@@ -2,7 +2,9 @@
 import os
 import re
 
-VERSION = "0.16.2"
+project = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../src/project.rs")
+VERSION = re.search(r'^pub const VERSION: &str = "(.*)";$', open(project, encoding="utf-8").read(), re.M)[1]
+LANGUAGE_VERSION = ".".join(VERSION.split(".")[:2])
 
 
 def unescape(s):
@@ -37,7 +39,7 @@ def read_case(path):
     for n in names:
         file = os.path.join(path, n) if n else path
         text = open(file, "rb").read().replace(b"{VERSION}", VERSION.encode())
-        text = text.replace(b"{LANGUAGE_VERSION}", VERSION.rsplit(".", 1)[0].encode())
+        text = text.replace(b"{LANGUAGE_VERSION}", LANGUAGE_VERSION.encode())
         files.append((os.path.basename(file).encode(), text))
     # the wasm modules that the sources name, with their paths
     base = path if os.path.isdir(path) else os.path.dirname(path)

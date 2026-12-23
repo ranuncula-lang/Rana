@@ -1,0 +1,93 @@
+# Builds the archive of the command for one system and tests it there, with the crates that it is made of. The archive is
+# uploaded only if all tests pass. Called by rust.yml.
+name: native
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  TOOLCHAIN: 1.97.0
+
+defaults:
+  run:
+    shell: bash
+    working-directory: rust
+
+jobs:
+  native:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install $TOOLCHAIN --profile minimal --component clippy && rustup default $TOOLCHAIN
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: rust-${{ inputs.os }}-${{ hashFiles('rust/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: rust-${{ inputs.os }}-
+      # the tests of the command use the archive, unpacked elsewhere, as a user would
+      - name: Archive
+        run: |
+          tools/dist-native.sh "$RUNNER_TEMP/dist"
+          mkdir "$RUNNER_TEMP/inst"
+          tar -C "$RUNNER_TEMP/inst" -xzf "$RUNNER_TEMP"/dist/rana-*.tar.gz
+          rana=$(echo "$RUNNER_TEMP"/inst/rana-*/bin/rana)
+          "$rana" --version
+          echo "RANA_BUILT=$rana" >> "$GITHUB_ENV"
+      - name: Check the tag against the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$("$RANA_BUILT" --version | sed 's/^rana \([^ ]*\).*/\1/')
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then echo "tag $GITHUB_REF_NAME, but src/project.rs has $version" >&2; exit 1; fi
+      - name: What the tests need
+        run: cargo build --release --locked -p rana-cli --bin rana-case
+      - name: Lints
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: The Unicode tables are up to date
+        run: python3 tools/gen_unicode.py --check
+      - name: Rust tests
+        run: cargo test --locked --workspace
+      - name: Cases
+        run: python3 tools/run_cases.py target/release/rana-case
+      - name: Programs
+        run: RANA_JVM=$RANA_BUILT RANA_TARGETS=jvm ../tools/test-programs.sh
+      - name: Files, locales, memory and output of the platform
+        # macOS has no file names that are not valid UTF-8
+        if: runner.os == 'Linux'
+        run: RANA_JVM=$RANA_BUILT ../tools/test-platform.sh
+      - name: Programs that use up the memory
+        if: runner.os == 'Linux'
+        run: python3 tools/test-memory.py "$RANA_BUILT"
+      # the OCaml rana's harnesses of tests/cli_test.ml, lsp_test.ml and adversarial_test.ml
+      - name: Install OCaml
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib
+      - name: Command line, REPL, language server, adversarial
+        if: runner.os == 'Linux'
+        run: RANA=$RANA_BUILT ../tools/test-ocaml-tools.sh
+      - name: Extensions with WASI
+        run: RANA_JVM=$RANA_BUILT ../tools/test-wasi.sh
+      - name: JSONTestSuite
+        run: JSON_TEST_SUITE=$RUNNER_TEMP/json RANA_JVM=$RANA_BUILT ../tools/test-json-suite.sh
+      - name: The time zone of the environment
+        run: |
+          test "$(TZ=Asia/Tokyo "$RANA_BUILT" run ../tests/time/offset.rana)" = 540
+          test "$(TZ=Asia/Kolkata "$RANA_BUILT" run ../tests/time/offset.rana)" = 330
+          test "$(TZ=UTC "$RANA_BUILT" run ../tests/time/offset.rana)" = 0
+      # without glibc (musl), and with an old one
+      - name: Other distributions
+        if: runner.os == 'Linux'
+        run: tools/test-container.sh "$RUNNER_TEMP"/dist/rana-*.tar.gz alpine:3 debian:10
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rana-${{ inputs.os }}
+          path: ${{ runner.temp }}/dist/rana-*.tar.gz
+          if-no-files-found: error
