@@ -4,7 +4,9 @@ use crate::diag::Error;
 use crate::driver::Mode;
 use crate::project::{decode, files_in, VERSION};
 use crate::source::Sources;
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::Arc;
 
 pub struct Case {
     /// the names of the sources and their texts
@@ -12,6 +14,16 @@ pub struct Case {
     /// the folder where paths start
     pub base: String,
     pub mode: Mode,
+    /// The wasm modules by path, from a host without files. Else they are read from files.
+    pub modules: Option<GivenFiles>,
+}
+
+pub type GivenFiles = HashMap<String, Arc<[u8]>>;
+
+impl Case {
+    pub fn new(texts: Vec<(String, String)>, base: &str, mode: Mode) -> Self {
+        Case { texts, base: base.to_string(), mode, modules: None }
+    }
 }
 
 /// Reads the test at `path`. Sources get the version of Rana in place of `{VERSION}`.
@@ -41,5 +53,5 @@ pub fn read(path: &str, sources: &mut Sources) -> Result<Case, Error> {
         "" => ".",
         folder => folder,
     };
-    Ok(Case { texts, base: base.to_string(), mode })
+    Ok(Case::new(texts, base, mode))
 }

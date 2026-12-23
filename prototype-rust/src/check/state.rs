@@ -311,6 +311,8 @@ pub struct Checker {
     pub externs: Vec<Extern>,
     /// the declarations with `extern` that are checked
     pub extern_code: HashMap<usize, super::infer::Typed>,
+    /// how their values are passed
+    pub signatures: HashMap<usize, super::external::Passing>,
     pub modules: super::external::Modules,
 
     // ---- implementations ----
@@ -405,6 +407,7 @@ impl Checker {
             builtins: HashMap::new(),
             externs: Vec::new(),
             extern_code: HashMap::new(),
+            signatures: HashMap::new(),
             modules: super::external::Modules::default(),
             decl_spaces: HashMap::new(),
             groups: Arena::new(),

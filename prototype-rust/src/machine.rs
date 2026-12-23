@@ -12,6 +12,7 @@
 use crate::code::{Code, CodeId, List, Lit, Program};
 use crate::console::Console;
 use crate::console::WriteError;
+use crate::external::{self, Answer, ModuleFile, Waiting};
 use crate::heap::{kind, Heap, Id, MAX_SLOTS};
 use crate::library;
 use crate::num::Q;
@@ -32,6 +33,8 @@ pub enum Error {
     Unsupported(String),
     /// What the program wrote could not be written.
     Write(WriteError),
+    /// This is no error: the run goes on when the host has done the call of `Machine::request`.
+    Waiting,
 }
 
 impl From<WriteError> for Box<Error> {
@@ -55,6 +58,7 @@ impl fmt::Display for Error {
             Error::Run(code, msg) => write!(f, "runtime error [{code}]: {}", prims::show::safe(msg)),
             Error::Exit(n) => write!(f, "exit {n}"),
             Error::Unsupported(what) => write!(f, "not supported by this prototype: {what}"),
+            Error::Waiting => write!(f, "waiting for the host"),
             Error::Write(WriteError::BrokenPipe) => Ok(()),
             Error::Write(WriteError::Other { stream, msg }) => {
                 write!(f, "runtime error [R0017]: cannot write to {stream}: {msg}")
@@ -97,6 +101,8 @@ pub(crate) enum Mode {
     Exec,
     /// A computation finished with the result `io` (a thunk).
     Finish,
+    /// Stop until the host has done the call `waiting`.
+    Wait,
 }
 
 /// What waits for a value, or for the result of a computation.
@@ -133,6 +139,12 @@ pub(crate) enum Frame {
     Acted(u16),
     /// The end of `Test.run-io`.
     Console,
+}
+
+pub(crate) enum TestResult {
+    Passed,
+    Failed,
+    FailedWithReason,
 }
 
 /// Which operations of `Io` the host does.
@@ -225,6 +237,12 @@ pub struct Machine {
     /// The built-in that is running.
     pub(crate) prim: u16,
     max_stack: usize,
+    /// The functions of the program that are declared with `extern`, and their modules.
+    pub(crate) functions: Vec<external::Function>,
+    pub(crate) modules: Vec<ModuleFile>,
+    pub(crate) waiting: Option<Waiting>,
+    /// What the host answered, and the number of the function.
+    pub(crate) answered: Option<(usize, Answer)>,
     /// How many bytes the program may use for its values and its stack.
     max_memory: usize,
     /// The last collection found more than that.
@@ -269,6 +287,10 @@ impl Machine {
             tmp: Vec::new(),
             prim: 0,
             max_stack: 0,
+            functions: p.functions.clone(),
+            modules: p.modules.clone(),
+            waiting: None,
+            answered: None,
             max_memory: usize::MAX,
             is_full: false,
             consoles: vec![Console::default()],
@@ -358,7 +380,7 @@ impl Machine {
     }
 
     /// A constructor without fields, one object for each.
-    fn constant(&mut self, c: u32) -> Id {
+    pub(crate) fn constant(&mut self, c: u32) -> Id {
         let aux = c << 16 | self.ctors[c as usize].tag as u32;
         let known = self.lits.iter().find(|&&id| self.heap.kind(id) == kind::CON && self.heap.aux(id) == aux);
         if let Some(&id) = known {
@@ -372,8 +394,7 @@ impl Machine {
     /// Evaluate a global to weak head normal form and return its text (`<function>` for a function). After an
     /// error the machine can be used again.
     pub fn run(&mut self, global: usize) -> Result<String, Error> {
-        self.th = self.globals[global];
-        self.mode = Mode::Force;
+        self.start(global);
         self.finish()?;
         Ok(match self.v {
             Val::Obj(id) => match self.heap.kind(id) {
@@ -388,44 +409,67 @@ impl Machine {
 
     /// Evaluate a global in full and return its text as `inspect` writes it; a text is returned as it is.
     pub fn show(&mut self, global: usize) -> Result<String, Error> {
-        self.call_built_in(prims::DISPLAY, &[self.globals[global]]);
+        self.start_show(global);
         self.finish()?;
-        let Val::Obj(id) = self.v else { unreachable!() };
-        Ok(self.str_of(id))
+        Ok(self.text())
     }
 
     /// Run a global that is a computation: the operations of `Io` go to the host.
     pub fn run_io(&mut self, global: usize) -> Result<(), Error> {
-        self.push_base(Host::All);
-        self.push(Frame::Exec);
-        self.th = self.globals[global];
-        self.mode = Mode::Force;
+        self.start_io(global);
         self.finish()
     }
 
-    /// Evaluate a global of the type `Test`: `None` when it passed, else the reason (which can be empty).
-    pub fn run_test(&mut self, global: usize) -> Result<Option<String>, Error> {
-        self.run(global)?;
-        let Val::Obj(k) = self.v else { return Ok(Some(String::new())) };
-        if self.heap.kind(k) != kind::CON || self.heap.aux(k) as u16 == 0 {
-            return Ok(None);
-        }
-        if self.heap.len(k) != 1 {
-            return Ok(Some(String::new()));
-        }
-        self.th = self.heap.slot(k, 0);
-        self.mode = Mode::Force;
-        self.finish()?;
-        Ok(Some(match self.v {
-            Val::Obj(id) if self.heap.kind(id) == kind::TEXT => prims::show::safe(&self.str_of(id)),
-            _ => String::new(),
-        }))
+    // The parts of these runs, for a caller that does the calls of the host: `start`, then `finish` until it gives
+    // something else than `Error::Waiting`, then the value.
+
+    pub(crate) fn start(&mut self, global: usize) {
+        self.force(self.globals[global]);
     }
 
-    /// Run until the stack is empty.
-    fn finish(&mut self) -> Result<(), Error> {
+    pub(crate) fn start_show(&mut self, global: usize) {
+        self.call_built_in(prims::DISPLAY, &[self.globals[global]]);
+    }
+
+    pub(crate) fn start_io(&mut self, global: usize) {
+        self.push_base(Host::All);
+        self.push(Frame::Exec);
+        self.start(global);
+    }
+
+    /// The value, if it is a text, or an empty one.
+    pub(crate) fn text(&self) -> String {
+        match self.v {
+            Val::Obj(id) if self.heap.kind(id) == kind::TEXT => self.str_of(id),
+            _ => String::new(),
+        }
+    }
+
+    /// The value is a `Test`: whether it passed. Else the reason is evaluated next, if there is one.
+    pub(crate) fn test_result(&mut self) -> TestResult {
+        let Val::Obj(k) = self.v else { return TestResult::Failed };
+        if self.heap.kind(k) != kind::CON || self.heap.aux(k) as u16 == 0 {
+            return TestResult::Passed;
+        }
+        if self.heap.len(k) != 1 {
+            return TestResult::Failed;
+        }
+        self.force(self.heap.slot(k, 0));
+        TestResult::FailedWithReason
+    }
+
+    /// Run until the stack is empty, or until the host has something to do.
+    pub(crate) fn finish(&mut self) -> Result<(), Error> {
+        let mut last = match self.answered.take() {
+            Some((function, answer)) => self.take_answer(function, answer),
+            None => Ok(()),
+        };
         loop {
-            match self.run_steps() {
+            if last.is_ok() {
+                last = self.run_steps();
+            }
+            match std::mem::replace(&mut last, Ok(())) {
+                Ok(()) if self.mode == Mode::Wait => return Err(Error::Waiting),
                 Ok(()) if self.stack.is_empty() && self.mode == Mode::Return => return Ok(()),
                 Ok(()) if self.is_full => {
                     self.is_full = false;
@@ -531,6 +575,7 @@ impl Machine {
                 },
                 Mode::Exec => self.exec_step()?,
                 Mode::Finish => self.finish_step()?,
+                Mode::Wait => break,
             }
         }
         Ok(())

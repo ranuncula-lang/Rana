@@ -23,7 +23,8 @@ server.listen(0, "127.0.0.1", async () => {
     const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     return jobs.map((job) => {
       try {
-        const r = window.runSources(module, { ...job, stdin: bytes(job.stdin), files: job.files.map((f) => f.map(bytes)) });
+        const r = window.runSources(module, { ...job, stdin: bytes(job.stdin), files: job.files.map((f) => f.map(bytes)),
+          modules: job.modules.map(([path, b]) => [path, bytes(b)]) });
         return [r.text, r.warnings];
       } catch (e) {
         return ["trap", String(e)];

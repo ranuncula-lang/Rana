@@ -14,6 +14,7 @@ mod rng;
 pub(crate) mod show;
 
 use crate::effects::io as effect;
+use crate::external;
 use crate::heap::{kind, Id};
 use crate::machine::{fail, fail_code, unsupported, Error, Host, Frame, Machine, Step, Val};
 use crate::num::{self, Literal, Q};
@@ -69,6 +70,7 @@ pub const ALL: usize = 0;
 pub const RESUME: usize = 1;
 pub const ACT_FAILED: usize = 2;
 pub const DISPLAY: usize = 3;
+pub const EXTERN_CALL: usize = 4;
 
 enum Class {
     Pure,
@@ -90,6 +92,7 @@ const TABLE: &[Row] = &[
     ("resume", "wl", Pure, |m| computation(m, effect::RESUME)),
     ("#act-failed", "wd", Pure, io::act_failed),
     ("#display", "d", Pure, |m| { let s = m.display(m.heap.slot(m.args, 0))?; m.give_text(&s) }),
+    ("#extern-call", "wd", Pure, external::call),
     // for the library
     ("#cells", "c", Pure, |m| m.force_arg(0)),
     ("#singletons", "c", Pure, singletons),
@@ -460,6 +463,9 @@ pub fn arity(name: &str) -> Option<u32> {
 /// An object for a built-in that is not in the table: the parts of `(has ...)` values, whose names carry numbers,
 /// or one that this prototype does not have.
 pub fn dynamic(m: &mut Machine, name: &str, arity: u32) -> Id {
+    if let Some(k) = name.strip_prefix("#extern:") {
+        return external::value_of(m, k.parse().unwrap());
+    }
     let mut add = |arity, modes, call| {
         // the names of the built-ins that a program uses live as long as the process
         let info = PrimInfo { name: name.to_string().leak(), arity, modes, call, ..m.prims[RESUME] };
@@ -510,6 +516,26 @@ pub fn dynamic(m: &mut Machine, name: &str, arity: u32) -> Id {
         m.heap.set(f, i, n as u64);
     }
     f
+}
+
+impl Machine {
+    /// A function that knows its first arguments, which are integers, or a computation if it needs no others.
+    pub(crate) fn add_partial(&mut self, name: &str, arity: usize, action: bool, known: &[i64], call: fn(&mut Machine) -> Step) -> Id {
+        let key = self.key(name);
+        // the names of the functions that a program declares live as long as the process
+        let name = name.to_string().leak();
+        let arity_with_known = (known.len() + arity) as u32;
+        self.prims.push(PrimInfo { name, arity: arity_with_known, modes: 0, action, key, call, ..self.prims[RESUME] });
+        let prim = self.prims.len() as u32 - 1;
+        let is_computation = action && arity == 0;
+        let (kind, aux) = if is_computation { (kind::IO, effect::ACT | prim << 8) } else { (kind::PRIM, prim) };
+        let numbers: Vec<Id> = known.iter().map(|n| self.new_int(*n)).collect();
+        let id = self.alloc(kind, aux, known.len());
+        for (i, n) in numbers.into_iter().enumerate() {
+            self.heap.set(id, i, n as u64);
+        }
+        self.keep(id)
+    }
 }
 
 pub(crate) fn wrong<T>(what: &str) -> Result<T, Box<Error>> {
@@ -582,7 +608,7 @@ impl Machine {
         Ok(self.heap.bytes(self.arg_of(i, kind::BYTES, "a Bytes")?))
     }
 
-    fn array(&self, i: usize) -> Result<Vec<Id>, Box<Error>> {
+    pub(crate) fn array(&self, i: usize) -> Result<Vec<Id>, Box<Error>> {
         let a = self.arg_of(i, kind::ARRAY, "an Array")?;
         Ok((0..self.heap.len(a)).map(|i| self.child(a, i)).collect())
     }
@@ -716,7 +742,7 @@ impl Machine {
         self.keep(id)
     }
 
-    fn new_array(&mut self, xs: &[Id]) -> Result<Id, Box<Error>> {
+    pub(crate) fn new_array(&mut self, xs: &[Id]) -> Result<Id, Box<Error>> {
         self.check_room(xs.len())?;
         let id = self.alloc(kind::ARRAY, 0, xs.len());
         for (i, &x) in xs.iter().enumerate() {

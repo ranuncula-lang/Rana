@@ -4,7 +4,7 @@
 //! options, before the rest: --check-gc[=N] (collect before every allocation, or each Nth)  --stats  --gc-factor=F  --test  --capture (print the outcome as text)
 #![forbid(unsafe_code)]
 
-use rana_machine::{load, machine::Error, machine::Machine, programs, run};
+use rana_machine::{external::NoModules, load, machine::Error, machine::Machine, programs, run};
 use std::process::exit;
 
 const USAGE: &str = "usage: rana-machine [--check-gc[=N]] [--stats] [--gc-factor=F] [--test] [--capture] FILE.rir [ARGUMENT...]
@@ -52,18 +52,18 @@ fn main() {
     } else if flag("--capture") {
         let mut input = Vec::new();
         let _ = std::io::Read::read_to_end(&mut std::io::stdin(), &mut input);
-        let (text, m) = run::capture(&program, m, flag("--test"), input);
+        let (text, m) = run::capture(&program, m, flag("--test"), input, &mut NoModules);
         println!("{text}");
         (0, m)
     } else {
-        let o = run::run(&program, m, flag("--test"));
-        match &o.result {
+        let (finished, m) = run::run(&program, m, flag("--test"), &mut NoModules);
+        match &finished.result {
             Ok(text) if text.is_empty() => (),
             Ok(text) => println!("{text}"),
             Err(Error::Exit(_)) => (),
             Err(e) => eprintln!("{e}"),
         }
-        (o.code, o.machine)
+        (finished.code, m)
     };
     if flag("--stats") {
         let time = start.elapsed();

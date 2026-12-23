@@ -78,7 +78,7 @@ pub fn document(args: Vec<String>) -> Done {
     } else {
         files
     };
-    let case = Case { texts: files::read(files, &mut sources)?, base, mode: Mode::Check };
+    let case = Case::new(files::read(files, &mut sources)?, &base, Mode::Check);
     // only the error is shown, without the warnings
     let text = doc::of_program(&prelude, &case, with_private, &mut sources).map_err(|f| Stop::error(&f.error, &sources))?;
     print(&text);

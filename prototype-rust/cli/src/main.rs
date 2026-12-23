@@ -16,6 +16,7 @@ use rana_machine::machine::{self, Machine};
 use rana_machine::once::{self, Input};
 use rana_machine::project::VERSION;
 use rana_machine::source::Sources;
+use rana_cli::modules::WasmModules;
 use rana_machine::{nest, run};
 use std::process::exit;
 use std::time::Instant;
@@ -149,7 +150,7 @@ fn run_program(target: Option<&str>, mode: Mode, mut run: Run) -> Done {
     run.phases.end("reading the files");
     let prelude = rana_prelude::prelude();
     run.phases.end("reading the prelude");
-    let loaded = prelude.load_with(&Case { texts, base, mode }, &mut sources, || run.phases.end("parsing"));
+    let loaded = prelude.load_with(&Case::new(texts, &base, mode), &mut sources, || run.phases.end("parsing"));
     let loaded = loaded.map_err(|f| Stop::failed(&f, &sources))?;
     run.phases.end("checking");
     if mode == Mode::Check {
@@ -191,7 +192,7 @@ impl Run {
         machine.program_args = self.args;
         machine.set_max_memory(self.max_memory);
         let is_test = mode == Mode::Test;
-        let run::Outcome { result, code, .. } = run::run(&program, machine, is_test);
+        let (run::Finished { result, code }, _) = run::run(&program, machine, is_test, &mut WasmModules::default());
         self.phases.end("running");
         match result {
             Ok(text) => {

@@ -3,12 +3,14 @@
 
 use crate::builtins;
 use crate::check::core::*;
+use crate::check::external::Passing;
 use crate::check::names::last_part;
 use crate::check::program::Outcome;
 use crate::check::types::Name;
 use crate::check::Checker;
 use crate::code::*;
 use crate::diag::Error;
+use crate::external::Function;
 use crate::nest;
 use crate::opt::Optimizer;
 use std::collections::HashMap;
@@ -61,6 +63,7 @@ pub fn compile(checker: &Checker, outcome: &Outcome, optimizer: &mut Optimizer) 
         c.program.define(next as u32, node);
         next += 1;
     }
+    c.functions()?;
     Ok(c.program)
 }
 
@@ -103,6 +106,26 @@ impl Compiler<'_> {
         self.program.prims.push(Prim { name: name.to_string(), arity });
         self.prims.insert(name.clone(), index);
         Ok(index)
+    }
+
+    /// The functions declared with `extern` that the code refers to, which get new numbers.
+    fn functions(&mut self) -> Result<(), Error> {
+        let checker = self.checker;
+        for p in 0..self.program.prims.len() {
+            let Some(k) = self.program.prims[p].name.strip_prefix("#extern:") else { continue };
+            let k: usize = k.parse().expect("the number of an extern");
+            let (declared, Passing { module, signature }) = (&checker.externs[k], &checker.signatures[&k]);
+            let known = self.program.modules.iter().position(|m| m.name == module.file.name);
+            let module = known.unwrap_or_else(|| {
+                self.program.modules.push(module.file.clone());
+                self.program.modules.len() - 1
+            });
+            let signature = signature.clone().try_map(&mut |name: Name| self.ctor(&name))?;
+            let (name, full_name) = (declared.function.to_string(), declared.name.to_string());
+            self.program.prims[p].name = format!("#extern:{}", self.program.functions.len());
+            self.program.functions.push(Function { module, name, full_name, signature });
+        }
+        Ok(())
     }
 
     /// The index of the name of an operation.

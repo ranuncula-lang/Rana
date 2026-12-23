@@ -4,93 +4,171 @@ use crate::cases::Case;
 use crate::code::Program;
 use crate::console::Console;
 use crate::driver::{self, Mode, Prelude};
-use crate::machine::{Error, Machine};
+use crate::external::Host;
+use crate::machine::{Error, Machine, TestResult};
+use crate::prims::show;
 
-/// What a run left.
-pub struct Outcome {
+/// How a run ended.
+pub struct Finished {
     /// The text of the value, when the entry is not a computation, or the lines of the tests.
     pub result: Result<String, Error>,
     /// The exit code of `rana`: 1 if a test failed, 3 for a runtime error (also in a test), n for `Io.exit n`.
     pub code: i32,
-    pub machine: Machine,
 }
 
-pub fn run(p: &Program, mut m: Machine, tests: bool) -> Outcome {
-    let (result, code) = if tests {
-        let (text, code) = run_tests(p, &mut m);
-        (Ok(text), code)
-    } else {
-        let result = run_entry(p, &mut m);
+/// A run that the host goes on with (`go`) after each call that it has done.
+pub struct Run {
+    pub machine: Machine,
+    stage: Stage,
+    is_test: bool,
+    /// The result is the text of a value.
+    is_shown: bool,
+    /// their names and globals
+    tests: Vec<(String, u32)>,
+    /// of the tests that are done
+    lines: Vec<String>,
+    passed: usize,
+    has_error: bool,
+}
+
+/// What the machine works on.
+enum Stage {
+    Entry,
+    /// a test, by its number
+    Test(usize),
+    /// why the test failed
+    Reason(usize),
+}
+
+impl Run {
+    pub fn new(p: &Program, machine: Machine, is_test: bool) -> Self {
+        let (tests, is_shown, lines) = (p.tests.clone(), p.inspect.is_some(), Vec::new());
+        let mut run = Run { machine, stage: Stage::Entry, is_test, is_shown, tests, lines, passed: 0, has_error: false };
+        match (p.inspect, p.entry) {
+            _ if is_test => run.start_test(0),
+            (Some(g), _) => run.machine.start_show(g as usize),
+            (None, Some(g)) => run.machine.start_io(g as usize),
+            _ => panic!("a program without an entry"),
+        }
+        run
+    }
+
+    fn start_test(&mut self, n: usize) {
+        self.stage = Stage::Test(n);
+        if let Some((_, global)) = self.tests.get(n) {
+            self.machine.start(*global as usize);
+        }
+    }
+
+    /// Runs until the end. `None`: the host has to do the call of `Machine::request` first.
+    pub fn go(&mut self) -> Option<Finished> {
+        if self.is_test {
+            while self.lines.len() < self.tests.len() {
+                self.go_on_with_test()?;
+            }
+            return Some(self.end_of_tests());
+        }
+        let result = match self.machine.finish() {
+            Err(Error::Waiting) => return None,
+            result => result.map(|()| if self.is_shown { self.machine.text() } else { String::new() }),
+        };
         let code = match &result {
             Ok(_) => 0,
             Err(Error::Exit(n)) => *n,
             Err(_) => 3,
         };
-        (result, code)
-    };
-    m.consoles.truncate(1);
-    let (result, code) = match m.consoles[0].flush() {
-        Err(e) if !matches!(result, Err(Error::Write(_))) => (Err(Error::Write(e)), 3),
-        _ => (result, code),
-    };
-    Outcome { result, code, machine: m }
-}
-
-fn run_entry(p: &Program, m: &mut Machine) -> Result<String, Error> {
-    match (p.inspect, p.entry) {
-        (Some(g), _) => m.show(g as usize),
-        (None, Some(g)) => m.run_io(g as usize).map(|()| String::new()),
-        _ => Err(Error::Unsupported("a program without an entry".to_string())),
+        Some(self.end(result, code))
     }
-}
 
-/// The lines to print, and the exit code.
-fn run_tests(p: &Program, m: &mut Machine) -> (String, i32) {
-    let (mut lines, mut passed, mut has_error) = (Vec::new(), 0, false);
-    for (name, g) in &p.tests {
-        lines.push(match m.run_test(*g as usize) {
-            Ok(None) => {
-                passed += 1;
-                format!("ok   {name}")
-            }
-            Ok(Some(reason)) if reason.is_empty() => format!("FAIL {name}"),
-            Ok(Some(reason)) => format!("FAIL {name}: {reason}"),
-            Err(e) => {
-                has_error = true;
+    fn go_on_with_test(&mut self) -> Option<()> {
+        let result = match self.machine.finish() {
+            Err(Error::Waiting) => return None,
+            result => result,
+        };
+        let (Stage::Test(n) | Stage::Reason(n)) = self.stage else { unreachable!("a run of tests") };
+        let name = &self.tests[n].0;
+        let line = match (&self.stage, result) {
+            (_, Err(e)) => {
+                self.has_error = true;
                 format!("FAIL {name}: {e}")
             }
-        });
+            (Stage::Reason(_), Ok(())) => match show::safe(&self.machine.text()) {
+                reason if reason.is_empty() => format!("FAIL {name}"),
+                reason => format!("FAIL {name}: {reason}"),
+            },
+            (_, Ok(())) => match self.machine.test_result() {
+                TestResult::Passed => {
+                    self.passed += 1;
+                    format!("ok   {name}")
+                }
+                TestResult::Failed => format!("FAIL {name}"),
+                TestResult::FailedWithReason => {
+                    self.stage = Stage::Reason(n);
+                    return Some(());
+                }
+            },
+        };
+        self.lines.push(line);
+        self.start_test(n + 1);
+        Some(())
     }
-    lines.push(format!(";; tests: {}, passed: {passed}", p.tests.len()));
-    let code = match () {
-        () if has_error => 3,
-        () if passed < p.tests.len() => 1,
-        () => 0,
-    };
-    (lines.join("\n"), code)
+
+    fn end_of_tests(&mut self) -> Finished {
+        let count = self.tests.len();
+        self.lines.push(format!(";; tests: {count}, passed: {}", self.passed));
+        let code = match () {
+            () if self.has_error => 3,
+            () if self.passed < count => 1,
+            () => 0,
+        };
+        let text = self.lines.join("\n");
+        self.end(Ok(text), code)
+    }
+
+    fn end(&mut self, result: Result<String, Error>, code: i32) -> Finished {
+        self.machine.consoles.truncate(1);
+        match self.machine.consoles[0].flush() {
+            Err(e) if !matches!(result, Err(Error::Write(_))) => Finished { result: Err(Error::Write(e)), code: 3 },
+            _ => Finished { result, code },
+        }
+    }
 }
 
-/// Run with everything in memory. The text is what `CaseRunner` of the Scala version compares: `output` and what
+/// Runs a program to its end.
+pub fn run(p: &Program, machine: Machine, is_test: bool, host: &mut dyn Host) -> (Finished, Machine) {
+    let mut run = Run::new(p, machine, is_test);
+    loop {
+        if let Some(finished) = run.go() {
+            return (finished, run.machine);
+        }
+        run.machine.call_host(host);
+    }
+}
+
+/// Runs with everything in memory. The text is what `CaseRunner` of the Scala version compares: `output` and what
 /// the program wrote or its value, `error` and the message, or `unsupported` and what is missing.
-pub fn capture(p: &Program, mut m: Machine, tests: bool, input: Vec<u8>) -> (String, Machine) {
+pub fn capture(p: &Program, mut m: Machine, is_test: bool, input: Vec<u8>, host: &mut dyn Host) -> (String, Machine) {
     m.consoles = vec![Console::captured(input, false)];
-    let Outcome { result, mut machine, .. } = run(p, m, tests);
+    let (finished, mut machine) = run(p, m, is_test, host);
+    (captured(finished, is_test || p.inspect.is_some(), &mut machine), machine)
+}
+
+fn captured(finished: Finished, has_text: bool, machine: &mut Machine) -> String {
     let written = machine.consoles[0].captured.take().unwrap();
     let written = written.strip_suffix('\n').unwrap_or(&written);
-    let text = match result {
-        Ok(s) if tests || p.inspect.is_some() => format!("output {s}"),
+    match finished.result {
+        Ok(s) if has_text => format!("output {s}"),
         Ok(_) => format!("output {written}"),
         Err(Error::Exit(n)) if written.is_empty() => format!("output [exit {n}]"),
         Err(Error::Exit(n)) => format!("output {written}\n[exit {n}]"),
         Err(Error::Unsupported(what)) => format!("unsupported {what}"),
         Err(e) => format!("error {e}"),
-    };
-    (text, machine)
+    }
 }
 
-/// What `capture_sources` gives.
+/// What a program from its sources gave.
 #[derive(Default)]
-pub struct Answer {
+pub struct Report {
     /// The text of `capture`, or `error` and an error found before the run.
     pub text: String,
     pub warnings: Vec<String>,
@@ -98,32 +176,59 @@ pub struct Answer {
     pub marked_words: u64,
 }
 
-/// Checks and runs a program from its sources, with everything in memory. `check_gc`: 0, or collect before each
-/// `check_gc`th allocation.
-pub fn capture_sources(prelude: &Prelude, case: &Case, args: Vec<String>, input: Vec<u8>, check_gc: u32) -> Answer {
-    let mut sources = driver::sources();
-    let compiled = prelude.load(case, &mut sources).and_then(|loaded| {
-        let program = if case.mode == Mode::Check { None } else { Some(prelude.compile(&loaded)?) };
-        Ok((loaded, program))
-    });
-    let (loaded, program) = match compiled {
-        Ok(done) => done,
-        Err(failed) => {
+/// A run with everything in memory, from the sources.
+pub struct CapturedRun {
+    pub run: Run,
+    warnings: Vec<String>,
+}
+
+impl CapturedRun {
+    /// Checks a program and starts it. `Err`: it is finished already, because of an error or because it is only checked.
+    /// `check_gc`: 0, or collect before each `check_gc`th allocation.
+    pub fn start(prelude: &Prelude, case: &Case, args: Vec<String>, input: Vec<u8>, check_gc: u32) -> Result<Self, Report> {
+        let mut sources = driver::sources();
+        let compiled = prelude.load(case, &mut sources).and_then(|loaded| {
+            let program = if case.mode == Mode::Check { None } else { Some(prelude.compile(&loaded)?) };
+            Ok((loaded, program))
+        });
+        let (loaded, program) = compiled.map_err(|failed| {
             let warnings = failed.warnings.iter().map(|w| w.render(&sources)).collect();
-            return Answer { text: format!("error {}", failed.error.render(&sources)), warnings, ..Answer::default() };
+            Report { text: format!("error {}", failed.error.render(&sources)), warnings, ..Report::default() }
+        })?;
+        let warnings = loaded.warnings.iter().map(|w| w.render(&sources)).collect();
+        let Some(program) = program else {
+            return Err(Report { text: format!("output {}", loaded.report()), warnings, ..Report::default() });
+        };
+        let mut machine = Machine::new(&program, check_gc > 0);
+        machine.set_max_memory(1 << 30);
+        if check_gc > 0 {
+            machine.set_check_interval(check_gc);
         }
-    };
-    let warnings = loaded.warnings.iter().map(|w| w.render(&sources)).collect();
-    let Some(program) = program else {
-        return Answer { text: format!("output {}", loaded.report()), warnings, ..Answer::default() };
-    };
-    let mut machine = Machine::new(&program, check_gc > 0);
-    machine.set_max_memory(1 << 30);
-    if check_gc > 0 {
-        machine.set_check_interval(check_gc);
+        machine.program_args = args;
+        machine.consoles = vec![Console::captured(input, false)];
+        Ok(CapturedRun { run: Run::new(&program, machine, case.mode == Mode::Test), warnings })
     }
-    machine.program_args = args;
-    let (text, machine) = capture(&program, machine, case.mode == Mode::Test, input);
-    let stats = machine.heap().stats();
-    Answer { text, warnings, collections: stats.collections, marked_words: stats.marked_words }
+
+    /// As `Run::go`.
+    pub fn go(&mut self) -> Option<Report> {
+        let finished = self.run.go()?;
+        let text = captured(finished, self.run.is_test || self.run.is_shown, &mut self.run.machine);
+        let stats = self.run.machine.heap().stats();
+        let warnings = std::mem::take(&mut self.warnings);
+        Some(Report { text, warnings, collections: stats.collections, marked_words: stats.marked_words })
+    }
+}
+
+/// `CapturedRun` until the end.
+pub fn capture_sources(prelude: &Prelude, case: &Case, args: Vec<String>, input: Vec<u8>, check_gc: u32, host: &mut dyn Host) -> Report {
+    let mut captured = match CapturedRun::start(prelude, case, args, input, check_gc) {
+        Ok(captured) => captured,
+        Err(report) => return report,
+    };
+    loop {
+        if let Some(report) = captured.go() {
+            return report;
+        }
+        captured.run.machine.call_host(host);
+    }
 }

@@ -70,6 +70,39 @@ impl Console {
         Ok(())
     }
 
+    /// Writes bytes of a wasm module.
+    pub fn write(&mut self, to_error: bool, bytes: &[u8]) -> Written {
+        let is_captured = self.captured.is_some();
+        match to_error {
+            _ if is_captured && !to_error => self.out(&String::from_utf8_lossy(bytes)),
+            _ if is_captured || self.quiet => self.err(&String::from_utf8_lossy(bytes)),
+            false => {
+                self.waiting.extend_from_slice(bytes);
+                if self.waiting.len() >= 8192 { self.flush() } else { Ok(()) }
+            }
+            true => {
+                self.flush()?;
+                write(std::io::stderr(), "standard error", bytes)
+            }
+        }
+    }
+
+    /// Reads some bytes for a wasm module; none at the end of the input.
+    pub fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
+        match &mut self.input {
+            Some(input) => {
+                let n = to.len().min(input.len());
+                to[..n].copy_from_slice(&input[..n]);
+                input.drain(..n);
+                Ok(n)
+            }
+            None => {
+                let _ = self.flush();
+                std::io::stdin().lock().read(to)
+            }
+        }
+    }
+
     pub fn flush(&mut self) -> Written {
         write(std::io::stdout(), "standard output", &std::mem::take(&mut self.waiting))
     }

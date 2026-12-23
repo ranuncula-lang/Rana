@@ -1,26 +1,2 @@
 # Tests that need what this version does not have yet, and what that is. See tools/run_cases.py.
-n32_extern_shared_instance.rana #extern:0
-n35_extern_io_constant.rana #extern:0
-n36_proc_exit.rana #extern:0
-s2_extern.rana #extern:0
-v14_extern_bad_result.rana #extern:0
-v14_extern_curried.rana #extern:0
-v14_extern_echo.rana #extern:0
-v14_extern_io_not_run.rana #extern:0
-v14_extern_io_state.rana #extern:0
-v14_extern_long_list.rana #extern:0
-v14_extern_pure_reset.rana #extern:0
-v14_extern_qualified.rana #extern:0
-v14_extern_trap.rana #extern:0
-v15_extern_initialize_pure.rana #extern:0
-v15_extern_io_constant_args.rana #extern:0
-v15_proc_exit_range.rana #extern:0
-v17_n37_initialize_state.rana #extern:0
-v17_n41_wasi_argv.rana #extern:0
-v17_n41_wasi_env.rana #extern:0
-v23_d64_extern_bytes.rana #extern:0
-v26_c2_io_instance.rana #extern:0
-v26_d3_dealloc.rana #extern:0
-v26_d4_num_extra_bytes.rana #extern:0
-v32_a1_run_io_extern.rana #extern:0
 x_http_send_fail_text.rana Http.send

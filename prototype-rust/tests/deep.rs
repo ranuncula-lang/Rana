@@ -80,7 +80,7 @@ fn nested(form: usize, depth: usize) -> Case {
     };
     let body = format!("{start}{}{inside}{}{end}", open.repeat(depth), close.repeat(depth));
     let text = format!("project {{ entry: Main.main, }},\n{body},\n");
-    Case { texts: vec![("t.rana".into(), text)], base: String::new(), mode: driver::Mode::Run }
+    Case::new(vec![("t.rana".into(), text)], "", driver::Mode::Run)
 }
 
 #[test]
@@ -105,7 +105,7 @@ fn code_that_grows_exponentially_is_refused() {
     let case = |depth: usize| {
         let body = format!("{}1{}", "(case 1 | 2 if = 1 2 -> 1 | _ -> ".repeat(depth), ")".repeat(depth));
         let text = format!("project {{ entry: Main.main, }},\nmain: {body},\n");
-        Case { texts: vec![("t.rana".into(), text)], base: String::new(), mode: driver::Mode::Run }
+        Case::new(vec![("t.rana".into(), text)], "", driver::Mode::Run)
     };
     let work = move || {
         let prelude = Prelude::new().unwrap();

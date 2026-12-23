@@ -82,7 +82,7 @@ pub fn read_tests(prelude: &Prelude, input: &str, sources: &mut Sources) -> Resu
             warnings.push(Warning { pos: Pos { source: number, offset: e.pos.offset }, code: "W0016", msg: msg.into() });
         }
     }
-    let case = Case { texts: vec![(SOURCE.into(), chars.into_iter().collect())], base: ".".into(), mode: Mode::Test };
+    let case = Case::new(vec![(SOURCE.into(), chars.into_iter().collect())], ".", Mode::Test);
     match prelude.load(&case, sources) {
         Ok(loaded) => Ok((loaded, warnings)),
         Err(mut failed) => {
@@ -107,7 +107,7 @@ fn definitions(input: &str) -> Wrapped {
 /// Checks the program. The places of the messages are changed to places in the input.
 fn load(prelude: &Prelude, wrapped: &Wrapped, mode: Mode, sources: &mut Sources) -> Result<Loaded, Failed> {
     let Wrapped { before, input, after } = wrapped;
-    let case = Case { texts: vec![(SOURCE.into(), format!("{before}{input}{after}"))], base: ".".into(), mode };
+    let case = Case::new(vec![(SOURCE.into(), format!("{before}{input}{after}"))], ".", mode);
     let program = sources.len();
     let result = prelude.load(&case, sources);
     let shown = sources.add(Source::new(SOURCE, input));

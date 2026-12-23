@@ -23,7 +23,7 @@ mod cover;
 mod define;
 mod depend;
 mod expand;
-mod external;
+pub mod external;
 mod handle;
 mod hints;
 mod infer;

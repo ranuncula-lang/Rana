@@ -2,6 +2,7 @@
 
 use rana_machine::cases::Case;
 use rana_machine::driver::{self, Mode, Prelude};
+use rana_machine::external::NoModules;
 use rana_machine::machine::Machine;
 use rana_machine::once::{self, Input};
 use rana_machine::{doc, fmt, run};
@@ -22,7 +23,7 @@ fn formats_the_examples() {
 fn documents_a_program() {
     let text = ";;; A shape.\n;;; Two lines.\ntype Shape: | Dot | Box Num,\n\n;;; The size.\nsize: Shape -> Num,\n\
                 size: \\s. case s | Dot -> 0 | Box n -> n,\n_hidden: 1,\n";
-    let case = Case { texts: vec![("a.rana".into(), text.into())], base: ".".into(), mode: Mode::Check };
+    let case = Case::new(vec![("a.rana".into(), text.into())], ".", Mode::Check);
     let doc = doc::of_program(&Prelude::new().unwrap(), &case, false, &mut driver::sources()).ok().unwrap();
     let expected = "# a.rana\n\n## Namespace `Main`\n\n### `Shape`\n\n```\nMain.Shape: Type\nMain.Dot: Main.Shape\n\
                     Main.Box: Num -> Main.Shape\n```\n\nA shape.\nTwo lines.\n\n### `size`\n\n```\n\
@@ -37,7 +38,7 @@ fn answer(prelude: &Prelude, input: &str) -> String {
         Ok(Input::Answer { text, .. }) => text,
         Ok(Input::Run(loaded)) => {
             let program = prelude.compile(&loaded).unwrap();
-            run::run(&program, Machine::new(&program, false), false).result.unwrap()
+            run::run(&program, Machine::new(&program, false), false, &mut NoModules).0.result.unwrap()
         }
         Err(failed) => failed.error.render(&sources),
     }

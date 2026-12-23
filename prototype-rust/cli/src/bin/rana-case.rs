@@ -5,6 +5,7 @@
 //! usage: rana-case [--check-gc[=N]] FILE|FOLDER [ARGUMENT...]
 #![forbid(unsafe_code)]
 
+use rana_cli::modules::WasmModules;
 use rana_machine::{cases, driver, nest, run};
 use std::io::Read;
 
@@ -27,7 +28,8 @@ fn run_case(args: &[String]) {
         Ok(case) => {
             let mut input = Vec::new();
             std::io::stdin().read_to_end(&mut input).expect("standard input");
-            let answer = run::capture_sources(&rana_prelude::prelude(), &case, args.to_vec(), input, check_gc);
+            let mut modules = WasmModules::default();
+            let answer = run::capture_sources(&rana_prelude::prelude(), &case, args.to_vec(), input, check_gc, &mut modules);
             answer.warnings.iter().for_each(|w| eprintln!("{w}"));
             answer.text
         }

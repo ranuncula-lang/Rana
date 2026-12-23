@@ -1,12 +1,12 @@
 //! Programs that the Scala version compiled (`programs/*.rir`, from `rana.DumpCode --used`): reading the files,
 //! effects and built-ins. `programs/*.out` is what the released Rana prints.
 
-use rana_machine::{code::*, load::load, machine::Machine, run::capture};
+use rana_machine::{code::*, external::NoModules, load::load, machine::Machine, run::capture};
 
 /// The outcome, which must be the same in the checking mode of the garbage collector (with a collection before
 /// each `every`th allocation).
 fn outcome(p: &Program, every: u32) -> String {
-    let run = |m| capture(p, m, false, Vec::new());
+    let run = |m| capture(p, m, false, Vec::new(), &mut NoModules);
     let (text, _) = run(Machine::new(p, false));
     let mut m = Machine::new(p, true);
     m.set_check_interval(every);
@@ -25,7 +25,7 @@ fn programs_print_what_the_released_rana_prints() {
     let resume = load(include_bytes!("../programs/resume100k.rir")).unwrap();
     assert_eq!(outcome(&resume, 9973), "output 100000");
     let fib = load(include_bytes!("../programs/fib32.rir")).unwrap();
-    assert_eq!(capture(&fib, Machine::new(&fib, false), false, Vec::new()).0, "output 2178309");
+    assert_eq!(capture(&fib, Machine::new(&fib, false), false, Vec::new(), &mut NoModules).0, "output 2178309");
 }
 
 #[test]

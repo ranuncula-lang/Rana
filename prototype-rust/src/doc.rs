@@ -33,7 +33,7 @@ fn full_name(path: &[String], name: &str) -> String {
 /// The documentation of the sources of a program and its libraries. `with_private`: also of names that start with `_`.
 pub fn of_program(prelude: &Prelude, case: &Case, with_private: bool, sources: &mut Sources) -> Result<String, Failed> {
     let first = sources.len();
-    let loaded = prelude.load(&Case { texts: case.texts.clone(), base: case.base.clone(), mode: Mode::Check }, sources)?;
+    let loaded = prelude.load(&Case::new(case.texts.clone(), &case.base, Mode::Check), sources)?;
     let mut types: HashMap<&str, Vec<&str>> = HashMap::new();
     for (name, text) in &loaded.outcome.report {
         types.entry(name).or_default().push(text);

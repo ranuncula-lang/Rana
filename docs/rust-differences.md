@@ -16,6 +16,14 @@ here. A test whose result differs is in `prototype-rust/tests/different.txt`.
 - **`Url.decode`.** The message about an invalid `%` shows whole characters. The Scala version cuts the text after three
   UTF-16 units, so half of an emoji becomes `?`.
 - **Messages of the system.** The reason in E0803 (a file cannot be read) is that of the operating system, not of Java.
+- **`extern`: messages.** The reason why a module is not valid (E0705) and why a function failed (R0008) are in the words
+  of what runs the module: wasmi for the command, the browser itself on a page. The codes are the same.
+- **`extern`: the version of the format.** The checker reads `ranuncula_abi_version` from the module without running it.
+  A module that computes the number with more than a constant is accepted, and one whose function fails gives no E0703.
+- **`extern`: speed.** wasmi interprets the module. A long calculation in a module takes longer than with a compiler,
+  but a module is ready at once.
+- **`extern`: files.** What a module with WASI sees outside of the current folder, and the numbers of its errors, are
+  those of the library `wasi-common`.
 
 ## Corrections
 

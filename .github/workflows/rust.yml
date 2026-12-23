@@ -52,6 +52,8 @@ jobs:
         # macOS has no file names that are not valid UTF-8
         if: runner.os == 'Linux'
         run: RANA_JVM=$PWD/target/release/rana ../tools/test-platform.sh
+      - name: Extensions with WASI
+        run: RANA_JVM=$PWD/target/release/rana ../tools/test-wasi.sh
       - name: JSONTestSuite
         run: JSON_TEST_SUITE=$RUNNER_TEMP/json RANA_JVM=$PWD/target/release/rana ../tools/test-json-suite.sh
       - name: The time zone of the environment

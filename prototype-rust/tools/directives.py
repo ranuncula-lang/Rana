@@ -39,5 +39,10 @@ def read_case(path):
         text = open(file, "rb").read().replace(b"{VERSION}", VERSION.encode())
         text = text.replace(b"{LANGUAGE_VERSION}", VERSION.rsplit(".", 1)[0].encode())
         files.append((os.path.basename(file).encode(), text))
+    # the wasm modules that the sources name, with their paths
+    base = path if os.path.isdir(path) else os.path.dirname(path)
+    paths = sorted({p for _, text in files for p in re.findall(rb'extern\s+"([^"]*)"', text)})
+    found = [(p, os.path.join(base.encode(), p)) for p in paths]
+    modules = [(p, open(file, "rb").read()) for p, file in found if os.path.isfile(file)]
     mode = "test" if ";; mode: test" in lines else "check" if ";; mode: check" in lines else "run"
-    return {"files": files, "stdin": standard_input(lines), "args": arguments(lines), "mode": mode}
+    return {"files": files, "modules": modules, "stdin": standard_input(lines), "args": arguments(lines), "mode": mode}

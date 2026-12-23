@@ -3,6 +3,7 @@
 //! Nodes live in one vector and name each other by index, so the code is plain data: the machine copies a node
 //! out of the vector and keeps no borrow of the program while it changes the heap.
 
+use crate::external::{Function, ModuleFile};
 use num_bigint::BigInt;
 use std::collections::HashMap;
 
@@ -125,6 +126,9 @@ pub struct Program {
     pub inspect: Option<u32>,
     /// The tests: name and global.
     pub tests: Vec<(String, u32)>,
+    /// The functions declared with `extern`: `k` is the one of the built-in `#extern:k`.
+    pub functions: Vec<Function>,
+    pub modules: Vec<ModuleFile>,
 }
 
 const UNDEFINED: CodeId = u32::MAX;
@@ -171,6 +175,8 @@ impl Program {
             entry: None,
             inspect: None,
             tests: Vec::new(),
+            functions: Vec::new(),
+            modules: Vec::new(),
         }
     }
 

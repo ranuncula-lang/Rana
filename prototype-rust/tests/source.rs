@@ -1,6 +1,7 @@
 //! Sources: the parser, the desugaring and the checks of projects. `tests/source/expected.txt` has the errors and the
 //! warnings of the Scala version, from `rana.DumpCheck`. `tools/source_cases.py` also compares the types that are found.
 
+use rana_machine::external::NoModules;
 use rana_machine::driver::{self, Prelude};
 use rana_machine::{cases, nest, run};
 use std::path::{Path, PathBuf};
@@ -92,7 +93,7 @@ fn the_tests_of_the_scala_version_give_the_same_results_from_their_sources() {
             let want = if written.is_empty() { expected.first().map(|e| e.to_string()) } else { Some(written.join("\n")) };
             let Some(want) = want.filter(|w| !w.contains("{VERSION}") && !w.contains("{LANGUAGE_VERSION}")) else { continue };
             let case = cases::read(path.to_str().unwrap(), &mut driver::sources()).unwrap();
-            let found = run::capture_sources(&prelude, &case, Vec::new(), Vec::new(), 0);
+            let found = run::capture_sources(&prelude, &case, Vec::new(), Vec::new(), 0, &mut NoModules);
             assert_eq!(found.text, format!("output {want}"), "{}", path.display());
             count += 1;
         }

@@ -143,7 +143,7 @@ impl Prelude {
 
     fn load_once(&self, case: &Case, sources: &mut Sources, parsed: impl FnOnce()) -> Result<Loaded, Failed> {
         nest::start();
-        let Case { texts, base, mode } = case;
+        let Case { texts, base, mode, modules } = case;
         let first = sources.len();
         let Project { namespaces, entry, mut warnings } = project::read(texts, base, sources)?;
         let names = sources.names().skip(first).collect();
@@ -154,6 +154,7 @@ impl Prelude {
         tree.base = base.as_str().into();
         parsed();
         let mut checker = self.checker.clone();
+        checker.modules.given = modules.clone();
         let result = checker.check_program(tree);
         let result = nest::check().and(result);
         warnings.extend(checker.warnings.iter().cloned());
@@ -190,7 +191,7 @@ impl Prelude {
         let right = source.slice(start, end);
         let fixed = format!("{}({right}){}", source.slice(0, start), source.slice(end, source.len()));
         let fix = |(n, t): &(String, String)| (n.clone(), if n == name { fixed.clone() } else { t.clone() });
-        let fixed_case = Case { texts: case.texts.iter().map(fix).collect(), base: case.base.clone(), mode: Mode::Check };
+        let fixed_case = Case { modules: case.modules.clone(), ..Case::new(case.texts.iter().map(fix).collect(), &case.base, Mode::Check) };
         let mut fixed_sources = self::sources();
         debug_assert!(sources.len() >= fixed_sources.len());
         self.load_once(&fixed_case, &mut fixed_sources, || ()).ok()?;

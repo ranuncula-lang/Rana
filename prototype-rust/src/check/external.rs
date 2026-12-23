@@ -5,9 +5,12 @@ use super::infer::Typed;
 use super::state::*;
 use super::tree::{Extern, Pos};
 use super::types::*;
-use std::collections::{HashMap, HashSet};
+use crate::cases::GivenFiles;
+use crate::external::{ModuleFile, Passed, Signature, Sum};
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// The version of the way values are passed to modules.
 const ABI: i32 = 2;
@@ -19,7 +22,23 @@ const MAX_TYPE_DEPTH: usize = 200;
 pub struct Modules {
     /// the folder where relative paths start
     pub base: String,
+    /// the files that a host without a file system gave, with their paths
+    pub given: Option<GivenFiles>,
     loaded: HashMap<Name, Rc<Module>>,
+}
+
+/// How the values of a function are passed to its module.
+#[derive(Clone)]
+pub struct Passing {
+    pub module: Rc<Module>,
+    pub signature: Signature<Name>,
+}
+
+/// The sum types that a function passes, with their numbers.
+#[derive(Default)]
+struct Sums {
+    numbers: HashMap<String, usize>,
+    list: Vec<Sum<Name>>,
 }
 
 impl Checker {
@@ -29,13 +48,14 @@ impl Checker {
             return Ok(done.clone());
         }
         let declared = self.externs[k].clone();
-        let ty = self.check_extern(&declared)?;
+        let (ty, passing) = self.check_extern(&declared)?;
+        self.signatures.insert(k, passing);
         let done = (ty, Core::Prim(format!("#extern:{k}").into(), pos).into());
         self.extern_code.insert(k, done.clone());
         Ok(done)
     }
 
-    fn check_extern(&mut self, declared: &Extern) -> Checked<TypeId> {
+    fn check_extern(&mut self, declared: &Extern) -> Checked<(TypeId, Passing)> {
         let pos = declared.pos;
         let ty = self.annotation(&declared.ty)?;
         if !self.types.free_vars(ty).is_empty() {
@@ -46,9 +66,10 @@ impl Checker {
         if params.is_empty() && !is_io {
             return fail("E0434", pos, "`extern`: the type must be a function type or a non-function `Io a`");
         }
-        for t in params.into_iter().chain([result]) {
-            self.check_passable(t, 0, &mut HashSet::new(), pos)?;
-        }
+        let mut sums = Sums::default();
+        let params = params.into_iter().map(|t| self.passed(t, 0, &mut sums, pos)).collect::<Checked<_>>()?;
+        let result = self.passed(result, 0, &mut sums, pos)?;
+        let signature = Signature { params, result, sums: sums.list, is_io };
         let module = self.load_module(&declared.module).or_else(|(code, msg)| fail(code, pos, format!("`extern`: {msg}")))?;
         let file = &declared.module;
         if let Some((from, name)) = module.imports.iter().find(|(from, _)| from != "wasi_snapshot_preview1") {
@@ -63,7 +84,7 @@ impl Checker {
                 return fail("E0437", pos, format!("`extern`: the module `{file}` does not export the function `{function}`"));
             }
         }
-        Ok(ty)
+        Ok((ty, Passing { module, signature }))
     }
 
     /// Whether the result is a computation, and the type of its value.
@@ -83,21 +104,32 @@ impl Checker {
         Ok((true, args[1]))
     }
 
-    /// Only some types can be passed to a module. `seen`: the sum types around this one, as text.
-    fn check_passable(&mut self, t: TypeId, depth: usize, seen: &mut HashSet<String>, pos: Pos) -> Checked<()> {
+    /// How a value of this type is passed to a module, which is only possible for some types.
+    fn passed(&mut self, t: TypeId, depth: usize, sums: &mut Sums, pos: Pos) -> Checked<Passed> {
         if depth > MAX_TYPE_DEPTH {
             return fail("E0431", pos, "`extern`: the type is nested too deeply");
         }
         let BuiltinTypes { num, float, text, bytes, .. } = self.builtin;
         match self.types.view(t) {
-            Type::Con(d, _) if [num, float, text, bytes].contains(&d) => Ok(()),
+            Type::Con(d, _) if d == num => Ok(Passed::Num),
+            Type::Con(d, _) if d == float => Ok(Passed::Float),
+            Type::Con(d, _) if d == text => Ok(Passed::Text),
+            Type::Con(d, _) if d == bytes => Ok(Passed::Bytes),
             Type::Con(d, args) if self.types.decls[d].is_sum => {
-                if seen.insert(self.types.show(t)) {
-                    for field in self.types.fields_of(d, &args).into_iter().flatten() {
-                        self.check_passable(field, depth + 1, seen, pos)?;
-                    }
+                let shown = self.types.show(t);
+                if let Some(i) = sums.numbers.get(&shown) {
+                    return Ok(Passed::Sum(*i));
                 }
-                Ok(())
+                let i = sums.list.len();
+                sums.numbers.insert(shown, i);
+                sums.list.push(Vec::new());
+                let name = &self.types.decls[d].name;
+                let sum = self.sums.iter().find(|s| s.name == *name).expect("a sum type").clone();
+                for (ctor, fields) in sum.ctors.iter().zip(self.types.fields_of(d, &args)) {
+                    let fields = fields.into_iter().map(|f| self.passed(f, depth + 1, sums, pos)).collect::<Checked<_>>()?;
+                    sums.list[i].push((ctor.name.clone(), fields));
+                }
+                Ok(Passed::Sum(i))
             }
             _ => {
                 let ty = self.types.show(t);
@@ -112,10 +144,18 @@ impl Checker {
         if let Some(module) = self.modules.loaded.get(file) {
             return Ok(module.clone());
         }
-        let bytes = read_file(&Path::new(&self.modules.base).join(&**file));
+        let path = Path::new(&self.modules.base).join(&**file);
+        let bytes: Option<Arc<[u8]>> = match &self.modules.given {
+            Some(files) => files.get(&*path.to_string_lossy()).cloned(),
+            None => read_file(&path).map(Arc::from),
+        };
         let bytes = bytes.ok_or_else(|| ("E0704", format!("cannot read the module file `{file}`")))?;
-        let module = Module::read(&bytes)
-            .ok_or_else(|| ("E0705", format!("cannot load the module file `{file}` as wasm: it is not a valid module")))?;
+        let refused = |why: String| ("E0705", format!("cannot load the module file `{file}` as wasm: {why}"));
+        let module = Module::read(file, &bytes).ok_or_else(|| refused("it is not a valid module".into()))?;
+        if let (Some(_), Some((from, name))) = (&self.modules.given, module.imports.first()) {
+            let why = "the browser version cannot use modules with imports such as WASI";
+            return Err(refused(format!("{why} (import: {from}.{name})")));
+        }
         match module.version {
             Version::Missing => {
                 return Err(("E0702", format!("the module `{file}` does not export ranuncula_abi_version : () -> i32, which returns its ABI version")))
@@ -140,7 +180,8 @@ fn read_file(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// What the checker needs to know about a wasm module.
-struct Module {
+pub struct Module {
+    pub file: ModuleFile,
     /// module and name
     imports: Vec<(String, String)>,
     /// the exported functions
@@ -162,8 +203,8 @@ const I32: u8 = 0x7f;
 
 impl Module {
     /// Reads the sections with types, imports, functions, exports and code. None: this is not a wasm module.
-    fn read(bytes: &[u8]) -> Option<Module> {
-        let mut file = Reader { bytes };
+    fn read(name: &str, all: &Arc<[u8]>) -> Option<Module> {
+        let mut file = Reader { bytes: all };
         if file.take(8)? != b"\0asm\x01\0\0\0" {
             return None;
         }
@@ -212,7 +253,8 @@ impl Module {
             Some(f) if code.result(*f)? == I32 => code.constant(*f, 0).map_or(Version::Computed, Version::Known),
             _ => Version::Missing,
         };
-        Some(Module { imports, functions, version })
+        let file = ModuleFile { name: name.to_string(), bytes: all.clone() };
+        Some(Module { file, imports, functions, version })
     }
 }
 
