@@ -64,6 +64,9 @@ struct UserImplementation {
     conditional: bool,
 }
 
+/// The name of the source, without a text, of the code that shows the value of the entry.
+pub const ENTRY_SOURCE: &str = "<main>";
+
 /// The rounds of the check of the definitions, at most.
 const MAX_ROUNDS: usize = 30;
 
@@ -627,9 +630,9 @@ impl Checker {
         Ok(())
     }
 
-    /// The code that shows the value of the entry, if its type has `inspect`. It has no place in the program.
+    /// The code that shows the value of the entry, if its type has `inspect`. It is in a source of its own.
     fn inspect_code(&mut self, name: &Name) -> Option<Name> {
-        self.sources.push("<main>".into());
+        self.sources.push(ENTRY_SOURCE.into());
         let pos = Pos { source: self.sources.len() - 1, offset: 0 };
         let entry = Expr::var(format!("{ROOT}{name}"), pos);
         let warnings = self.warnings.len();

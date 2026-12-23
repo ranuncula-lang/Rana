@@ -10,6 +10,9 @@ here. A test whose result differs is in `prototype-rust/tests/different.txt`.
   default is half of the memory of the computer, or 4 GiB where Linux does not tell it.
 - **Deep recursion.** The machine has its own stack, so a recursion without an end uses up the memory and gives R0001
   (`out of memory`) instead of R0016.
+- **Deep nesting in a browser.** The stack of a browser is small, so E0601 comes earlier there for a few forms: types
+  and `->` from about 2,000 levels (3,000 in the Scala version), `handle` from 600 (1,000), namespaces from 1,000
+  (2,000), and definitions that use each other from 2,000 (3,000). The command is not affected.
 - **Size of a regular expression.** The Scala version compiles a pattern in a 32-bit wasm module, the Rust version in a
   64-bit program, where the same pattern needs more bytes. The limit is therefore twice as high, and a few patterns near
   the limit are accepted that the Scala version rejects with R0008. The message names the same number.

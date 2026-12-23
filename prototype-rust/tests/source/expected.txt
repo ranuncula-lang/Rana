@@ -757,3 +757,8 @@ main.rana:1:36: warning [W0017]: `a.rncl` in the folder `lib` is not read: sourc
   project { entry: Main.main, libs: ["lib"], },
                                      ^
 ok
+== w0001_entry
+<main>:1:1: warning [W0001]: Main.main is deprecated. x
+  
+  ^
+ok

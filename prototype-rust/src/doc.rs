@@ -1,6 +1,7 @@
 //! `rana doc` (`tools/Doc.scala`): the `;;;` comments right before the definitions, with the names and the types, as
 //! Markdown.
 
+use crate::check::program::ENTRY_SOURCE;
 use crate::builtins;
 use crate::cases::Case;
 use crate::diag::{safe, Error};
@@ -44,6 +45,9 @@ pub fn of_program(prelude: &Prelude, case: &Case, with_private: bool, sources: &
     let mut out = String::new();
     for number in first..sources.len() {
         let source = sources.get(number);
+        if &*source.name == ENTRY_SOURCE {
+            continue;
+        }
         let (title, items) = (safe(&source.name, false), parse_alone(sources, number, false)?);
         let page = Page { source, loose: &loose, with_private, types_of: &types_of };
         page.write(&mut out, &title, &items);

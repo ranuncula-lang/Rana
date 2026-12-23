@@ -157,6 +157,10 @@ impl Prelude {
         checker.modules.given = modules.clone();
         let result = checker.check_program(tree);
         let result = nest::check().and(result);
+        // a warning can be about the code that shows the value of the entry (`ENTRY_SOURCE`)
+        for name in checker.sources.iter().skip(sources.len()) {
+            sources.add(Source::new(name, ""));
+        }
         warnings.extend(checker.warnings.iter().cloned());
         let outcome = match result {
             Ok(outcome) => outcome,
