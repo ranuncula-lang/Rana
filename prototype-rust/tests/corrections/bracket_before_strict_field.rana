@@ -1,0 +1,4 @@
+;; error: rana:2:37: syntax error [E0123]: expected `,` or the rest of the item, but found `]`
+project { entry: Main.main, }, y: 1 ],
+type P: | P !Num !Num,
+main: 1,

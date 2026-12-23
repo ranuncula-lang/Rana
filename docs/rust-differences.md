@@ -35,7 +35,9 @@ These are mistakes of the Scala version. Each has a test in `prototype-rust/test
 - **Definitions that only a `handle` uses.** A definition without a type annotation can use another one that comes later,
   also inside `handle`. The Scala version stops with R0999.
 - **A value of the type `(has ...)` inside many blocks or lambdas.** The Scala version counts them as if each needed an
-  implementation, and gives E0462 for more than about 64. A type that is nested as deeply can be converted too.
+  implementation, and gives E0462 for more than about 64.
+- **A bracket that closes nothing.** The error is about that bracket (such as E0123 or E0294). When a `type` with a strict
+  field (`!`) follows, the Scala version gives E0390 for the correct `!` instead.
 
 ## Error numbers that no source gives
 

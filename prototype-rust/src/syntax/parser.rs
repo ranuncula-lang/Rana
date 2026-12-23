@@ -57,13 +57,13 @@ impl TypeNames {
 
 /// `!` marks a strict field and can only be written in the constructors of `type`.
 fn check_bangs(tokens: &[Token]) -> Parsed<()> {
-    let mut depth = 0;
+    // below 0 after a bracket that closes nothing
+    let mut depth: i64 = 0;
     // the depth of the definition of a type
-    let mut in_type: Option<i64> = None;
+    let mut in_type = None;
     for t in tokens {
         match &t.tok {
-            // after a bracket that closes nothing, the Scala version finds no type
-            Tok::Keyword("type") if in_type.is_none() => in_type = Some(depth).filter(|d| *d >= 0),
+            Tok::Keyword("type") if in_type.is_none() => in_type = Some(depth),
             tok if tok.is_open() => depth += 1,
             tok if tok.is_close() => {
                 depth -= 1;

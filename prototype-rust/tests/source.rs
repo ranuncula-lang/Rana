@@ -109,10 +109,13 @@ fn the_corrections_give_what_the_first_line_says() {
         for entry in std::fs::read_dir(folder("tests/corrections")).unwrap() {
             let path = entry.unwrap().path();
             let text = std::fs::read_to_string(&path).unwrap();
-            let want = text.lines().next().and_then(|l| l.strip_prefix(";; expect: ")).unwrap();
+            let first = text.lines().next().unwrap();
             let case = cases::read(path.to_str().unwrap(), &mut driver::sources()).unwrap();
-            let found = run::capture_sources(&prelude, &case, Vec::new(), Vec::new(), 0, &mut NoModules);
-            assert_eq!(found.text, format!("output {want}"), "{}", path.display());
+            let found = run::capture_sources(&prelude, &case, Vec::new(), Vec::new(), 0, &mut NoModules).text;
+            match first.strip_prefix(";; error: ") {
+                Some(want) => assert!(found.starts_with("error ") && found.contains(want), "{}: {found}", path.display()),
+                None => assert_eq!(found.replacen("output ", ";; expect: ", 1), first, "{}", path.display()),
+            }
         }
     });
 }
