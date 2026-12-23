@@ -735,7 +735,7 @@ w0006.rana:1:6: warning [W0006]: the alias `List` hides the namespace with the s
        ^
 ok
 == w0010
-w0010.rana:1:17: warning [W0010]: the project spec 1.2.3 differs from the version 0.16 of the running Rana
+w0010.rana:1:17: warning [W0010]: the project spec 1.2.3 differs from the version {LANGUAGE_VERSION} of the running Rana
   project { spec: 1.2.3, entry: Main.main, },
                   ^
 ok

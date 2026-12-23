@@ -2,6 +2,7 @@
 //! warnings of the Scala version, from `rana.DumpCheck`. `tools/source_cases.py` also compares the types that are found.
 
 use rana_machine::external::NoModules;
+use rana_machine::project::language_version;
 use rana_machine::driver::{self, Prelude};
 use rana_machine::{cases, nest, run};
 use std::path::{Path, PathBuf};
@@ -33,6 +34,7 @@ fn the_errors_and_warnings_are_those_of_the_scala_version() {
     with_stack(|| {
         let folder = folder("tests/source");
         let expected = std::fs::read_to_string(folder.join("expected.txt")).unwrap();
+        let expected = expected.replace("{LANGUAGE_VERSION}", language_version());
         let prelude = Prelude::new().unwrap();
         let tests: Vec<_> = expected.split("== ").skip(1).map(|t| t.split_once('\n').unwrap()).collect();
         assert!(tests.len() > 150);
