@@ -42,6 +42,8 @@ These are mistakes of the Scala version. Each has a test in `prototype-rust/test
   `v: w,` with `w: [1],`, and so are `%{ }` and the arguments and results of functions. The Scala version gives E0404 or
   E0403. A list of lists of such values, `List (List (has inspect))`, can hold values of different types too. Some
   errors in such a list have another number, because the items are now checked first.
+- **Nested `case`.** An arm that several patterns lead to is one piece of code. The Scala version copies it, so the code
+  doubles with each `case` in the last arm of another one, and 24 levels take most of a minute. Results do not change.
 
 ## Error numbers that no source gives
 

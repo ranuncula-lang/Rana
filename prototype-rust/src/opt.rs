@@ -9,7 +9,11 @@
 //! - a call of a small global function that does not call itself is inlined, with new variables;
 //! - `(\x. b) a` becomes `let x = a in b`, and `(let bs in f) a` becomes `let bs in f a`;
 //! - a binding to an atom or to another variable is substituted;
-//! - a match on a known constructor becomes its arm applied to the fields.
+//! - a match on a known constructor becomes its arm applied to the fields;
+//! - a match on a match that only gives constants becomes one match.
+//!
+//! In the last step an arm can get several places. It stays one object there: each step here looks at equal arms of a
+//! match once, and they are compiled once. So nested matches do not make the code larger.
 
 use crate::check::arena::Id;
 use crate::check::core::*;
@@ -163,7 +167,7 @@ impl<'a> Optimizer<'a> {
             Core::Let(bindings, body) => self.bind(bindings, body, subst, depth),
             Core::Match(value, arms, pos) => {
                 let value = self.simplify(value, subst, depth);
-                let arms = arms.iter().map(|a| self.simplify(a, subst, depth)).collect();
+                let arms = map_arms(arms, |a| self.simplify(a, subst, depth));
                 self.choose(value, arms, *pos, depth)
             }
             _ => map_parts(code, |c| self.simplify(c, subst, depth)),
@@ -228,8 +232,8 @@ impl<'a> Optimizer<'a> {
             subst.extend(found);
             self.simplify(body, &subst.into(), depth)
         };
-        // a binding used once, not under a lambda and not by the other bindings, moves into the body;
-        // one that is used at most by itself goes
+        // a binding used once, not under a lambda and not by the other bindings, moves into the body, if it is small or
+        // there is one place for it; one that is used at most by itself goes
         while let Some((i, uses)) = movable(&rest, &body) {
             let (id, value) = rest.remove(i);
             if uses == 1 {
@@ -262,18 +266,14 @@ impl<'a> Optimizer<'a> {
                 return Core::Let(bindings.clone(), self.choose(body.clone(), arms, pos, depth)).into();
             }
             // the arms of the inner match are constants (`<` gives True or False for an order): the outer arms take
-            // their places. An arm that is needed more than once is copied if it is small, or shared if it binds
-            // nothing: equal arms of a match are compiled once.
+            // their places
             Core::Match(inner, inner_arms, inner_pos) => {
                 let constant = |a: &CoreRef| self.as_ctor(a).filter(|c| c.ctor().arity == 0).map(|c| c.index);
                 let indexes: Option<Vec<_>> =
                     inner_arms.iter().map(|a| constant(a).filter(|i| *i < arms.len())).collect();
                 if let Some(indexes) = indexes {
-                    let once = |i: usize| indexes.iter().filter(|j| **j == i).count() == 1;
-                    if indexes.iter().all(|i| once(*i) || size(&arms[*i]) <= MAX_SIZE || !binds(&arms[*i])) {
-                        let arms = indexes.iter().map(|i| arms[*i].clone()).collect();
-                        return Core::Match(inner.clone(), arms, *inner_pos).into();
-                    }
+                    let arms = indexes.iter().map(|i| arms[*i].clone()).collect();
+                    return Core::Match(inner.clone(), arms, *inner_pos).into();
                 }
             }
             _ => (),
@@ -286,13 +286,15 @@ impl<'a> Optimizer<'a> {
 fn movable(bindings: &[(LocalId, CoreRef)], body: &Core) -> Option<(usize, usize)> {
     bindings.iter().enumerate().find_map(|(i, (id, value))| {
         let uses = uses_of(body, *id);
-        let fits = uses == 0 || uses == 1 && uses_of(value, *id) == 0;
+        // several arms can have a place for it (what a `case` does when a pattern does not match), but only one runs
+        let moves = || uses_of(value, *id) == 0 && (size(value) <= MAX_SIZE || has_one_place(body, *id));
+        let fits = uses == 0 || uses == 1 && moves();
         let in_others = || bindings.iter().any(|(other, v)| other != id && uses_of(v, *id) > 0);
         (fits && !in_others()).then_some((i, uses))
     })
 }
 
-/// The parts of the code.
+/// The parts of the code. An arm that a match has in several places comes once.
 fn parts(code: &Core) -> impl Iterator<Item = &CoreRef> {
     let (first, bindings, rest, arms): (_, &[(LocalId, CoreRef)], &[CoreRef], &[HandlerArm]) = match code {
         Core::Lam(_, body) => (Some(body), &[], &[], &[]),
@@ -303,7 +305,27 @@ fn parts(code: &Core) -> impl Iterator<Item = &CoreRef> {
         _ => (None, &[], &[], &[]),
     };
     let bindings = bindings.iter().map(|(_, value)| value);
+    let is_match = matches!(code, Core::Match(..));
+    let rest = rest.iter().enumerate().filter(move |(i, part)| !is_match || place_before(rest, *i, part).is_none());
+    let rest = rest.map(|(_, part)| part);
     first.into_iter().chain(bindings).chain(rest).chain(arms.iter().map(|a| &a.code))
+}
+
+/// Where a match has this arm already.
+fn place_before(arms: &[CoreRef], i: usize, arm: &CoreRef) -> Option<usize> {
+    arms[..i].iter().position(|a| Rc::ptr_eq(a, arm))
+}
+
+/// Replaces the arms of a match. One that has several places stays one object.
+fn map_arms(arms: &[CoreRef], mut f: impl FnMut(&CoreRef) -> CoreRef) -> Vec<CoreRef> {
+    let mut new: Vec<CoreRef> = Vec::with_capacity(arms.len());
+    for (i, arm) in arms.iter().enumerate() {
+        new.push(match place_before(arms, i, arm) {
+            Some(k) => new[k].clone(),
+            None => f(arm),
+        });
+    }
+    new
 }
 
 /// The code with each part replaced. Code without parts stays the same object.
@@ -316,7 +338,7 @@ fn map_parts(code: &CoreRef, mut f: impl FnMut(&CoreRef) -> CoreRef) -> CoreRef 
         }
         Core::Match(value, arms, pos) => {
             let value = f(value);
-            Core::Match(value, arms.iter().map(f).collect(), *pos)
+            Core::Match(value, map_arms(arms, f), *pos)
         }
         Core::Let(bindings, body) => {
             let bindings = bindings.iter().map(|(id, value)| (*id, f(value))).collect();
@@ -363,12 +385,6 @@ fn is_atom(code: &Core) -> bool {
     matches!(code, Core::Global(..) | Core::Lit(_) | Core::Prim(..) | Core::Con(..) | Core::Perform(..))
 }
 
-/// Whether the code introduces a variable, so that a copy would repeat it.
-fn binds(code: &Core) -> bool {
-    let Some(_level) = nest::enter() else { return true };
-    matches!(code, Core::Lam(..) | Core::Let(..) | Core::Handle(..)) || parts(code).any(|p| binds(p))
-}
-
 /// How often the variable is used: 0, 1, or 2 for more. A use under a lambda or in a handler counts as 2.
 fn uses_of(code: &Core, id: LocalId) -> usize {
     fn count(code: &Core, id: LocalId, under: bool, n: &mut usize) {
@@ -386,15 +402,18 @@ fn uses_of(code: &Core, id: LocalId) -> usize {
             Core::Match(value, arms, _) => {
                 count(value, id, under, n);
                 // one arm runs, and a lambda there is applied to the fields once
-                let in_arm = |arm: &CoreRef| {
+                let in_arm = |(i, arm): (usize, &CoreRef)| {
                     let mut n = 0;
+                    if place_before(arms, i, arm).is_some() {
+                        return n;
+                    }
                     match &**arm {
                         Core::Lam(_, body) => count(body, id, under, &mut n),
                         _ => count(arm, id, under, &mut n),
                     }
                     n
                 };
-                *n += arms.iter().map(in_arm).max().unwrap_or(0);
+                *n += arms.iter().enumerate().map(in_arm).max().unwrap_or(0);
             }
             Core::Handle(..) => parts(code).for_each(|p| count(p, id, true, n)),
             _ => parts(code).for_each(|p| count(p, id, under, n)),
@@ -403,6 +422,21 @@ fn uses_of(code: &Core, id: LocalId) -> usize {
     let mut n = 0;
     count(code, id, false, &mut n);
     n
+}
+
+/// Whether the variable, which is used, is written only once.
+fn has_one_place(code: &Core, id: LocalId) -> bool {
+    fn count(code: &Core, id: LocalId, n: &mut usize) {
+        let Some(_level) = nest::enter() else { return };
+        match code {
+            Core::Local(i, _) if *i == id => *n += 1,
+            _ if *n < 2 => parts(code).for_each(|p| count(p, id, n)),
+            _ => (),
+        }
+    }
+    let mut n = 0;
+    count(code, id, &mut n);
+    n == 1
 }
 
 /// Replaces variables, without simplifying.

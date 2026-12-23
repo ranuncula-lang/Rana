@@ -52,7 +52,7 @@ fn compare_all(args: &[String]) -> bool {
             Ok(program)
         });
         let result = found.map_err(|e| format!("{}: {}", e.code, e.msg)).and_then(|p| {
-            Pairs { found: &p, truth: &truth, nodes: HashMap::new(), back: HashMap::new(), globals: Vec::new() }.programs()
+            Pairs { found: &p, truth: &truth, nodes: HashMap::new(), globals: Vec::new() }.programs()
         });
         match result {
             Ok(()) => same += 1,
@@ -66,12 +66,11 @@ fn compare_all(args: &[String]) -> bool {
     different == 0
 }
 
-/// The nodes of the two programs that stand for each other. Shared code must be shared in both.
+/// The nodes of the two programs that stand for each other, by the node of the truth. What it shares must be shared.
 struct Pairs<'a> {
     found: &'a Program,
     truth: &'a Program,
     nodes: HashMap<CodeId, CodeId>,
-    back: HashMap<CodeId, CodeId>,
     globals: Vec<(u32, u32)>,
 }
 
@@ -111,14 +110,12 @@ impl Pairs<'_> {
     }
 
     fn code(&mut self, a: CodeId, b: CodeId) -> Same {
-        if let Some(c) = self.nodes.get(&a) {
-            return equal(*c, b, "shared code");
+        // code with several places is shared here, but the Scala version copies some of it
+        match self.nodes.insert(b, a) {
+            Some(c) if c == a => return Ok(()),
+            Some(_) => return Err(format!("the code {} is shared only in the file", short(self.truth, b))),
+            None => (),
         }
-        if self.back.contains_key(&b) {
-            return Err(format!("the code {} is shared only in the file", short(self.truth, b)));
-        }
-        self.nodes.insert(a, b);
-        self.back.insert(b, a);
         let (p, q) = (self.found, self.truth);
         match (p.nodes[a as usize], q.nodes[b as usize]) {
             (Code::Lit(i), Code::Lit(j)) => equal(literal(p, i), literal(q, j), "a literal"),

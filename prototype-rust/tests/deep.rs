@@ -99,18 +99,31 @@ fn deep_programs_are_accepted_or_refused() {
     std::thread::Builder::new().stack_size(nest::STACK).spawn(work).unwrap().join().unwrap();
 }
 
-/// The optimizer copies the last arm at every level, so the code doubles.
+/// A `case` in the last arm of a `case`, many times. The last arm has two places in the code: after a pattern that does
+/// not match, and after a guard that is false.
 #[test]
-fn code_that_grows_exponentially_is_refused() {
-    let case = |depth: usize| {
-        let body = format!("{}1{}", "(case 1 | 2 if = 1 2 -> 1 | _ -> ".repeat(depth), ")".repeat(depth));
-        let text = format!("project {{ entry: Main.main, }},\nmain: {body},\n");
-        Case::new(vec![("t.rana".into(), text)], "", driver::Mode::Run)
+fn nested_cases_do_not_multiply_the_code() {
+    let arms = [
+        "(case x | 2 if = x 2 -> 1 | _ -> ",
+        "(case [x] | [1 y] -> 0 | [2] -> 0 | [y] if = y 3 -> 2 | _ -> ",
+        "(case x | 1 if = x 2 -> 0 | 3 -> 0 | _ -> ",
+        "(case < x 0 | True -> 0 | False -> ",
+        "(\\y. case y | 2 if = x 2 -> 1 | _ -> ",
+    ];
+    let nodes = move |arm: &str, depth: usize| {
+        let end = if arm.contains("\\y") { ") x" } else { ")" };
+        let body = format!("{}x{}", arm.repeat(depth), end.repeat(depth));
+        let text = format!("project {{ entry: Main.main, }},\nf: \\x. {body},\nmain: f 1,\n");
+        let case = Case::new(vec![("t.rana".into(), text)], "", driver::Mode::Run);
+        let prelude = Prelude::new().unwrap();
+        let loaded = prelude.load(&case, &mut driver::sources()).unwrap_or_else(|e| panic!("{:?}", e.error));
+        prelude.compile(&loaded).unwrap_or_else(|e| panic!("{:?}", e)).nodes.len()
     };
     let work = move || {
-        let prelude = Prelude::new().unwrap();
-        assert_eq!(check(&prelude, &case(10)), "ok");
-        assert!(check(&prelude, &case(200)).contains("[E0601]"));
+        for arm in arms {
+            let [none, some, many] = [0, 20, 100].map(|depth| nodes(arm, depth));
+            assert!(many - none <= 6 * (some - none), "{arm}: {none} {some} {many}");
+        }
     };
     std::thread::Builder::new().stack_size(nest::STACK).spawn(work).unwrap().join().unwrap();
 }
