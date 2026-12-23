@@ -9,9 +9,12 @@ use rana_machine::external::{Answer, Host, Request};
 use std::collections::{hash_map::Entry, HashMap};
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex};
-use wasmi::{CompilationMode, Config, Engine, Instance, Linker, Memory, Module, Store, WasmParams, WasmResults};
+use wasmi::{Caller, CompilationMode, Config, Engine, Instance, Linker, Memory, Module, Store, WasmParams, WasmResults};
 use wasmi_wasi::wasi_common::pipe::{ReadPipe, WritePipe};
+use wasmi_wasi::wasi_common::snapshots::preview_1::types::{Errno, Fd, Filetype, Lookupflags};
+use wasmi_wasi::wasi_common::snapshots::preview_1::wasi_snapshot_preview1::{self as wasi, WasiSnapshotPreview1};
 use wasmi_wasi::{ambient_authority, Dir, WasiCtx, WasiCtxBuilder};
+use wiggle::{run_in_dummy_executor, GuestMemory, GuestPtr};
 
 const WASI: &str = "wasi_snapshot_preview1";
 
@@ -86,6 +89,7 @@ impl Running {
             // the one of the library refuses numbers from 126
             linker.allow_shadowing(true);
             linker.func_wrap(WASI, "proc_exit", |code: i32| Err::<(), _>(wasmi::Error::i32_exit(code)))?;
+            linker.func_wrap(WASI, "path_unlink_file", remove_file)?;
             shared.give_streams(&mut context);
             add_environment(&mut context, request).map_err(other)?;
         }
@@ -145,6 +149,24 @@ fn address(n: i32) -> usize {
 
 fn other(e: impl std::fmt::Display) -> wasmi::Error {
     wasmi::Error::new(e.to_string())
+}
+
+/// `path_unlink_file` of the library, with one error for a folder on every system: macOS gives "not permitted" where
+/// Linux gives "is a directory".
+fn remove_file(mut caller: Caller<WasiCtx>, folder: i32, path: i32, len: i32) -> Result<i32, wasmi::Error> {
+    let memory = caller.get_export("memory").and_then(|e| e.into_memory());
+    let memory = memory.ok_or_else(|| wasmi::Error::new("the module does not export memory"))?;
+    let (bytes, context) = memory.data_and_store_mut(&mut caller);
+    let mut bytes = GuestMemory::Unshared(bytes);
+    let removed = wasi::path_unlink_file(context, &mut bytes, folder, path, len);
+    let result = run_in_dummy_executor(removed).map_err(other)?.map_err(other)?;
+    if result != Errno::Perm as i32 {
+        return Ok(result);
+    }
+    let path = GuestPtr::new((path as u32, len as u32));
+    let status = context.path_filestat_get(&mut bytes, Fd::from(folder as u32), Lookupflags::empty(), path);
+    let is_folder = run_in_dummy_executor(status).map_err(other)?.is_ok_and(|s| s.filetype == Filetype::Directory);
+    Ok(if is_folder { Errno::Isdir as i32 } else { result })
 }
 
 /// The arguments and the variables that `Io.args` and `Io.env` give, and the current folder as `.`.

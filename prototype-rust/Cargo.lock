@@ -445,6 +445,7 @@ dependencies = [
  "rana-prelude",
  "wasmi",
  "wasmi_wasi",
+ "wiggle",
 ]
 
 [[package]]

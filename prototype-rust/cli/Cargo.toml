@@ -15,3 +15,5 @@ rana-prelude = { path = "../prelude" }
 # the modules of `extern`
 wasmi = { version = "2.0.6", default-features = false, features = ["std", "validate", "auto-dispatch"] }
 wasmi_wasi = "2.0.6"
+# the types of the functions of wasmi_wasi, in its version
+wiggle = { version = "36.0.25", default-features = false }
