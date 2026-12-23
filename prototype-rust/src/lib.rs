@@ -23,6 +23,7 @@ mod path;
 mod prims;
 pub mod programs;
 pub mod project;
+pub mod regex;
 pub mod run;
 pub mod source;
 pub mod stored;

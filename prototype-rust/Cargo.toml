@@ -13,6 +13,7 @@ num-bigint = { version = "0.4", default-features = false }
 num-integer = { version = "0.1", default-features = false }
 num-traits = { version = "0.2", default-features = false }
 libm = "0.2"
+regex = "1.13.2"  # as in stdext/regex
 
 [profile.release]
 opt-level = 3

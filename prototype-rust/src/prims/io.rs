@@ -1,6 +1,6 @@
 //! The operations of `Io` that the host does. Each returns its value; one that can fail returns a `Result`.
 
-use crate::heap::{kind, Id};
+use crate::heap::Id;
 use crate::machine::{fail, unsupported, Error, Frame, Host, Machine, Step, Val};
 use crate::{console::Console, path, text};
 use std::io::ErrorKind;
@@ -405,23 +405,6 @@ pub fn end_run_io(m: &mut Machine) -> Step {
 pub fn bytes_of_text(m: &mut Machine) -> Step {
     let s = m.s(0)?;
     m.give_bytes(s.as_bytes())
-}
-
-pub fn regex_pattern(m: &mut Machine) -> Step {
-    match m.arg(0) {
-        Val::Obj(r) if m.heap.kind(r) == kind::REGEX => m.force(m.heap.slot(r, 0)),
-        _ => return super::wrong("a Regex"),
-    }
-    Ok(())
-}
-
-/// The compiler checked the pattern.
-pub fn regex_checked(m: &mut Machine) -> Step {
-    let _ = m.s(0)?;
-    let r = m.alloc(kind::REGEX, 0, 1);
-    m.heap.set(r, 0, m.heap.slot(m.args, 0) as u64);
-    m.give(Val::Obj(r));
-    Ok(())
 }
 
 pub fn quote(m: &mut Machine) -> Step {

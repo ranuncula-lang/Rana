@@ -6,7 +6,7 @@ use crate::check::tree::{self, Expr, ExprKind, ExprRef, LocalDef, Pattern, Patte
 use crate::check::types::Name;
 use crate::diag::Pos;
 use crate::nest;
-use crate::num;
+use crate::{num, regex};
 use crate::syntax::ast::{self, Ident, Item, Param, Piece, Stmt, Type};
 use crate::syntax::fail;
 use std::collections::{HashMap, HashSet};
@@ -179,8 +179,12 @@ impl Lowering {
                 self.fields(aliases, fields, &mut args)?;
                 ExprKind::Sugar("copy".into(), args)
             }
-            // the Scala version also checks the regular expression here (E0323)
-            ast::ExprKind::Regex(s) => ExprKind::App(prelude("#Regex.checked", pos), vec![text(s.name, s.pos)]),
+            ast::ExprKind::Regex(s) => {
+                if let Err(e) = regex::number(&s.name) {
+                    return fail("E0323", s.pos, format!("invalid regular expression (InvalidRegex): {e}"));
+                }
+                ExprKind::App(prelude("#Regex.checked", pos), vec![text(s.name, s.pos)])
+            }
             ast::ExprKind::At(e, ty) => ExprKind::At(self.expr(aliases, *e)?, self.ty(aliases, &[], &ty)?),
             ast::ExprKind::Range { from, to, inclusive } => {
                 let name = if inclusive { "List.range" } else { "List.range-until" };

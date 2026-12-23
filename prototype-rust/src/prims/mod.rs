@@ -7,6 +7,7 @@
 //! a collection removes the `IND`s.
 
 pub(crate) mod io;
+mod regex;
 mod rng;
 pub(crate) mod show;
 
@@ -356,8 +357,16 @@ const TABLE: &[Row] = &[
         let (x, s) = (m.new_float(x.to_bits()), m.new_seed(s));
         m.give_pair(x, s)
     }),
-    ("#Regex.pattern", "w", Pure, io::regex_pattern),
-    ("#Regex.checked", "w", Pure, io::regex_checked),
+    ("#Regex.pattern", "w", Pure, regex::text_of),
+    ("#Regex.checked", "w", Pure, regex::checked),
+    ("Regex.compile", "w", Pure, regex::compile),
+    ("Regex.matches?", "ww", Pure, regex::matches),
+    ("Regex.find", "ww", Pure, regex::find),
+    ("Regex.find-all", "ww", Pure, regex::find_all),
+    ("Regex.groups", "ww", Pure, regex::groups),
+    ("Regex.named-groups", "ww", Pure, regex::named_groups),
+    ("Regex.replace", "www", Pure, regex::replace),
+    ("Regex.split", "ww", Pure, regex::split),
     // computations
     ("#Eff.pure", "l", Pure, |m| computation(m, effect::PURE)),
     ("#Eff.then", "ll", Pure, |m| computation(m, effect::THEN)),
@@ -905,6 +914,39 @@ impl Machine {
         }
     }
 
+    /// A map from pairs whose keys rise. The keys and the values must be reachable.
+    fn map_of_sorted(&mut self, pairs: &[(Id, Id)]) -> Id {
+        // the tree of a range has the middle as its root; the trees below a node are made before it
+        enum Work {
+            Range(usize, usize),
+            Join(usize),
+        }
+        let kept = self.tmp.len();
+        let mut work = vec![Work::Range(0, pairs.len())];
+        let mut done: Vec<Id> = Vec::new();
+        while let Some(w) = work.pop() {
+            match w {
+                Work::Range(lo, hi) if lo >= hi => {
+                    done.push(self.consts.tip);
+                    self.tmp.push(self.consts.tip);
+                }
+                Work::Range(lo, hi) => {
+                    let mid = (lo + hi) / 2;
+                    work.extend([Work::Join(mid), Work::Range(mid + 1, hi), Work::Range(lo, mid)]);
+                }
+                Work::Join(mid) => {
+                    let (r, l) = (done.pop().unwrap(), done.pop().unwrap());
+                    let t = self.node(pairs[mid].0, pairs[mid].1, l, r);
+                    // after what was kept before, `tmp` holds what `done` holds
+                    self.tmp.truncate(kept + done.len());
+                    self.tmp.push(t);
+                    done.push(t);
+                }
+            }
+        }
+        done[0]
+    }
+
     /// The keys and values of the tree in the first argument, in order.
     fn entries(&self) -> Vec<(Id, Id)> {
         let (mut out, mut open, mut t) = (Vec::new(), Vec::new(), self.child(self.args, 0));
@@ -1062,32 +1104,6 @@ fn map_of_reversed(m: &mut Machine) -> Step {
     let mut pairs: Vec<(Id, Id)> =
         m.items(m.child(m.args, 0)).into_iter().map(|p| (m.child(p, 0), m.child(p, 1))).collect();
     pairs.reverse();
-    // the tree of a range has the middle as its root; the trees below a node are made before it
-    enum Work {
-        Range(usize, usize),
-        Join(usize),
-    }
-    let mut work = vec![Work::Range(0, pairs.len())];
-    let mut done: Vec<Id> = Vec::new();
-    while let Some(w) = work.pop() {
-        match w {
-            Work::Range(lo, hi) if lo >= hi => {
-                done.push(m.consts.tip);
-                m.tmp.push(m.consts.tip);
-            }
-            Work::Range(lo, hi) => {
-                let mid = (lo + hi) / 2;
-                work.extend([Work::Join(mid), Work::Range(mid + 1, hi), Work::Range(lo, mid)]);
-            }
-            Work::Join(mid) => {
-                let (r, l) = (done.pop().unwrap(), done.pop().unwrap());
-                let t = m.node(pairs[mid].0, pairs[mid].1, l, r);
-                // `tmp` holds what `done` holds
-                m.tmp.truncate(done.len());
-                m.tmp.push(t);
-                done.push(t);
-            }
-        }
-    }
-    m.give_object(done[0])
+    let t = m.map_of_sorted(&pairs);
+    m.give_object(t)
 }
