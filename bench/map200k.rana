@@ -1,0 +1,12 @@
+project { entry: Main.main, },
+
+; 200,000 keys into a Map, then their sum read back
+fill: \n m. case < n 1
+  | True -> m
+  | False -> fill (- n 1) (Map.insert n (* n 2) m),
+
+main: do {
+  m <- pure (fill 200000 Map.empty),
+  Io.println (display (length m)),
+  Io.println (display (fold + 0 (to-list m))),
+},

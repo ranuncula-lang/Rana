@@ -1,5 +1,5 @@
 {
-  description = "Rana, the implementation of the Ranuncula language, on the JVM and in the browser";
+  description = "Rana, the implementation of the Ranuncula language: native (GraalVM Native Image), on the JVM and in the browser";
 
   inputs.nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.xz";
   # sbt-derivation (builds sbt projects with their dependencies fixed by a hash), taken as a source
@@ -25,9 +25,41 @@
     in
     {
       packages = forAllSystems (pkgs: rec {
-        # the command: the same bundle as a release (tools/dist-jvm.sh), with its jlink runtime and AOT cache
+        # the command, as the native version of a release (tools/dist-native.sh): bin/rana made by GraalVM Native
+        # Image, and lib/workers
         rana = mkRana pkgs {
           pname = "rana";
+          buildPhase = ''
+            runHook preBuild
+            patchShebangs tools
+            # the Worker runtime of `rana bundle --target workers` (lib/workers) is made from the browser build
+            sbt ranaJS/fullLinkJS
+            WASM_OPT=${pkgs.binaryen}/bin/wasm-opt tools/dist-browser.sh target/browser-dist
+            ${pkgs.nodejs_24}/bin/node tools/dist-workers.mjs
+            GRAALVM_HOME=${pkgs.graalvmPackages.graalvm-ce} tools/dist-native.sh --bundle
+            runHook postBuild
+          '';
+          installPhase = ''
+            runHook preInstall
+            mkdir -p $out
+            cp -a dist/rana-*/. $out/
+            runHook postInstall
+          '';
+          doInstallCheck = true;
+          installCheckPhase = ''
+            $out/bin/rana --version
+            $out/bin/rana run tests/programs/07-effect-ask.rana > out.txt
+            diff out.txt tests/programs/07-effect-ask.out
+          '';
+          meta = {
+            description = "Rana, the implementation of the Ranuncula language (native version)";
+            mainProgram = "rana";
+          };
+        };
+        # the JVM version of the command: the same bundle as a release (tools/dist-jvm.sh), with its jlink runtime
+        # and AOT cache
+        rana-jvm = mkRana pkgs {
+          pname = "rana-jvm";
           buildPhase = ''
             runHook preBuild
             patchShebangs tools
@@ -54,7 +86,7 @@
             diff out.txt tests/programs/07-effect-ask.out
           '';
           meta = {
-            description = "Rana, the implementation of the Ranuncula language (JVM)";
+            description = "Rana, the implementation of the Ranuncula language (JVM version)";
             mainProgram = "rana";
           };
         };
@@ -87,6 +119,8 @@
             pkgs.binaryen
             pkgs.python3
           ];
+          # tools/dist-native.sh takes native-image from here (not on the PATH, beside the JDK 25 above)
+          GRAALVM_HOME = "${pkgs.graalvmPackages.graalvm-ce}";
         };
       });
     };

@@ -2,7 +2,7 @@
 
 Ranuncula is a statically typed functional programming language with algebraic effects, lazy evaluation, and exact rational numbers. **Rana** is its implementation and toolchain (this repository, [ranuncula-lang/Rana](https://github.com/ranuncula-lang/Rana)), and is also used as a short name for the language. The command is `rana` and source files use the extension `.rana`.
 
-Current version: **0.16.2** (Ranuncula 0.16 Beta). See [CHANGELOG.md](CHANGELOG.md) for the release history from 0.1 through 0.16.2.
+Current version: **0.16.3** (Ranuncula 0.16 Beta). See [CHANGELOG.md](CHANGELOG.md) for the release history from 0.1 through 0.16.3.
 
 ```
 project { entry: Main.main, },
@@ -63,7 +63,7 @@ main: do {
 
 ## Versions
 
-Ranuncula and Rana share one version, `0.n.x` until 1.0. `n` goes up with a release that changes the language, and `x` goes back to 0. `x` goes up with a release that fixes only Rana and leaves the language unchanged. `rana --version` prints both, as in `rana 0.16.2 (Ranuncula 0.16 Beta)`; a release candidate keeps its `-rc.N` (`rana 0.12.0-rc.1 (Ranuncula 0.12 Beta)`). The `spec` item of `project { }` (`spec: 0.16`) is compared with the first two numbers of the running Rana's version, and a different value gives the warning W0010. Releases are tagged `v0.1.0`, `v0.2.0`, `v0.4.0`, ..., `v0.16.2` (there is no 0.3); a `v*` tag runs the release workflow, and a tag with a pre-release part (`v0.12.0-rc.1`) makes a GitHub pre-release.
+Ranuncula and Rana share one version, `0.n.x` until 1.0. `n` goes up with a release that changes the language, and `x` goes back to 0. `x` goes up with a release that fixes only Rana and leaves the language unchanged. `rana --version` prints both, as in `rana 0.16.3 (Ranuncula 0.16 Beta)`; a release candidate keeps its `-rc.N` (`rana 0.12.0-rc.1 (Ranuncula 0.12 Beta)`). The `spec` item of `project { }` (`spec: 0.16`) is compared with the first two numbers of the running Rana's version, and a different value gives the warning W0010. Releases are tagged `v0.1.0`, `v0.2.0`, `v0.4.0`, ..., `v0.16.3` (there is no 0.3); a `v*` tag runs the release workflow, and a tag with a pre-release part (`v0.12.0-rc.1`) makes a GitHub pre-release.
 
 Before 0.1 (Beta), the language specification and Rana had separate documents and versions; that period is called Draft. The Draft-period specifications are kept in [docs/draft/](docs/draft/), and the Draft-period Rana tags are renamed with the prefix `draft/`. In this documentation, `Dnn`, `Nnn` and `A-n` are the numbers of design decisions and questions counted through all periods; `Ann` (such as A14-5) refers to the decisions cited in the specifications.
 
@@ -71,16 +71,21 @@ Up to 0.11.1, Rana was written in OCaml; that implementation, with its README an
 
 ## Usage
 
-A release ([ranuncula-lang/Rana releases](https://github.com/ranuncula-lang/Rana/releases), from 0.12.0) has a bundle for each of Linux x86_64, Linux aarch64 and macOS aarch64 (`rana-<version>-<os>-<arch>.tar.gz`): `bin/rana`, the jars, a Java runtime made by jlink and an AOT cache for a faster start. Nothing else is needed. Unpack it anywhere and put `bin/rana` on the `PATH` (a symbolic link to it works):
+A release ([ranuncula-lang/Rana releases](https://github.com/ranuncula-lang/Rana/releases), from 0.12.0) has, for each of Linux x86_64, Linux aarch64 and macOS aarch64, two bundles. Nothing else is needed for either; unpack one anywhere and put its `bin/rana` on the `PATH` (a symbolic link to it works).
+
+- `rana-<version>-<os>-<arch>.tar.gz`, the native version, is the standard `rana` from 0.16.3: `bin/rana` is one executable made by GraalVM Native Image, and `lib/workers` holds the Worker runtime of `rana bundle --target workers`. It starts in about 15 ms. On Linux it needs glibc 2.34 or later (Ubuntu 22.04, Debian 12, RHEL 9 and later) and zlib (`libz.so.1`).
+- `rana-<version>-<os>-<arch>-jvm.tar.gz`, the JVM version: `bin/rana`, the jars, a Java runtime made by jlink and an AOT cache. It starts in about 0.3 s and computes long programs somewhat faster than the native version once the JIT has warmed up.
+
+The two give the same results for the same programs (every case of the tests is compared; see [docs/development.md](docs/development.md#distribution)). One difference is the environment: the native version needs about 32 GB of address space to start, so under `ulimit -v` below that, use the JVM version.
 
 ```bash
-tar -xzf rana-0.16.2-linux-x86_64.tar.gz
-ln -s "$PWD/rana-0.16.2-linux-x86_64/bin/rana" ~/.local/bin/rana
+tar -xzf rana-0.16.3-linux-x86_64.tar.gz
+ln -s "$PWD/rana-0.16.3-linux-x86_64/bin/rana" ~/.local/bin/rana
 ```
 
-macOS bundles are not signed: a bundle downloaded with a browser is quarantined, and `xattr -dr com.apple.quarantine rana-0.16.2-macos-aarch64` lifts it (one fetched with `curl` is not quarantined).
+macOS bundles are not signed: a bundle downloaded with a browser is quarantined, and `xattr -dr com.apple.quarantine rana-0.16.3-macos-aarch64` lifts it (one fetched with `curl` is not quarantined).
 
-With Nix, `nix build github:ranuncula-lang/Rana` (or `nix build` in a checkout) builds the same bundle (`result/bin/rana`), and `nix develop` gives JDK 25, sbt, Node.js 24, binaryen and Python.
+With Nix, `nix build github:ranuncula-lang/Rana` (or `nix build` in a checkout) builds the native version (`result/bin/rana`), `nix build .#rana-jvm` the JVM version, and `nix develop` gives JDK 25, sbt, Node.js 24, binaryen and Python (and `GRAALVM_HOME` for `tools/dist-native.sh`).
 
 To build from source, see [docs/development.md](docs/development.md#building). Running the examples:
 
@@ -377,7 +382,7 @@ Format with `M-x eglot-format-buffer`.
 cd editors/vscode
 npm install
 npx @vscode/vsce package
-code --install-extension rana-ranuncula-0.16.2.vsix
+code --install-extension rana-ranuncula-0.16.3.vsix
 ```
 
 If `rana` is not on your `PATH`, set `ranuncula.ranaPath` to the location of the executable. Format with "Format Document"; the quickfix for a missing `,` is in "Quick Fix". There is no highlighting (the extension has no TextMate grammar).
@@ -397,7 +402,7 @@ const r = rana.run(source, { stdin: "", args: [], maxMemoryBytes: 256 * 1024 * 1
 - `check(source)`: `{ diagnostics }`.
 - `test(source)`: `{ results: [{ name, pass, message }], exitCode, diagnostics }`.
 - `tokenize(source)`: `[{ from, to, kind }]`. `kind` is one of `comment`, `doc-comment`, `string`, `escape`, `interpolation` (the `\(` and `)` of a string interpolation), `number`, `keyword` (the 14 reserved words), `type` (names starting with an upper-case letter, also after `Name.`), `sugar` (`#record(`, `#copy(`, `#re(`, `%{`), `wildcard` (`_`), `private` (names starting with `_`), `identifier`, `symbol` (brackets, `:`, `,`, `\`, `@`, `->`, `<-`, `|`, `.`, `..`, `..=`). Negative number literals (`-3`) are `number`.
-- `version`, `languageVersion`: `"0.16.2"`, `"Ranuncula 0.16 Beta"`.
+- `version`, `languageVersion`: `"0.16.3"`, `"Ranuncula 0.16 Beta"`.
 - A diagnostic is `{ severity: "error" | "warning", message, from, to, code }`. `message` has the form `kind [code]: text`. Positions are UTF-16 code units from the start of the source. Diagnostics without a position (runtime errors) have `from` and `to` set to 0. An error with related positions (E0616, N113; the hint of S4, N121) also has `related: [{ from, to, message }]`. The browser version checks a single source, so E0615 (two files with bindings outside a namespace; N115) does not occur there. Message texts are escaped as in the command (S5).
 - There is only one source (`main.rana`), read in the same way as a file, so `run` needs `project { entry: ..., },`.
 - Encoding: an unpaired surrogate in the source is a syntax error at its position (E0607). In `args` and `stdin`, each unpaired surrogate becomes one U+FFFD. Only `tokenize` replaces them before splitting, so that it never stops.

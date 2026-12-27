@@ -1,6 +1,8 @@
 # Tests on every push; on a tag v<version> (the version of Driver.scala), also the bundles for Linux (x86_64,
 # aarch64) and macOS (aarch64), and a GitHub release of the tag with the bundles, the browser files, LICENSE and
-# THIRD-PARTY-NOTICES.txt. A tag with a pre-release part (v0.12.0-rc.1) makes a pre-release.
+# THIRD-PARTY-NOTICES.txt. Each machine makes two bundles: the native version (GraalVM Native Image),
+# rana-<version>-<os>-<arch>.tar.gz, the standard rana from 0.16.3, and the JVM version,
+# rana-<version>-<os>-<arch>-jvm.tar.gz. A tag with a pre-release part (v0.12.0-rc.1) makes a pre-release.
 # The browser files have the names of the OCaml rana's release (rana.js, rana_web.js, code-*.wasm),
 # so the playground fetches them unchanged; there is no regex.wasm, as the standard regex extension is built in.
 # Tags that do not start with v (draft/...) make no release.
@@ -137,14 +139,14 @@ jobs:
         with:
           name: workers-runtime
           path: target/workers-runtime
-      - name: Bundle
+      - name: Bundle (JVM version)
         run: tools/dist-jvm.sh --release
       # unpacked elsewhere, as a user would; the AOT cache must load there (AOTMode=on stops otherwise)
-      - name: Check the bundle
+      - name: Check the bundle (JVM version)
         run: |
           mkdir -p "$RUNNER_TEMP/inst"
-          tar -C "$RUNNER_TEMP/inst" -xzf dist/rana-*.tar.gz
-          r=$(echo "$RUNNER_TEMP"/inst/rana-*)
+          tar -C "$RUNNER_TEMP/inst" -xzf dist/rana-*-jvm.tar.gz
+          r=$(echo "$RUNNER_TEMP"/inst/rana-*-jvm)
           "$r/bin/rana" --version
           JAVA_TOOL_OPTIONS=-XX:AOTMode=on "$r/bin/rana" --version
           RANA_JVM="$r/bin/rana" RANA_TARGETS=jvm tools/test-programs.sh
@@ -152,6 +154,27 @@ jobs:
           RANA_JVM="$r/bin/rana" tools/test-http.sh
           RANA_JVM="$r/bin/rana" tools/test-serve.sh
           "$r/bin/rana" bundle --target workers --out "$RUNNER_TEMP/worker" tests/serve/hello.rana
+      # after the JVM version, so that it is built and checked with Temurin; this step puts GraalVM on the PATH
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: 25
+          distribution: graalvm-community
+          set-java-home: false
+      - name: Bundle (native version)
+        run: tools/dist-native.sh --release
+      # unpacked elsewhere, as a user would: rana finds lib/workers beside its bin folder
+      - name: Check the bundle (native version)
+        run: |
+          mkdir -p "$RUNNER_TEMP/native"
+          tar -C "$RUNNER_TEMP/native" -xzf "$(ls dist/rana-*.tar.gz | grep -v -- '-jvm.tar.gz$')"
+          r=$(ls -d "$RUNNER_TEMP"/native/rana-*)
+          "$r/bin/rana" --version
+          RANA_JVM="$r/bin/rana" RANA_TARGETS=jvm tools/test-programs.sh
+          if [ "$(uname -s)" = Linux ]; then RANA_JVM="$r/bin/rana" tools/test-wasi.sh; fi
+          RANA_JVM="$r/bin/rana" tools/test-http.sh
+          RANA_JVM="$r/bin/rana" tools/test-serve.sh
+          "$r/bin/rana" bundle --target workers --out "$RUNNER_TEMP/worker-native" tests/serve/hello.rana
+          test -f "$RUNNER_TEMP/worker-native/rana.wasm"
       - uses: actions/upload-artifact@v4
         with:
           name: rana-bundle-${{ matrix.os }}
