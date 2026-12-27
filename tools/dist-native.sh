@@ -66,9 +66,12 @@ mkdir -p "$d/legal/graalvm"
 [ -d "$graal/legal" ] || { echo "dist-native.sh: no legal folder in $graal" >&2; exit 1; }
 cp -RL "$graal/legal/." "$d/legal/"
 for f in LICENSE.txt LICENSE_NATIVEIMAGE.txt; do
-  if [ -f "$graal/$f" ]; then cp "$graal/$f" "$d/legal/graalvm/"
-  elif [ -f "$graal/lib/svm/$f" ]; then cp "$graal/lib/svm/$f" "$d/legal/graalvm/"
-  else echo "dist-native.sh: no $f in $graal" >&2; exit 1; fi
+  # at the top of a GraalVM download; in lib/svm or share/ in the graalvm-ce of nixpkgs
+  found=""
+  for dir in "$graal" "$graal/lib/svm" "$graal/share"; do
+    if [ -z "$found" ] && [ -f "$dir/$f" ]; then cp "$dir/$f" "$d/legal/graalvm/"; found=1; fi
+  done
+  [ -n "$found" ] || { echo "dist-native.sh: no $f in $graal" >&2; exit 1; }
 done
 chmod -R u+w "$d/legal"
 if [ -d target/workers-runtime ]; then cp -R target/workers-runtime "$d/lib/workers"
