@@ -146,7 +146,9 @@ wait $hjobs
   && echo "ok   default memory limit: 3 requests that keep memory get 500 (R0001); / answered $answered times (slowest ${slowest} ms)" \
   || fail "default memory limit: inf=$(cat "$work/inf1" "$work/inf2" "$work/inf3" | tr '\n' ' ') answered=$answered/$polls slowest=$slowest $(cat "$work/err4")"
 wait $stalled
-grep -qF "rana serve: POST /len: the request did not come in whole (the client stopped sending, or it took longer than 30 seconds): the connection was closed" "$work/err4" \
+# (the reason after the colon is the platform's: "the connection was closed" on the JVM, "connection closed before
+# all data received" in the native version)
+grep -qF "rana serve: POST /len: the request did not come in whole (the client stopped sending, or it took longer than 30 seconds): " "$work/err4" \
   && echo "ok   a request whose body stops is logged with the reason" || fail "stalled body: $(grep /len "$work/err4")"
 
 [ $status = 0 ] && echo "serve: all passed" || { echo "serve: FAIL"; cat "$work/err"; cat "$work/err3"; }
