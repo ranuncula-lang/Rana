@@ -154,12 +154,27 @@ jobs:
           RANA_JVM="$r/bin/rana" tools/test-http.sh
           RANA_JVM="$r/bin/rana" tools/test-serve.sh
           "$r/bin/rana" bundle --target workers --out "$RUNNER_TEMP/worker" tests/serve/hello.rana
-      # after the JVM version, so that it is built and checked with Temurin; this step puts GraalVM on the PATH
-      - uses: graalvm/setup-graalvm@v1
-        with:
-          java-version: 25
-          distribution: graalvm-community
-          set-java-home: false
+      # GraalVM Community Edition of the same version as graalvmPackages.graalvm-ce of the nixpkgs in flake.lock (its
+      # files and hashes are those of nixpkgs' pkgs/development/compilers/graalvm/community-edition/graalvm-ce/hashes.nix;
+      # change them together with flake.lock). Only GRAALVM_HOME is set: the JVM version keeps Temurin.
+      - name: GraalVM
+        run: |
+          v=25.6.5.1 jdk=25.0.5.1
+          case "$(uname -s)-$(uname -m)" in
+            Linux-x86_64) a=linux-x64 sum=d792848db26f1602f0a5cf2cd9279d9a652d32ab450d891ce616c9ca67e359d0 ;;
+            Linux-aarch64) a=linux-aarch64 sum=d8e6edf0009bb5d70c6a670eb030d36aa804795427306434c0f7f63c01435307 ;;
+            Darwin-arm64) a=macos-aarch64 sum=19ef5175f18fe2a957a5ec4cc3dd263a164e88ae621cf80ee1c715ede72469f0 ;;
+            *) echo "no GraalVM for $(uname -s)-$(uname -m)" >&2; exit 1 ;;
+          esac
+          f="graalvm-community-jdk-25i6-${jdk}_${a}_bin.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$f" "https://github.com/graalvm/graalvm-ce-builds/releases/download/graal-$v/$f"
+          echo "$sum  $RUNNER_TEMP/$f" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/graalvm"
+          tar -C "$RUNNER_TEMP/graalvm" -xzf "$RUNNER_TEMP/$f"
+          h=$(ls -d "$RUNNER_TEMP"/graalvm/*)
+          [ -d "$h/Contents/Home" ] && h="$h/Contents/Home"
+          "$h/bin/native-image" --version
+          echo "GRAALVM_HOME=$h" >> "$GITHUB_ENV"
       - name: Bundle (native version)
         run: tools/dist-native.sh --release
       # unpacked elsewhere, as a user would: rana finds lib/workers beside its bin folder

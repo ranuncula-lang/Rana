@@ -73,8 +73,8 @@ Up to 0.11.1, Rana was written in OCaml; that implementation, with its README an
 
 A release ([ranuncula-lang/Rana releases](https://github.com/ranuncula-lang/Rana/releases), from 0.12.0) has, for each of Linux x86_64, Linux aarch64 and macOS aarch64, two bundles. Nothing else is needed for either; unpack one anywhere and put its `bin/rana` on the `PATH` (a symbolic link to it works).
 
-- `rana-<version>-<os>-<arch>.tar.gz`, the native version, is the standard `rana` from 0.16.3: `bin/rana` is one executable made by GraalVM Native Image, and `lib/workers` holds the Worker runtime of `rana bundle --target workers`. It starts in about 15 ms. On Linux it needs glibc 2.34 or later (Ubuntu 22.04, Debian 12, RHEL 9 and later) and zlib (`libz.so.1`).
-- `rana-<version>-<os>-<arch>-jvm.tar.gz`, the JVM version: `bin/rana`, the jars, a Java runtime made by jlink and an AOT cache. It starts in about 0.3 s and computes long programs somewhat faster than the native version once the JIT has warmed up.
+- `rana-<version>-<os>-<arch>.tar.gz`, the native version, is the standard `rana` from 0.16.3: `bin/rana` is one executable made by GraalVM Native Image, and `lib/workers` holds the Worker runtime of `rana bundle --target workers`. It starts in a few milliseconds. On Linux it needs glibc 2.34 or later (Ubuntu 22.04, Debian 12, RHEL 9 and later) and zlib (`libz.so.1`).
+- `rana-<version>-<os>-<arch>-jvm.tar.gz`, the JVM version: `bin/rana`, the jars, a Java runtime made by jlink and an AOT cache. It starts in about 0.2 s and computes long programs somewhat faster than the native version once the JIT has warmed up.
 
 The two give the same results for the same programs (every case of the tests is compared; see [docs/development.md](docs/development.md#distribution)). One difference is the environment: the native version needs about 32 GB of address space to start, so under `ulimit -v` below that, use the JVM version.
 

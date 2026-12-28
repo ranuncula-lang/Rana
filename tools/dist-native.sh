@@ -58,8 +58,8 @@ mkdir -p "$d/bin" "$d/lib"
 # otherwise the executable would take -D... and -XX:... out of them.
 if [ "$(uname -s)" = Linux ]; then export LC_ALL=C.UTF-8; fi
 # shellcheck disable=SC2086
-"$ni" -cp "$cp_" -o "$d/bin/rana" -O2 -march=compatibility -R:StackSize=4m -R:MaximumHeapSizePercent=25 --no-fallback \
-  --enable-url-protocols=http,https -H:+UnlockExperimentalVMOptions -H:-ParseRuntimeOptions -H:-UnlockExperimentalVMOptions -H:+ReportExceptionStackTraces ${RANA_NATIVE_OPTS:-} rana.Main
+"$ni" -cp "$cp_" -o "$d/bin/rana" -O2 -march=compatibility -R:StackSize=4m -R:MaximumHeapSizePercent=25 \
+  -H:+UnlockExperimentalVMOptions -H:-ParseRuntimeOptions -H:-UnlockExperimentalVMOptions -H:+ReportExceptionStackTraces ${RANA_NATIVE_OPTS:-} rana.Main
 rm -f "$d/bin/"*.txt
 cp LICENSE THIRD-PARTY-NOTICES.txt "$d/"
 mkdir -p "$d/legal/graalvm"

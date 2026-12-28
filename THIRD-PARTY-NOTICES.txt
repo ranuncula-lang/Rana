@@ -62,10 +62,11 @@ What each distribution contains:
    Copyright (c) 1991-2026 Unicode, Inc.
    License: Unicode License v3 (text E)
 
-8. GraalVM Community Edition 25 (Native Image): the runtime of Native Image (Substrate VM) and the classes of
-   the OpenJDK class library that the program uses (java.base, java.net.http, jdk.httpserver and the modules
-   they need), compiled ahead of time into bin/rana by the GraalVM that built the bundle (GraalVM Community
-   Edition for JDK 25 in the releases made on GitHub; graalvmPackages.graalvm-ce of nixpkgs in flake.nix)
+8. GraalVM Community Edition 25.6.5.1 (Native Image, for JDK 25.0.5.1): the runtime of Native Image
+   (Substrate VM) and the classes of the OpenJDK class library that the program uses (java.base,
+   java.net.http, jdk.httpserver and the modules they need), compiled ahead of time into bin/rana by the
+   GraalVM that built the bundle (the same version in the releases made on GitHub and in flake.nix, where it
+   is graalvmPackages.graalvm-ce of nixpkgs)
    https://www.graalvm.org
    Copyright (c) 2015, 2025, Oracle and/or its affiliates
    License: GNU General Public License, version 2, with the Classpath Exception. The license of the Native

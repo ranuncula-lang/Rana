@@ -7,9 +7,9 @@ In this changelog, `Dnn`, `Nnn` and `A-n` are the numbers of design decisions an
 ## 0.16
 
 ### 0.16.3
-- The standard `rana` is the native version, made with GraalVM Native Image: `rana-<version>-<os>-<arch>.tar.gz` holds one executable (`bin/rana`) and the Worker runtime (`lib/workers`). It starts in about 15 ms instead of about 0.3 s. The JVM version is kept as `rana-<version>-<os>-<arch>-jvm.tar.gz`. Both are built for Linux x86_64, Linux aarch64 and macOS aarch64, and give the same results for every case of the tests.
+- The standard `rana` is the native version, made with GraalVM Native Image: `rana-<version>-<os>-<arch>.tar.gz` holds one executable (`bin/rana`) and the Worker runtime (`lib/workers`). It starts in a few milliseconds instead of about 0.2 s. The JVM version is kept as `rana-<version>-<os>-<arch>-jvm.tar.gz`. Both are built for Linux x86_64, Linux aarch64 and macOS aarch64, and give the same results for every case of the tests.
 - The native version interprets `extern` modules (a native image cannot define classes while it runs); the standard regex extension is translated into JVM classes when Rana is built, and both versions use them.
-- `nix build` builds the native version (`packages.rana`); the JVM version is `packages.rana-jvm`.
+- `nix build` builds the native version (`packages.rana`); the JVM version is `packages.rana-jvm`. The releases are built with the same GraalVM as nixpkgs (Community Edition 25.6.5.1).
 - The native version needs glibc 2.34 or later and zlib on Linux, and about 32 GB of address space to start (under a smaller `ulimit -v`, use the JVM version).
 
 ### 0.16.2
