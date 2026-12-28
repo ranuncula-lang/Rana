@@ -347,18 +347,21 @@ object Platform:
   def heapUsed(): Long = { val r = java.lang.Runtime.getRuntime; r.totalMemory() - r.freeMemory() }
   val canCollect = true
   /** the heap in use after a collection. Machines over the limit (several requests of `rana serve` at once) share
-    * one: a collection made less than half a second ago gives its result again, so that they do not collect one
-    * after another and stop every thread (0.16.2, adversarial 4) */
+    * one: a collection made recently (less than half a second ago, or four times as long as it took) gives its
+    * result again, so that they do not collect one after another and stop every thread; collections forced so take
+    * at most a fifth of the time (0.16.2, adversarial 4) */
   def usedAfterCollect(): Long = collectLock.synchronized {
     val now = System.nanoTime()
-    if now - lastCollect > 500000000L then
+    if now - lastCollect > math.max(500000000L, lastTook * 4) then
       System.gc()
       lastUsed = heapUsed()
       lastCollect = System.nanoTime()
+      lastTook = lastCollect - now
     lastUsed
   }
   private object collectLock
   private var lastCollect = Long.MinValue / 2
+  private var lastTook = 0L
   private var lastUsed = 0L
   /** the default memory limit: half of the physical memory (as the OCaml rana), but no more than three quarters of the
     * most the heap may grow to. The JVM's heap is a quarter of the memory by default, so half of the memory was
