@@ -125,6 +125,7 @@ object Serve:
     // 30-second limit for receiving a request (headers and body), unless overridden by a system property
     if System.getProperty("sun.net.httpserver.maxReqTime") == null then
       System.setProperty("sun.net.httpserver.maxReqTime", "30")
+    def maxReqTime(): String = System.getProperty("sun.net.httpserver.maxReqTime")
     // computation runs on bounded daemon platform threads so heavy requests never starve virtual thread carriers
     val maxConcurrent = math.max(32, java.lang.Runtime.getRuntime.availableProcessors() * 8)
     val sem = new java.util.concurrent.Semaphore(maxConcurrent)
@@ -144,8 +145,12 @@ object Serve:
       val url = Option(uri.getRawPath).getOrElse("/") + Option(uri.getRawQuery).fold("")("?" + _)
       var pair: (Server.Instance, LineOutput) = null
       var reusable = false
+      // what was being done when the connection failed, for the log
+      var doing = "reading the request"
       try
-        readBody(ex, maxBody) match
+        val bodyRead = readBody(ex, maxBody)
+        doing = "writing the response"
+        bodyRead match
           case None =>
             val b = "Payload Too Large\n".getBytes("UTF-8")
             ex.getResponseHeaders.add("content-type", "text/plain; charset=utf-8")
@@ -201,7 +206,16 @@ object Serve:
                 ex.sendResponseHeaders(500, b.length.toLong)
                 ex.getResponseBody.write(b)
       catch case e: java.io.IOException =>
-        val logLine = s"rana serve: $method $url: ${e.getMessage}\n"
+        // the server closes a connection whose request has not come in whole within maxReqTime (an IOException
+        // without a message)
+        val why = e match
+          case _: java.nio.channels.AsynchronousCloseException => "the connection was closed"
+          case _ => Option(e.getMessage).filter(_.nonEmpty).getOrElse(e.getClass.getSimpleName)
+        val what =
+          if doing == "reading the request" then
+            s"the request did not come in whole (the client stopped sending, or it took longer than ${maxReqTime()} seconds): $why"
+          else s"the connection failed while $doing: $why"
+        val logLine = s"rana serve: $method $url: $what\n"
         if pair != null then pair._2.err(logLine) else try { StdOutput.err(logLine); Platform.flush() } catch case _: Exception => ()
       finally
         if pair != null then

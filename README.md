@@ -324,7 +324,7 @@ rana doc --prelude
 
 Writes, as Markdown, the `;;;` comments on the lines directly before each definition, together with the definition's full name and type (control characters are escaped as in diagnostics, S5). With `--prelude`, the prelude is followed by the built-in functions (implemented inside Rana) with their declared types, by namespace. Without a file, reads the sources of the current folder. For a type, the constructors are also shown. Private names starting with `_` are shown only with `--with-private`. A program without an entry (a library) can be read. In a single source, the loose bindings are listed under `Main`.
 
-> **Note on regular expression complexity:** `Regex.*` uses Rust's linear-time regex engine, so catastrophic backtracking (`^(a+)+$`) does not occur. However, repeated searches (`Regex.find-all`, `Regex.split`, `Regex.replace`) can still take O(n^2) time on patterns with unanchored alternation or lazy quantifiers (such as `a*?b|a`) when each match scans ahead to the end of the text.
+> **Note on regular expression complexity:** `Regex.*` uses Rust's linear-time regex engine, so catastrophic backtracking (`^(a+)+$`) does not occur. However, repeated searches (`Regex.find-all`, `Regex.split`, `Regex.replace`) can still take O(n^2) time on patterns with unanchored alternation or lazy quantifiers (such as `a*?b|a`) when each match scans ahead to the end of the text. The same holds for a pattern that, at every match, looks ahead to the end of the text for an optional or failing part, such as `a(.*b)?` on a text of many `a` and no `b`: each of the n matches reads the rest of the text.
 
 ### Editors
 

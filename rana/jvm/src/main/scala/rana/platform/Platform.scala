@@ -53,9 +53,11 @@ object Platform:
   def flush(): Unit =
     try outStream.flush()
     catch case e: java.io.IOException => failWrite("standard output", e)
-  /** bytes as they are (output of wasm extensions), in order with the text written before */
+  /** bytes as they are (output of wasm extensions), in order with the text written before. Each write goes out at
+    * once (one Io.print or Io.println is one write), as in 0.16.1: through a pipe, a line printed before a long
+    * computation is seen before it ends, and is not lost when the run is stopped */
   def stdoutBytes(b: Array[Byte]): Unit =
-    try outStream.write(b, 0, b.length)
+    try { outStream.write(b, 0, b.length); outStream.flush() }
     catch case e: java.io.IOException => failWrite("standard output", e)
   def stderrBytes(b: Array[Byte]): Unit =
     flush()
@@ -344,13 +346,32 @@ object Platform:
   /** bytes of the heap in use (-1 if unknown) */
   def heapUsed(): Long = { val r = java.lang.Runtime.getRuntime; r.totalMemory() - r.freeMemory() }
   val canCollect = true
-  def collect(): Unit = System.gc()
-  /** half of the physical memory (the default memory limit, as the OCaml rana) */
+  /** the heap in use after a collection. Machines over the limit (several requests of `rana serve` at once) share
+    * one: a collection made less than half a second ago gives its result again, so that they do not collect one
+    * after another and stop every thread (0.16.2, adversarial 4) */
+  def usedAfterCollect(): Long = collectLock.synchronized {
+    val now = System.nanoTime()
+    if now - lastCollect > 500000000L then
+      System.gc()
+      lastUsed = heapUsed()
+      lastCollect = System.nanoTime()
+    lastUsed
+  }
+  private object collectLock
+  private var lastCollect = Long.MinValue / 2
+  private var lastUsed = 0L
+  /** the default memory limit: half of the physical memory (as the OCaml rana), but no more than three quarters of the
+    * most the heap may grow to. The JVM's heap is a quarter of the memory by default, so half of the memory was
+    * never reached: a program that kept memory filled the heap, and the collector took all the time (and every
+    * request of `rana serve` with it) before R0001 or the timeout could stop it (0.16.2, adversarial 4 and 5) */
   def defaultMaxMemory(): Long =
-    try
-      val l = scala.io.Source.fromFile("/proc/meminfo").getLines().find(_.startsWith("MemTotal:"))
-      l.map(x => x.substring(9).trim.split("\\s+")(0).toLong * 1024 / 2).getOrElse(4L << 30)
-    catch case _: Exception => 4L << 30
+    val half =
+      try
+        val l = scala.io.Source.fromFile("/proc/meminfo").getLines().find(_.startsWith("MemTotal:"))
+        l.map(x => x.substring(9).trim.split("\\s+")(0).toLong * 1024 / 2).getOrElse(4L << 30)
+      catch case _: Exception => 4L << 30
+    val heap = java.lang.Runtime.getRuntime.maxMemory()
+    if heap <= 0 || heap == Long.MaxValue then half else math.min(half, heap / 4 * 3)
   def nowMs(): Double = System.currentTimeMillis().toDouble
   /** Io.utc-offset (A77-8): the offset of the default time zone now, in minutes */
   def utcOffsetMinutes(): Int =

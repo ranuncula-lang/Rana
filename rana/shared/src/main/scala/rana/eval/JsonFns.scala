@@ -182,7 +182,10 @@ object JsonFns:
     try
       var stack: List[Open] = Nil
       var result: Value = null
+      var values = 0
       while result == null do
+        values += 1
+        if (values & 0xfff) == 0 then rt.checkMemory(0)
         skipWs()
         // a value
         var v: Value = null
@@ -325,8 +328,13 @@ object JsonFns:
     val work = new java.util.ArrayDeque[Item]()
     work.push(new Item(Thunk.done(v), 0, null))
     def nl(depth: Int): String = if pretty then "\n" + "  " * depth else ""
+    var steps = 0
     while !work.isEmpty do
-      m.rt.checkAlloc(b.length.toDouble)
+      // the text so far (two bytes a character) and the values still to write; and now and then the heap itself,
+      // as the machine checks it (the values forced here and the work list are not counted otherwise)
+      m.rt.checkAlloc(b.length.toDouble * 2 + work.size.toDouble * 64)
+      steps += 1
+      if (steps & 0xfff) == 0 then m.rt.checkMemory(0)
       val it = work.pop()
       if it.text != null then b.append(it.text)
       else

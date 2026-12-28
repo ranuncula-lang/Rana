@@ -113,5 +113,41 @@ done
 r205=$(curl -s -w '\n%{http_code}:%{size_download}' http://127.0.0.1:18793/reset | tail -1)
 [ "$r205" = "205:0" ] && echo "ok   status 205 has no body" || fail "status 205: $r205"
 
+# 0.16.2 (adversarial 4, 5): with the default settings, requests that keep memory (a sum of an infinite list held
+# by a top-level name) end with 500 (R0001, the default memory limit is below what the heap may use) while / keeps
+# answering; and a request whose body stops coming is logged with the reason (adversarial, "null")
+cat <<'EOF' > "$work/heavy.rana"
+project { entry: Main.handler, },
+nats: List Num,
+nats: List.iterate (\x. + x 1) 0,
+handler: Request -> Eff {} Response,
+handler: \req. case Request.url req
+  | "/inf" -> pure (Response 200 [] (Bytes.of-text (display (fold + 0 nats))))
+  | "/len" -> pure (Response 200 [] (Bytes.of-text (display (length (Request.body req)))))
+  | _ -> pure (Response 200 [] (Bytes.of-text "ok")),
+EOF
+"$rana" serve --port 18794 --timeout 600 "$work/heavy.rana" >> "$work/out4" 2>> "$work/err4" & pids="$pids $!"
+wait_for http://127.0.0.1:18794/ || { echo "heavy server did not start"; cat "$work/err4"; exit 1; }
+node -e '
+const net = require("net");
+const s = net.connect(18794, "127.0.0.1", () => s.write("POST /len HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n0123456789"));
+s.on("data", () => {}); s.on("error", () => {}); s.on("close", () => process.exit(0)); setTimeout(() => process.exit(0), 60000);' & stalled=$!
+hjobs=""
+for i in 1 2 3; do curl -s -m 600 -o /dev/null -w '%{http_code}' http://127.0.0.1:18794/inf > "$work/inf$i" & hjobs="$hjobs $!"; done
+slowest=0; answered=0; polls=0
+while [ $polls -lt 120 ] && ! { [ -s "$work/inf1" ] && [ -s "$work/inf2" ] && [ -s "$work/inf3" ]; }; do
+  t0=$(now); b=$(curl -s -m 30 http://127.0.0.1:18794/); t1=$(now)
+  [ "$b" = ok ] && answered=$((answered + 1)); ms=$((t1 - t0)); [ $ms -gt $slowest ] && slowest=$ms
+  polls=$((polls + 1)); sleep 2
+done
+wait $hjobs
+[ "$(cat "$work/inf1")$(cat "$work/inf2")$(cat "$work/inf3")" = 500500500 ] && [ "$answered" = "$polls" ] && [ $slowest -lt 15000 ] \
+  && [ "$(grep -c 'GET /inf: runtime error \[R0001\]' "$work/err4")" = 3 ] \
+  && echo "ok   default memory limit: 3 requests that keep memory get 500 (R0001); / answered $answered times (slowest ${slowest} ms)" \
+  || fail "default memory limit: inf=$(cat "$work/inf1" "$work/inf2" "$work/inf3" | tr '\n' ' ') answered=$answered/$polls slowest=$slowest $(cat "$work/err4")"
+wait $stalled
+grep -qF "rana serve: POST /len: the request did not come in whole (the client stopped sending, or it took longer than 30 seconds): the connection was closed" "$work/err4" \
+  && echo "ok   a request whose body stops is logged with the reason" || fail "stalled body: $(grep /len "$work/err4")"
+
 [ $status = 0 ] && echo "serve: all passed" || { echo "serve: FAIL"; cat "$work/err"; cat "$work/err3"; }
 exit $status

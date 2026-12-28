@@ -1,0 +1,48 @@
+;; out: 0
+;; out: 17
+;; out: 29
+;; out: -1
+;; 9 (adversarial): a case on lists of texts was exponential in its arms in the simplifier (rana.ir.Opt moved the
+;; rest of the case, which every failing test falls through to, into each arm); 30 arms of two texts each
+project { entry: Main.main, },
+
+f: List Text -> Num,
+f: \xs. case xs
+  | ["k0" "v0"] -> 0
+  | ["k1" "v1"] -> 1
+  | ["k2" "v2"] -> 2
+  | ["k3" "v3"] -> 3
+  | ["k4" "v4"] -> 4
+  | ["k5" "v5"] -> 5
+  | ["k6" "v6"] -> 6
+  | ["k7" "v7"] -> 7
+  | ["k8" "v8"] -> 8
+  | ["k9" "v9"] -> 9
+  | ["k10" "v10"] -> 10
+  | ["k11" "v11"] -> 11
+  | ["k12" "v12"] -> 12
+  | ["k13" "v13"] -> 13
+  | ["k14" "v14"] -> 14
+  | ["k15" "v15"] -> 15
+  | ["k16" "v16"] -> 16
+  | ["k17" "v17"] -> 17
+  | ["k18" "v18"] -> 18
+  | ["k19" "v19"] -> 19
+  | ["k20" "v20"] -> 20
+  | ["k21" "v21"] -> 21
+  | ["k22" "v22"] -> 22
+  | ["k23" "v23"] -> 23
+  | ["k24" "v24"] -> 24
+  | ["k25" "v25"] -> 25
+  | ["k26" "v26"] -> 26
+  | ["k27" "v27"] -> 27
+  | ["k28" "v28"] -> 28
+  | ["k29" "v29"] -> 29
+  | _ -> -1,
+
+main: do {
+  Io.println (display (f ["k0" "v0"])),
+  Io.println (display (f ["k17" "v17"])),
+  Io.println (display (f ["k29" "v29"])),
+  Io.println (display (f ["k29" "v28"])),
+},
