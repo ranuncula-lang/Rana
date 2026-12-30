@@ -1,0 +1,26 @@
+;; out: True
+;; out: True
+;; out: True
+;; out: True
+;; out: 1e-9999
+;; out: True
+;; out: True
+;; 0.16.2: Json.write writes a number whose exponent would be beyond what Json.parse reads (10000) in the plain form,
+;; so that it reads back: 2^-40000 and its negative, and a large number with a fraction
+project { entry: Main.main, },
+
+back: Num -> Bool,
+back: \n. case Json.parse (Json.write (Json.Number n))
+  | Ok (Json.Number m) -> = m n
+  | _ -> False,
+
+main: do {
+  n <- pure (^ 2 -40000),
+  Io.println (display (back n)),
+  Io.println (display (back (- 0 n))),
+  Io.println (display (back (+ (^ 10 20000) (/ 1 2)))),
+  Io.println (display (back (^ 10 -9999))),
+  Io.println (Json.write (Json.Number (^ 10 -9999))),
+  Io.println (display (Text.starts-with? "0.0000" (Json.write (Json.Number (^ 10 -10001))))),
+  Io.println (display (Text.starts-with? "-0.0000" (Json.write (Json.Number (- 0 n))))),
+},

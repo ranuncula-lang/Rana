@@ -9,7 +9,7 @@ In this changelog, `Dnn`, `Nnn` and `A-n` are the numbers of design decisions an
 ### 0.16.2
 - Fixed `<-` in an `Eff` `do` block when the right side is a variable whose type is `Result` (such as from an earlier `<-`, an annotated parameter, or a `case` pattern).
 - Fixed `^` truncating exponents above 2^31-1 to 32 bits on the JVM; both builds now fail with `R0001`.
-- Hardened `rana serve`: added `--timeout` (default 60s), `--max-body` (default 10M, returning 413), `--max-memory` (and `RANA_MAX_MEMORY`, discarding failed instances), a 30-second request header timeout, bounded platform-thread evaluation so heavy requests do not starve virtual threads, status 205 without a body, and response header validation (`R0014`, also in Workers).
+- Hardened `rana serve`: added `--timeout` (default 60s), `--max-body` (default 10M, returning 413), `--max-memory` (and `RANA_MAX_MEMORY`, discarding failed instances), a 30-second limit for receiving a request (its headers and its body; a request that has not come in whole by then is dropped), bounded platform-thread evaluation so heavy requests do not starve virtual threads, status 205 without a body, and response header validation (`R0014`, also in Workers).
 - `Http.send` now drops `authorization`, `cookie` and `proxy-authorization` when a redirect changes the origin (scheme, host or port).
 - Fixed `extern` path handling for NUL bytes, non-regular files and files over 64MB (`E0704`), and `rana fmt` reporting `E0104` on invalid UTF-8.
 - Added an implementation limit (`E0624`) for exponential `case` exhaustiveness checks, lowered the decimal exponent limit to 10000 and deferred number expansion in `Json.parse`, switched large decimal parsing to subquadratic divide-and-conquer, sped up negative powers of 2 display, nested `inspect` and `strict-deep` on shared values, and documented `Regex.find-all` quadratic cases.
@@ -19,6 +19,7 @@ In this changelog, `Dnn`, `Nnn` and `A-n` are the numbers of design decisions an
 - Output through a pipe goes out at each `Io.print` and `Io.println` again (as in 0.16.1); an earlier change of 0.16.2 had kept it until 8 KB or the end, so a line printed before a long computation came late and was lost on Ctrl-C.
 - `rana serve` logs why a request whose body did not come in whole was dropped (it logged `null`).
 - `--max-memory` now also bounds `Json.write`, `Json.parse` and `Text.graphemes` (they could use about 1 GB and 2.5 GB under `--max-memory 50M`).
+- `Json.write` writes a number whose exponent would be beyond ±10000 in the plain form, so that `Json.parse` reads it back (`^ 2 -40000`).
 - The note on regular expressions names patterns that look ahead to the end of the text at every match, such as `a(.*b)?`, as quadratic too.
 
 ### 0.16.1

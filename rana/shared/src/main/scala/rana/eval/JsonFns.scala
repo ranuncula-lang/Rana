@@ -241,6 +241,11 @@ object JsonFns:
       if k <= e && e <= 21 then d + "0" * (e - k).toInt
       else if 0 < e && e <= 21 then d.substring(0, e.toInt) + "." + d.substring(e.toInt)
       else if -6 < e && e <= 0 then "0." + "0" * (-e).toInt + d
+      // an exponent beyond what Json.parse reads (NumLit.maxExponent): the plain form, so that the text reads back
+      else if math.abs(e - 1) > rana.syntax.NumLit.maxExponent then
+        if e <= 0 then "0." + "0" * (-e).toInt + d
+        else if k <= e then d + "0" * (e - k).toInt
+        else d.substring(0, e.toInt) + "." + d.substring(e.toInt)
       else
         val x = e - 1
         (if k == 1 then d else d.substring(0, 1) + "." + d.substring(1)) + "e" + x.toString
