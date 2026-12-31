@@ -15,9 +15,9 @@ import scala.jdk.CollectionConverters.*
   * are Chicory's WASI 0.1 (preview1), set up as the OCaml rana sets up wasmtime: the arguments and environment of
   * the program, its standard input, output and error, and the current folder preopened as "." for reading and
   * writing. */
-final class ChicoryInstance(bytes: Array[Byte], compiled: Boolean = true, fresh: Boolean = true,
-                            cache: com.dylibso.chicory.compiler.Cache = ChicoryCache.bundled) extends WasmInstance:
-  private val (module, factory) = ChicoryInstance.prepared(bytes, compiled, cache)
+final class ChicoryInstance(bytes: Array[Byte], compiled: Boolean = !Platform.isNative, fresh: Boolean = true,
+                            machine: Option[ChicoryInstance.Factory] = None) extends WasmInstance:
+  private val (module, factory) = ChicoryInstance.prepared(bytes, compiled, machine)
 
   private val importList: Seq[FunctionImport] =
     val sec = module.importSection()
@@ -177,24 +177,35 @@ object ChicoryInstance:
   // loaded again, in the REPL, the language server or RANA_REPEAT); instances are still made per program.
   // compiled: Chicory translates the module to JVM bytecode (the JIT then compiles it); otherwise Chicory
   // interprets it. Functions too large for a JVM method are interpreted; Chicory would print a warning for each to
-  // standard error, so it is silenced. The translation of the standard regex extension comes from the build
-  // (ChicoryCache).
+  // standard error, so it is silenced. The native version cannot define classes while it runs, so there `compiled`
+  // is false for extern modules (Platform.isNative); the standard regex extension is translated at build time
+  // (rana.GenRegexClasses) and comes as `machine` (StdRegex).
   private val done = new java.util.LinkedHashMap[String, (com.dylibso.chicory.wasm.WasmModule, Option[Factory])](16, 0.75f, true):
     override def removeEldestEntry(e: java.util.Map.Entry[String, (com.dylibso.chicory.wasm.WasmModule, Option[Factory])]): Boolean =
       size() > 16
 
-  def prepared(bytes: Array[Byte], compiled: Boolean, cache: com.dylibso.chicory.compiler.Cache)
+  def prepared(bytes: Array[Byte], compiled: Boolean, machine: Option[Factory])
       : (com.dylibso.chicory.wasm.WasmModule, Option[Factory]) =
     val key = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)) +
-      (if compiled then "c" else "i")
+      (if machine.isDefined then "m" else if compiled then "c" else "i")
     done.synchronized { Option(done.get(key)) }.getOrElse {
       val module = WasmParser.parse(bytes)
       val factory =
-        if compiled then
+        if machine.isDefined then machine
+        else if compiled then
           Some(com.dylibso.chicory.compiler.MachineFactoryCompiler.builder(module)
-            .withInterpreterFallback(com.dylibso.chicory.compiler.InterpreterFallback.SILENT).withCache(cache).compile())
+            .withInterpreterFallback(com.dylibso.chicory.compiler.InterpreterFallback.SILENT).compile())
         else None
-      // GenRegexCache needs its cache to be written, so a module translated with another cache is not kept
-      if cache eq ChicoryCache.bundled then done.synchronized { done.put(key, (module, factory)) }
+      done.synchronized { done.put(key, (module, factory)) }
       (module, factory)
     }
+
+/** The standard regex extension's machine: the classes rana.GenRegexClasses made at build time (in the jar, and in
+  * the native image with the constructor listed for reflection in META-INF/native-image). None if they are not
+  * there (a build without them), and the module is then translated or interpreted as an extern module is. */
+object StdRegex:
+  lazy val factory: Option[ChicoryInstance.Factory] =
+    try
+      val ctor = Class.forName("rana.stdext.RegexMachine").getConstructor(classOf[Instance])
+      Some((i: Instance) => ctor.newInstance(i).asInstanceOf[com.dylibso.chicory.runtime.Machine])
+    catch case _: ReflectiveOperationException | _: LinkageError => None

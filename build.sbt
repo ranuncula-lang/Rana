@@ -9,7 +9,7 @@ ThisBuild / scalacOptions ++= Seq("-deprecation", "-feature", "-Wunused:imports"
 
 /** the snapshot of the checked prelude (rana.check.Snapshot), made by running rana.GenPrelude on the JVM build */
 lazy val preludeSnap = taskKey[File]("the snapshot of the checked prelude")
-lazy val regexCache = taskKey[File]("Chicory's translation of the standard regex extension")
+lazy val regexClasses = taskKey[Seq[File]]("Chicory's translation of the standard regex extension to JVM classes")
 
 lazy val rana = crossProject(JSPlatform, JVMPlatform)
   .crossType(CrossType.Full)
@@ -54,21 +54,24 @@ lazy val rana = crossProject(JSPlatform, JVMPlatform)
       }
       out
     },
-    regexCache := {
+    regexClasses := {
       (Compile / compile).value
       val classes = (Compile / classDirectory).value
       val cp = (Compile / dependencyClasspath).value.files :+ classes
-      val out = (Compile / resourceManaged).value / "rana" / "stdext-regex.chicory"
+      val dir = (Compile / resourceManaged).value
+      val out = dir / "rana" / "stdext"
       val wasm = (ThisBuild / baseDirectory).value / "stdext" / "regex.wasm"
       val newest = ((classes ** "*.class").get :+ wasm).map(_.lastModified).foldLeft(0L)(math.max)
-      if (!out.exists || out.lastModified < newest) {
+      val made = (out ** "*.class").get
+      if (made.isEmpty || made.map(_.lastModified).min < newest) {
+        IO.delete(out)
         val r = scala.sys.process.Process(Seq("java", "-cp", cp.mkString(java.io.File.pathSeparator),
-          "rana.GenRegexCache", out.getPath)).!
-        if (r != 0) sys.error("rana.GenRegexCache failed")
+          "rana.GenRegexClasses", dir.getPath)).!
+        if (r != 0) sys.error("rana.GenRegexClasses failed")
       }
-      out
+      (out ** "*.class").get
     },
-    Compile / resourceGenerators += Def.task { Seq(preludeSnap.value, regexCache.value) }.taskValue
+    Compile / resourceGenerators += Def.task { preludeSnap.value +: regexClasses.value }.taskValue
   )
   .jsSettings(
     Compile / sourceGenerators += Def.task {

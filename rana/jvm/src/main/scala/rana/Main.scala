@@ -31,6 +31,11 @@ object Main:
     throw new Exit(2)
 
   def main(argv: Array[String]): Unit =
+    // the JVM ignores SIGPIPE, so writing to a closed pipe fails with an exception (a broken pipe ends the run with
+    // exit code 3, silently); a native image keeps the default action, which would kill the process
+    if Platform.isNative then
+      try sun.misc.Signal.handle(new sun.misc.Signal("PIPE"), sun.misc.SignalHandler.SIG_IGN)
+      catch case _: Exception => ()
     if System.getenv("RANA_NO_OPT") != null then Driver.optimize = false
     if System.getenv("RANA_NO_SNAPSHOT") != null then Driver.useSnapshot = false
     if System.getenv("RANA_PHASES") != null then { Driver.phases = true; Driver.phase("start") }

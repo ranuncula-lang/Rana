@@ -245,7 +245,8 @@ object Serve:
 
   /** the files of the Worker runtime (made by tools/dist-workers.mjs): the release bundle's lib/workers */
   private def runtimeDir(): Path =
-    Option(System.getProperty("rana.workers")).map(Path.of(_)).filter(Files.isDirectory(_)).getOrElse(
+    Option(System.getProperty("rana.workers")).map(Path.of(_)).orElse(rana.platform.Platform.bundleLib.map(_.resolve("workers")))
+      .filter(Files.isDirectory(_)).getOrElse(
       Main.cliError("E0812", "the files of the Worker runtime are not found (a release bundle has them in lib/workers)"))
 
   private val runtimeFiles = List("rana.wasm", "regex.wasm", "rana_worker.js", "host.mjs")

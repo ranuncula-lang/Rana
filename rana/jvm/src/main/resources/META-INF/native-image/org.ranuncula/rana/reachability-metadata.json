@@ -1,0 +1,830 @@
+{
+  "comment": "Reachability metadata of rana for GraalVM Native Image (tools/dist-native.sh), collected with native-image-agent over the tests (test-programs, test-cases, test-ocaml-lib, test-ocaml-tools, test-wasi, test-platform, test-http, test-serve, test-json-suite) and merged with native-image-configure; the classes that Chicory makes while it runs (com.dylibso.chicory.$gen) are left out, as the native version interprets extern modules.",
+  "reflection": [
+    {
+      "type": "com.dylibso.chicory.runtime.Instance"
+    },
+    {
+      "type": "com.dylibso.chicory.runtime.OpcodeImpl"
+    },
+    {
+      "type": "com.dylibso.chicory.runtime.TableInstance"
+    },
+    {
+      "type": "com.dylibso.chicory.runtime.internal.CompilerInterpreterMachine"
+    },
+    {
+      "type": "com.dylibso.chicory.wasm.types.Value"
+    },
+    {
+      "type": "com.sun.crypto.provider.AESCipher$General",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.ARCFOURCipher",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.ChaCha20Cipher$ChaCha20Poly1305",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.DESCipher",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.DESedeCipher",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.DHParameters",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.GaloisCounterMode$AESGCM",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.HKDFKeyDerivation$HKDFSHA384",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "javax.crypto.KDFParameters"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.HmacCore$HmacSHA384",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "com.sun.crypto.provider.TlsMasterSecretGenerator",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "java.lang.Boolean",
+      "jniAccessible": true,
+      "methods": [
+        {
+          "name": "getBoolean",
+          "parameterTypes": [
+            "java.lang.String"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "java.lang.ClassValue"
+    },
+    {
+      "type": "java.lang.Object[]"
+    },
+    {
+      "type": "java.lang.Object[][]"
+    },
+    {
+      "type": "java.lang.Object[][][]"
+    },
+    {
+      "type": "java.lang.Object[][][][]"
+    },
+    {
+      "type": "java.lang.String[]"
+    },
+    {
+      "type": "java.security.AlgorithmParametersSpi"
+    },
+    {
+      "type": "java.security.KeyStoreSpi"
+    },
+    {
+      "type": "java.util.function.Function",
+      "allPublicMethods": true
+    },
+    {
+      "type": "rana.Driver$",
+      "fields": [
+        {
+          "name": "preludeItems$lzy1"
+        },
+        {
+          "name": "preludeSource$lzy1"
+        },
+        {
+          "name": "snapshotBytes$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.Lsp$",
+      "fields": [
+        {
+          "name": "preludeChecker$lzy1"
+        },
+        {
+          "name": "preludeIndex$lzy1"
+        },
+        {
+          "name": "preludeNames$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.Source",
+      "fields": [
+        {
+          "name": "cps$lzy1"
+        },
+        {
+          "name": "lineStarts$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.check.BindFrame[]"
+    },
+    {
+      "type": "rana.check.PrimSigs$",
+      "fields": [
+        {
+          "name": "table$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.check.Snapshot$",
+      "fields": [
+        {
+          "name": "productClasses$lzy1"
+        },
+        {
+          "name": "productTag$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.core.CtorInfo[]"
+    },
+    {
+      "type": "rana.eval.Coll$Table",
+      "fields": [
+        {
+          "name": "self_0$lzy1"
+        },
+        {
+          "name": "self_1$lzy1"
+        },
+        {
+          "name": "self_2$lzy1"
+        },
+        {
+          "name": "self_3$lzy1"
+        },
+        {
+          "name": "self_4$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.eval.Extern$",
+      "fields": [
+        {
+          "name": "regexModule$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.eval.Num[]"
+    },
+    {
+      "type": "rana.eval.Prims$Table",
+      "fields": [
+        {
+          "name": "regex$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.eval.Small[]"
+    },
+    {
+      "type": "rana.eval.Thunk[]"
+    },
+    {
+      "type": "rana.front.Desugar",
+      "fields": [
+        {
+          "name": "derivedCompare$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.ir.Code[]"
+    },
+    {
+      "type": "rana.ir.Compile",
+      "fields": [
+        {
+          "name": "Scope$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.ir.Opt",
+      "fields": [
+        {
+          "name": "ConOf$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.platform.Platform$",
+      "fields": [
+        {
+          "name": "bundleLib$lzy1"
+        },
+        {
+          "name": "client$lzy1"
+        },
+        {
+          "name": "env$lzy1"
+        },
+        {
+          "name": "sendClient$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.platform.StdRegex$",
+      "fields": [
+        {
+          "name": "factory$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.stdext.RegexMachine",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "com.dylibso.chicory.runtime.Instance"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "rana.syntax.Token[]"
+    },
+    {
+      "type": "rana.text.UnicodeData$",
+      "fields": [
+        {
+          "name": "eastAsianWide$lzy1"
+        },
+        {
+          "name": "emoji$lzy1"
+        },
+        {
+          "name": "extendedPictographic$lzy1"
+        },
+        {
+          "name": "gcbControl$lzy1"
+        },
+        {
+          "name": "gcbCr$lzy1"
+        },
+        {
+          "name": "gcbExtend$lzy1"
+        },
+        {
+          "name": "gcbL$lzy1"
+        },
+        {
+          "name": "gcbLf$lzy1"
+        },
+        {
+          "name": "gcbLv$lzy1"
+        },
+        {
+          "name": "gcbLvt$lzy1"
+        },
+        {
+          "name": "gcbPrepend$lzy1"
+        },
+        {
+          "name": "gcbRegionalIndicator$lzy1"
+        },
+        {
+          "name": "gcbSpacingmark$lzy1"
+        },
+        {
+          "name": "gcbT$lzy1"
+        },
+        {
+          "name": "gcbV$lzy1"
+        },
+        {
+          "name": "gcbZwj$lzy1"
+        },
+        {
+          "name": "incbConsonant$lzy1"
+        },
+        {
+          "name": "incbExtend$lzy1"
+        },
+        {
+          "name": "incbLinker$lzy1"
+        },
+        {
+          "name": "invisible$lzy1"
+        },
+        {
+          "name": "lowerMap$lzy1"
+        },
+        {
+          "name": "upperMap$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "rana.tools.Fmt$Tk[]"
+    },
+    {
+      "type": "scala.Tuple2[]"
+    },
+    {
+      "type": "scala.Tuple4[]"
+    },
+    {
+      "type": "scala.collection.immutable.ArraySeq$",
+      "fields": [
+        {
+          "name": "emptyImpl$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "scala.collection.immutable.LazyList$",
+      "fields": [
+        {
+          "name": "_tailUpdater$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "scala.collection.immutable.List[]"
+    },
+    {
+      "type": "scala.io.BufferedSource",
+      "fields": [
+        {
+          "name": "charReader$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "scala.io.Codec$",
+      "fields": [
+        {
+          "name": "fallbackSystemCodec$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "scala.io.Source",
+      "fields": [
+        {
+          "name": "NoPositioner$lzy1"
+        },
+        {
+          "name": "RelaxedPosition$lzy1"
+        },
+        {
+          "name": "RelaxedPositioner$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "scala.math.BigDecimal$",
+      "fields": [
+        {
+          "name": "cache$lzy1"
+        }
+      ]
+    },
+    {
+      "type": "sun.security.pkcs12.PKCS12KeyStore",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.pkcs12.PKCS12KeyStore$DualFormatPKCS12",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.DSA$SHA224withDSA",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.DSA$SHA256withDSA",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.NativePRNG",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.security.SecureRandomParameters"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.SHA",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.SHA2$SHA224",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.SHA2$SHA256",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.SHA5$SHA384",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.SHA5$SHA512",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.X509Factory",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.certpath.CollectionCertStore",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.security.cert.CertStoreParameters"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.provider.certpath.SunCertPathBuilder",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.rsa.PSSParameters",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.rsa.RSAKeyFactory$Legacy",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.rsa.RSAPSSSignature",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.rsa.RSASignature$SHA224withRSA",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.ssl.KeyManagerFactoryImpl$SunX509",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.ssl.SSLContextImpl$DefaultSSLContext",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.ssl.TrustManagerFactoryImpl$PKIXFactory",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": []
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.AuthorityInfoAccessExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.AuthorityKeyIdentifierExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.BasicConstraintsExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.CRLDistributionPointsExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.CertificatePoliciesExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.ExtendedKeyUsageExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.KeyUsageExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.NetscapeCertTypeExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.PrivateKeyUsageExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.security.x509.SubjectKeyIdentifierExtension",
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "java.lang.Boolean",
+            "java.lang.Object"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "sun.text.resources.FormatData"
+    },
+    {
+      "type": "sun.text.resources.FormatData_en"
+    },
+    {
+      "type": "sun.text.resources.FormatData_en_US"
+    },
+    {
+      "type": "sun.text.resources.JavaTimeSupplementary"
+    },
+    {
+      "type": "sun.text.resources.cldr.FormatData"
+    },
+    {
+      "type": "sun.text.resources.cldr.FormatData_en"
+    },
+    {
+      "type": "sun.text.resources.cldr.FormatData_en_US"
+    },
+    {
+      "type": "sun.util.resources.cldr.TimeZoneNames"
+    },
+    {
+      "type": "sun.util.resources.cldr.TimeZoneNames_en"
+    },
+    {
+      "type": "sun.util.resources.cldr.TimeZoneNames_en_US"
+    },
+    {
+      "type": {
+        "proxy": [
+          "java.util.function.Function",
+          "sun.invoke.WrapperInstance"
+        ]
+      }
+    }
+  ],
+  "resources": [
+    {
+      "glob": "META-INF/services/com.sun.net.httpserver.spi.HttpServerProvider"
+    },
+    {
+      "glob": "META-INF/services/java.net.spi.InetAddressResolverProvider"
+    },
+    {
+      "glob": "META-INF/services/java.net.spi.URLStreamHandlerProvider"
+    },
+    {
+      "glob": "META-INF/services/java.nio.channels.spi.SelectorProvider"
+    },
+    {
+      "glob": "META-INF/services/java.time.zone.ZoneRulesProvider"
+    },
+    {
+      "glob": "rana/prelude.snap"
+    },
+    {
+      "module": "java.base",
+      "glob": "jdk/internal/icu/impl/data/icudt76b/nfkc.nrm"
+    }
+  ]
+}

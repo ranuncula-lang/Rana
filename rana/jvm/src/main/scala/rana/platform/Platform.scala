@@ -166,7 +166,25 @@ object Platform:
     Async.ready(())
 
   /** wasm extensions run on Chicory (a wasm interpreter written in Java) */
-  def wasmLoadStd(name: String, bytes: => Array[Byte]): Either[String, WasmInstance] = wasmLoad(bytes)
+  def wasmLoadStd(name: String, bytes: => Array[Byte]): Either[String, WasmInstance] =
+    if name == "stdext/regex" && StdRegex.factory.isDefined then
+      try Right(new ChicoryInstance(bytes, machine = StdRegex.factory))
+      catch case e: Exception => Left(Option(e.getMessage).getOrElse(e.getClass.getSimpleName))
+    else wasmLoad(bytes)
+
+  /** running as a native image (GraalVM Native Image): no classes can be defined at run time */
+  val isNative: Boolean = System.getProperty("org.graalvm.nativeimage.imagecode") == "runtime"
+
+  /** the lib folder of the bundle of the native version: bin/rana is the executable (symbolic links followed), and
+    * lib/ beside bin/ holds the Worker runtime (lib/workers) and may hold prelude.snap. The JVM version's launcher
+    * names these with system properties instead. None if there is no such folder. */
+  lazy val bundleLib: Option[java.nio.file.Path] =
+    if !isNative then None
+    else
+      try
+        val exe = java.nio.file.Paths.get(ProcessHandle.current().info().command().orElseThrow()).toRealPath()
+        Option(exe.getParent).flatMap(b => Option(b.getParent)).map(_.resolve("lib")).filter(java.nio.file.Files.isDirectory(_))
+      catch case _: Exception => None
 
   /** the name of this host in messages about what it cannot do */
   var hostName: String = "this version"
@@ -187,15 +205,17 @@ object Platform:
     if isAbs then rel else if dir.endsWith("/") then dir + rel else dir + "/" + rel
   /** the snapshot of the checked prelude (made at build time by rana.GenPrelude): the file that the system property
     * rana.snapshot names (the launchers of dist/ point to a copy beside the jars: reading a file is faster at
-    * startup than reading a resource of a jar), else the resource in the jar */
+    * startup than reading a resource of a jar), else lib/prelude.snap of the native version's bundle (bundleLib), else
+    * the resource (in the jar, or in the native image) */
   def preludeSnapshot(): Option[Array[Byte]] =
-    val file = System.getProperty("rana.snapshot")
-    if file != null && java.nio.file.Files.isRegularFile(java.nio.file.Paths.get(file)) then
-      Some(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(file)))
-    else
-      Option(getClass.getResourceAsStream("/rana/prelude.snap")).map { in =>
-        try in.readAllBytes() finally in.close()
-      }
+    val file = Option(System.getProperty("rana.snapshot")).map(java.nio.file.Paths.get(_))
+      .orElse(bundleLib.map(_.resolve("prelude.snap")))
+    file.filter(java.nio.file.Files.isRegularFile(_)) match
+      case Some(f) => Some(java.nio.file.Files.readAllBytes(f))
+      case None =>
+        Option(getClass.getResourceAsStream("/rana/prelude.snap")).map { in =>
+          try in.readAllBytes() finally in.close()
+        }
   private val maxModuleBytes = 64L * 1024 * 1024
   def readModule(path: String): Either[SysErr, Array[Byte]] = attempt {
     val pt = p(path)

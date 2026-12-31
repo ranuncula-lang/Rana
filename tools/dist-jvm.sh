@@ -1,8 +1,10 @@
 #!/bin/bash
 # Build the JVM command line.
 #   tools/dist-jvm.sh            dist/jvm (uses the installed JDK) and dist/jvm-jlink (with a runtime made by jlink)
-#   tools/dist-jvm.sh --release  only the bundle with its runtime, packed as dist/rana-<version>-<os>-<arch>.tar.gz
-#   tools/dist-jvm.sh --bundle   the same bundle, not packed (dist/rana-<version>-<os>-<arch>)
+#   tools/dist-jvm.sh --release  only the bundle with its runtime, packed as dist/rana-<version>-<os>-<arch>-jvm.tar.gz
+#   tools/dist-jvm.sh --bundle   the same bundle, not packed (dist/rana-<version>-<os>-<arch>-jvm)
+# From 0.16.3 the standard rana is the native version (tools/dist-native.sh, dist/rana-<version>-<os>-<arch>.tar.gz);
+# this JVM version is kept beside it.
 # RANA_JAR_MTIME=<seconds>: set the modification times of the bundle's files before training, for a place that
 # sets them so afterwards (the Nix store sets them to 1; see flake.nix).
 # A bundle is
@@ -93,7 +95,7 @@ platform() {
 }
 
 if [ -n "$release" ]; then
-  name="rana-$version-$(platform)"
+  name="rana-$version-$(platform)-jvm"
   layout "dist/$name"
   runtime "dist/$name"
   train "dist/$name"
