@@ -346,27 +346,40 @@ object Platform:
   /** bytes of the heap in use (-1 if unknown) */
   def heapUsed(): Long = { val r = java.lang.Runtime.getRuntime; r.totalMemory() - r.freeMemory() }
   val canCollect = true
-  /** the heap in use after a collection. Machines over the limit (several requests of `rana serve` at once) share
-    * one: a collection made recently (less than half a second ago, or four times as long as it took) gives its
-    * result again, so that they do not collect one after another and stop every thread; collections forced so take
-    * at most a fifth of the time (0.16.2, adversarial 4) */
-  def usedAfterCollect(): Long = collectLock.synchronized {
+  /** whether the heap in use after a collection is over `limit` (called when the heap in use, garbage included, is
+    * over it). Machines over the limit (several requests of `rana serve` at once) share one collection: one made
+    * recently (half a second ago, or four times as long as it took) gives its answer again, so that they do not
+    * collect one after another and stop every thread. Within that time a result near the limit (nine tenths) counts
+    * as over, and a heap filled past the middle between the limit and the heap's own limit is collected at once:
+    * otherwise a program whose memory grows would fill the heap before the next check, and the collections the
+    * JVM then makes stop every request for seconds (0.16.2, adversarial 4 and 5) */
+  def overLimitAfterCollect(limit: Long): Boolean = collectLock.synchronized {
     val now = System.nanoTime()
-    if now - lastCollect > math.max(500000000L, lastTook * 4) then
+    val max = java.lang.Runtime.getRuntime.maxMemory()
+    val filling = max > limit && max != Long.MaxValue && heapUsed() > limit + (max - limit) / 2
+    if stale || filling || now - lastCollect > math.max(500000000L, lastTook * 4) then
+      stale = false
       System.gc()
       lastUsed = heapUsed()
       lastCollect = System.nanoTime()
       lastTook = lastCollect - now
-    lastUsed
+      lastUsed > limit
+    else lastUsed > limit / 10 * 9
   }
+  /** the result of the last collection no longer stands: rana serve has dropped an instance (one that failed, with
+    * the memory it held), so the next check collects again. Otherwise a light request after a heavy one that ended
+    * with R0001 would be measured with the heavy one's memory and fail too (0.16.2, adversarial) */
+  def forgetCollect(): Unit = collectLock.synchronized { stale = true }
   private object collectLock
+  @volatile private var stale = false
   private var lastCollect = Long.MinValue / 2
   private var lastTook = 0L
   private var lastUsed = 0L
-  /** the default memory limit: half of the physical memory (as the OCaml rana), but no more than three quarters of the
-    * most the heap may grow to. The JVM's heap is a quarter of the memory by default, so half of the memory was
-    * never reached: a program that kept memory filled the heap, and the collector took all the time (and every
-    * request of `rana serve` with it) before R0001 or the timeout could stop it (0.16.2, adversarial 4 and 5) */
+  /** the default memory limit: half of the physical memory (as the OCaml rana), but no more than half of the most the
+    * heap may grow to. Near the heap's limit the collector takes all the time (and every request of `rana serve`
+    * with it) before R0001 or the timeout can stop a program that keeps memory (0.16.2, adversarial 4 and 5); with
+    * half of the heap free it does not. The heap is a quarter of the memory (the JVM's default, and
+    * -R:MaximumHeapSizePercent=25 in the native version), so the limit is an eighth of the memory. */
   def defaultMaxMemory(): Long =
     val half =
       try
@@ -374,7 +387,7 @@ object Platform:
         l.map(x => x.substring(9).trim.split("\\s+")(0).toLong * 1024 / 2).getOrElse(4L << 30)
       catch case _: Exception => 4L << 30
     val heap = java.lang.Runtime.getRuntime.maxMemory()
-    if heap <= 0 || heap == Long.MaxValue then half else math.min(half, heap / 4 * 3)
+    if heap <= 0 || heap == Long.MaxValue then half else math.min(half, heap / 2)
   def nowMs(): Double = System.currentTimeMillis().toDouble
   /** Io.utc-offset (A77-8): the offset of the default time zone now, in minutes */
   def utcOffsetMinutes(): Int =

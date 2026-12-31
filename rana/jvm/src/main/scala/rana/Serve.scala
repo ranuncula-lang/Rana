@@ -66,6 +66,35 @@ object Serve:
       n = in.read(buf)
     Some(out.toByteArray)
 
+  /** one request on an instance, on a thread of the pool, within the timeout. A method of its own, so that nothing of
+    * the evaluation (the call, the future) stays reachable from the handler once it has returned: a failed
+    * instance is dropped before the 500 goes out */
+  private def evaluate(inst: Server.Instance, req: HttpHost.Req, computePool: java.util.concurrent.ExecutorService,
+      sem: java.util.concurrent.Semaphore, timeoutSec: Int): Either[String, HttpHost.Res] =
+    val reqCall = inst.call(req)
+    val fut = computePool.submit(new java.util.concurrent.Callable[Either[String, HttpHost.Res]]:
+      def call(): Either[String, HttpHost.Res] =
+        try
+          reqCall.start() match
+            case Right(r) => Right(r)
+            case Left(_) => Left("internal error: a host operation did not finish")
+        catch
+          case f: Server.Failed => Left(s"failed: ${f.msg}")
+          case e: Diag.Runtime => Left(e.render)
+          case e: ExitCode => Left(Diag.render(Diag.Kind.Run, "R0012", s"Io.exit ${e.code} cannot end a request", None, Nil))
+          case _: StackOverflowError => Left(Diag.render(Diag.Kind.Run, "R0016", "the call stack overflowed (recursion is too deep)", None, Nil))
+          case _: OutOfMemoryError => Left("runtime error [R0001]: out of memory")
+        finally sem.release()
+    )
+    try fut.get(timeoutSec.toLong, java.util.concurrent.TimeUnit.SECONDS)
+    catch
+      case _: java.util.concurrent.TimeoutException =>
+        reqCall.cancel(timeoutSec)
+        fut.cancel(true)
+        Left(Diag.render(Diag.Kind.Run, "R0015", s"the request timed out after $timeoutSec seconds", None, Nil))
+      case e: java.util.concurrent.ExecutionException =>
+        Left(s"internal error: ${Option(e.getCause).getOrElse(e)}")
+
   def serve(args: List[String]): Int =
     var host = "127.0.0.1"
     var port = 8080
@@ -121,7 +150,9 @@ object Serve:
       inst.runtime.args = Nil
       (inst, o)
     }
-    take() match { case x => pool.add(x) } // check that the code compiles before listening
+    // check that the code compiles before listening. Not through a local of this method: serve's frame lives as long
+    // as the server, and would keep that instance (and all the memory a failed request left in it) for good
+    pool.add(take())
     // 30-second limit for receiving a request (headers and body), unless overridden by a system property
     if System.getProperty("sun.net.httpserver.maxReqTime") == null then
       System.setProperty("sun.net.httpserver.maxReqTime", "30")
@@ -166,30 +197,7 @@ object Serve:
                 Left(Diag.render(Diag.Kind.Run, "R0015", s"the request timed out after $timeoutSec seconds", None, Nil))
               else
                 pair = take()
-                val (inst, _) = pair
-                val reqCall = inst.call(HttpHost.Req(method, url, hs, body))
-                val fut = computePool.submit(new java.util.concurrent.Callable[Either[String, HttpHost.Res]]:
-                  def call(): Either[String, HttpHost.Res] =
-                    try
-                      reqCall.start() match
-                        case Right(r) => Right(r)
-                        case Left(_) => Left("internal error: a host operation did not finish")
-                    catch
-                      case f: Server.Failed => Left(s"failed: ${f.msg}")
-                      case e: Diag.Runtime => Left(e.render)
-                      case e: ExitCode => Left(Diag.render(Diag.Kind.Run, "R0012", s"Io.exit ${e.code} cannot end a request", None, Nil))
-                      case _: StackOverflowError => Left(Diag.render(Diag.Kind.Run, "R0016", "the call stack overflowed (recursion is too deep)", None, Nil))
-                      case _: OutOfMemoryError => Left("runtime error [R0001]: out of memory")
-                    finally sem.release()
-                )
-                try fut.get(timeoutSec.toLong, java.util.concurrent.TimeUnit.SECONDS)
-                catch
-                  case _: java.util.concurrent.TimeoutException =>
-                    reqCall.cancel(timeoutSec)
-                    fut.cancel(true)
-                    Left(Diag.render(Diag.Kind.Run, "R0015", s"the request timed out after $timeoutSec seconds", None, Nil))
-                  case e: java.util.concurrent.ExecutionException =>
-                    Left(s"internal error: ${Option(e.getCause).getOrElse(e)}")
+                evaluate(pair._1, HttpHost.Req(method, url, hs, body), computePool, sem, timeoutSec)
             res match
               case Right(r) =>
                 reusable = true
@@ -201,6 +209,9 @@ object Serve:
               case Left(msg) =>
                 val logLine = s"rana serve: $method $url: $msg\n"
                 if pair != null then pair._2.err(logLine) else try { StdOutput.err(logLine); Platform.flush() } catch case _: Exception => ()
+                // the failed instance (and the memory it held) is dropped now, and the next memory check collects
+                // again rather than use a collection made while it still held its memory
+                if pair != null then { pair._2.flushRest(); pair = null; Platform.forgetCollect() }
                 val b = "Internal Server Error\n".getBytes("UTF-8")
                 ex.getResponseHeaders.add("content-type", "text/plain; charset=utf-8")
                 ex.sendResponseHeaders(500, b.length.toLong)

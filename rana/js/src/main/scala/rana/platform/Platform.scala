@@ -200,7 +200,7 @@ object Platform:
 })""")).asInstanceOf[js.Function0[Any]]
   /** the heap cannot be collected on request: the limit must be exceeded several checks in a row */
   val canCollect = false
-  def usedAfterCollect(): Long = heapUsed()
+  def overLimitAfterCollect(limit: Long): Boolean = heapUsed() > limit
   def defaultMaxMemory(): Long = 0L
   def nowMs(): Double = js.Date.now()
   /** Io.utc-offset (A77-8): the browser's offset now, in minutes; Workers sets it to 0 */
