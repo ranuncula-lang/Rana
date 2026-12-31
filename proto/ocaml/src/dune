@@ -1,0 +1,9 @@
+(library
+ (name rana)
+ (ocamlopt_flags (:standard -unsafe -inline 100))
+ (flags (:standard -w +a-4-9-26-27-32..42-44-45-48-69-70)))
+
+; the prelude is the file of the Scala implementation (rana/shared/src/main/rana/prelude.rana), unchanged
+(rule
+ (with-stdout-to prelude_source.ml
+  (progn (echo "let text = {prelude|") (cat prelude.rana) (echo "|prelude}\n"))))
