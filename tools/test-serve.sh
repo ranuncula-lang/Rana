@@ -147,9 +147,10 @@ while [ $polls -lt 120 ] && ! { [ -s "$work/inf1" ] && [ -s "$work/inf2" ] && [ 
 done
 wait $hjobs
 heavy_ms=$(( $(now) - h0 ))
-# (within the default timeout of 60 seconds, though this server has 600: they end by the memory limit)
-[ "$(cat "$work/inf1")$(cat "$work/inf2")$(cat "$work/inf3")" = 500500500 ] && [ "$answered" = "$polls" ] && [ $slowest -lt 10000 ] \
-  && [ $heavy_ms -lt 60000 ] \
+# (this server's timeout is 600 seconds: they end by the memory limit, R0001. On x86_64 with 4 cores the JVM version
+# takes about 14 s and / waits 2 s at most, the native version, whose collector is slower, about 60 s and 9 s)
+[ "$(cat "$work/inf1")$(cat "$work/inf2")$(cat "$work/inf3")" = 500500500 ] && [ "$answered" = "$polls" ] && [ $slowest -lt 15000 ] \
+  && [ $heavy_ms -lt 90000 ] \
   && [ "$(grep -c 'GET /inf: runtime error \[R0001\]' "$work/err4")" = 3 ] \
   && echo "ok   default memory limit: 3 requests that keep memory get 500 (R0001) in ${heavy_ms} ms; / answered $answered times (slowest ${slowest} ms)" \
   || fail "default memory limit: inf=$(cat "$work/inf1" "$work/inf2" "$work/inf3" | tr '\n' ' ') in ${heavy_ms} ms, answered=$answered/$polls slowest=$slowest $(cat "$work/err4")"

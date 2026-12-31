@@ -350,13 +350,13 @@ object Platform:
     * over it). Machines over the limit (several requests of `rana serve` at once) share one collection: one made
     * recently (half a second ago, or four times as long as it took) gives its answer again, so that they do not
     * collect one after another and stop every thread. Within that time a result near the limit (nine tenths) counts
-    * as over, and a heap filled past the middle between the limit and the heap's own limit is collected at once:
+    * as over, and a heap filled a quarter of the way from the limit to the heap's own limit is collected at once:
     * otherwise a program whose memory grows would fill the heap before the next check, and the collections the
     * JVM then makes stop every request for seconds (0.16.2, adversarial 4 and 5) */
   def overLimitAfterCollect(limit: Long): Boolean = collectLock.synchronized {
     val now = System.nanoTime()
     val max = java.lang.Runtime.getRuntime.maxMemory()
-    val filling = max > limit && max != Long.MaxValue && heapUsed() > limit + (max - limit) / 2
+    val filling = max > limit && max != Long.MaxValue && heapUsed() > limit + (max - limit) / 4
     if stale || filling || now - lastCollect > math.max(500000000L, lastTook * 4) then
       stale = false
       System.gc()
