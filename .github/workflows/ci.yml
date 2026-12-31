@@ -1,5 +1,5 @@
 # Tests on every push; on a tag v<version> (the version of Driver.scala), also the bundles for Linux (x86_64,
-# aarch64) and macOS (aarch64), and a GitHub release of the tag with the bundles, the browser files, LICENSE and
+# aarch64), and a GitHub release of the tag with the bundles, the browser files, LICENSE and
 # THIRD-PARTY-NOTICES.txt. Each machine makes two bundles: the native version (GraalVM Native Image),
 # rana-<version>-<os>-<arch>.tar.gz, the standard rana from 0.16.3, and the JVM version,
 # rana-<version>-<os>-<arch>-jvm.tar.gz. A tag with a pre-release part (v0.12.0-rc.1) makes a pre-release.
@@ -107,7 +107,7 @@ jobs:
     needs: test
     strategy:
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
