@@ -534,7 +534,13 @@ object Prims:
       case "Text.words" =>
         tu("Text.words")(s => rt.texts(TextFns.words(s)))
       case "Text.graphemes" =>
-        tu("Text.graphemes")(s => rt.texts(TextFns.graphemes(s)))
+        tu("Text.graphemes") { s =>
+          // the list is about a hundred bytes a cluster (the text, its value, the cell and its thunk): checked before
+          // it is made (10,000,000 clusters are about 1 GB)
+          val b = rana.text.Grapheme.bounds(s)
+          rt.checkAlloc((b.length - 1).toDouble * 100)
+          rt.texts(Array.tabulate(b.length - 1)(k => s.substring(b(k), b(k + 1))))
+        }
       case "Text.trim" =>
         tu("Text.trim")(s => t(TextFns.trim(s)))
       case "Text.trim-start" =>

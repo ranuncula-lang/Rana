@@ -53,9 +53,11 @@ object Platform:
   def flush(): Unit =
     try outStream.flush()
     catch case e: java.io.IOException => failWrite("standard output", e)
-  /** bytes as they are (output of wasm extensions), in order with the text written before */
+  /** bytes as they are (output of wasm extensions), in order with the text written before. Each write goes out at
+    * once (one Io.print or Io.println is one write), as in 0.16.1: through a pipe, a line printed before a long
+    * computation is seen before it ends, and is not lost when the run is stopped */
   def stdoutBytes(b: Array[Byte]): Unit =
-    try outStream.write(b, 0, b.length)
+    try { outStream.write(b, 0, b.length); outStream.flush() }
     catch case e: java.io.IOException => failWrite("standard output", e)
   def stderrBytes(b: Array[Byte]): Unit =
     flush()
@@ -344,13 +346,48 @@ object Platform:
   /** bytes of the heap in use (-1 if unknown) */
   def heapUsed(): Long = { val r = java.lang.Runtime.getRuntime; r.totalMemory() - r.freeMemory() }
   val canCollect = true
-  def collect(): Unit = System.gc()
-  /** half of the physical memory (the default memory limit, as the OCaml rana) */
+  /** whether the heap in use after a collection is over `limit` (called when the heap in use, garbage included, is
+    * over it). Machines over the limit (several requests of `rana serve` at once) share one collection: one made
+    * recently (half a second ago, or four times as long as it took) gives its answer again, so that they do not
+    * collect one after another and stop every thread. Within that time a result near the limit (nine tenths) counts
+    * as over, and a heap filled a quarter of the way from the limit to the heap's own limit is collected at once:
+    * otherwise a program whose memory grows would fill the heap before the next check, and the collections the
+    * JVM then makes stop every request for seconds (0.16.2, adversarial 4 and 5) */
+  def overLimitAfterCollect(limit: Long): Boolean = collectLock.synchronized {
+    val now = System.nanoTime()
+    val max = java.lang.Runtime.getRuntime.maxMemory()
+    val filling = max > limit && max != Long.MaxValue && heapUsed() > limit + (max - limit) / 4
+    if stale || filling || now - lastCollect > math.max(500000000L, lastTook * 4) then
+      stale = false
+      System.gc()
+      lastUsed = heapUsed()
+      lastCollect = System.nanoTime()
+      lastTook = lastCollect - now
+      lastUsed > limit
+    else lastUsed > limit / 10 * 9
+  }
+  /** the result of the last collection no longer stands: rana serve has dropped an instance (one that failed, with
+    * the memory it held), so the next check collects again. Otherwise a light request after a heavy one that ended
+    * with R0001 would be measured with the heavy one's memory and fail too (0.16.2, adversarial) */
+  def forgetCollect(): Unit = collectLock.synchronized { stale = true }
+  private object collectLock
+  @volatile private var stale = false
+  private var lastCollect = Long.MinValue / 2
+  private var lastTook = 0L
+  private var lastUsed = 0L
+  /** the default memory limit: half of the physical memory (as the OCaml rana), but no more than half of the most the
+    * heap may grow to. Near the heap's limit the collector takes all the time (and every request of `rana serve`
+    * with it) before R0001 or the timeout can stop a program that keeps memory (0.16.2, adversarial 4 and 5); with
+    * half of the heap free it does not. The heap is a quarter of the memory (the JVM's default, and
+    * -R:MaximumHeapSizePercent=25 in the native version), so the limit is an eighth of the memory. */
   def defaultMaxMemory(): Long =
-    try
-      val l = scala.io.Source.fromFile("/proc/meminfo").getLines().find(_.startsWith("MemTotal:"))
-      l.map(x => x.substring(9).trim.split("\\s+")(0).toLong * 1024 / 2).getOrElse(4L << 30)
-    catch case _: Exception => 4L << 30
+    val half =
+      try
+        val l = scala.io.Source.fromFile("/proc/meminfo").getLines().find(_.startsWith("MemTotal:"))
+        l.map(x => x.substring(9).trim.split("\\s+")(0).toLong * 1024 / 2).getOrElse(4L << 30)
+      catch case _: Exception => 4L << 30
+    val heap = java.lang.Runtime.getRuntime.maxMemory()
+    if heap <= 0 || heap == Long.MaxValue then half else math.min(half, heap / 2)
   def nowMs(): Double = System.currentTimeMillis().toDouble
   /** Io.utc-offset (A77-8): the offset of the default time zone now, in minutes */
   def utcOffsetMinutes(): Int =

@@ -241,6 +241,27 @@ final class Opt(prog: Program):
 
   private def freeIn(c: Core, ids: Set[Int]): Boolean = ids.exists(i => occ(c, i) > 0)
 
+  /** the places where `id` is written (0, 1, or 2 for two or more), whichever arms run: what moving a binding into
+    * them copies */
+  private def places(c: Core, id: Int): Int =
+    var n = 0
+    def go(c: Core): Unit =
+      if n < 2 then c match
+        case Core.Local(i, _) => if i == id then n += 1
+        case Core.Lam(_, b) => go(b)
+        case Core.App(f, as, _) => go(f); as.foreach(go)
+        case Core.Let(bs, b) => bs.foreach(x => go(x._2)); go(b)
+        case Core.Case(s, arms, _) => go(s); arms.foreach(a => { patGo(a.pat); a.guard.foreach(go); go(a.body) })
+        case Core.Handle(cm, ops, pu, _) => go(cm); ops.foreach(o => go(o._2)); pu.foreach(p => go(p._1))
+        case Core.Match(s, arms, _) => go(s); arms.foreach(go)
+        case _ =>
+    def patGo(p: CPat): Unit = p match
+      case CPat.Con(_, ps) => ps.foreach(patGo)
+      case CPat.View(f, q) => go(f); patGo(q)
+      case _ =>
+    go(c)
+    math.min(n, 2)
+
   /** replace variables (no further simplification) */
   private def subst(c: Core, s: Map[Int, Core]): Core = if s.isEmpty then c else c match
     case Core.Local(id, _) => s.getOrElse(id, c)
@@ -311,12 +332,17 @@ final class Opt(prog: Program):
     val kept2 = kept.toList.map((i, r) => (i, subst(r, s2 -- s.keySet)))
     var b = simp(body, s2, depth)
     var rest = kept2
-    // a binding used once (not under a lambda) and not by the other bindings moves into the body
+    // a binding used once (not under a lambda) and not by the other bindings moves into the body. Used once may
+    // mean once in each of several arms of a match: it is then copied into each, so only a small one moves (a large
+    // one, such as the rest of a `case` that several tests fall through to, would be copied again at every level
+    // of nesting: exponential in the number of arms)
+    def movable(i: Int, r: Core): Boolean =
+      occ(b, i) == 1 && occ(r, i) == 0 && (places(b, i) == 1 || size(r, maxSize + 1) <= maxSize)
     var changed = true
     while changed do
       changed = false
       // (one never used, even by itself only, is dropped)
-      rest.find((i, r) => !rest.exists(x => x._1 != i && occ(x._2, i) > 0) && (occ(b, i) == 0 || occ(b, i) == 1 && occ(r, i) == 0)) match
+      rest.find((i, r) => !rest.exists(x => x._1 != i && occ(x._2, i) > 0) && (occ(b, i) == 0 || movable(i, r))) match
         case Some((i, r)) =>
           rest = rest.filterNot(_._1 == i)
           if occ(b, i) == 1 then b = simp(subst(b, Map(i -> r)), Map.empty, 0)

@@ -48,7 +48,8 @@ object Driver:
   def maxMemoryMsg(what: String, v: String): String =
     s"invalid value for $what: $v (write a whole number of at least 1K with the unit K, M or G, such as 512M, or `none` for no limit)"
 
-  /** the default memory limit: half of the physical memory (0, no limit, where it is not known) */
+  /** the default memory limit: half of the physical memory, at most half of the heap's limit on the JVM
+    * (0, no limit, where it is not known) */
   def defaultMaxMemory(): Long = Platform.defaultMaxMemory()
 
   /** a syntax check of one source (the types of this source decide how right sides are read) */

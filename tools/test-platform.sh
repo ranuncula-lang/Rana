@@ -43,7 +43,9 @@ for expr in \
   'cat (Text.repeat 12000000 "a") (Text.repeat 12000000 "b")' \
   'Text.pad-start 25000000 "a" ""' \
   'cat (Bytes.of-text (Text.repeat 12000000 "a")) (Bytes.of-text (Text.repeat 12000000 "b"))' \
-  'Json.write (Json.Array (List.repeat 3000 (Json.String (Text.repeat 10000 "a"))))'; do
+  'Json.write (Json.Array (List.repeat 3000 (Json.String (Text.repeat 10000 "a"))))' \
+  'Json.write (Json.Array (List.repeat 1000000 (Json.Number 1)))' \
+  'Text.graphemes (Text.repeat 10000000 "a")'; do
   "$JVM" run --max-memory 20M -e "$expr" > /dev/null 2> mem_err.txt; rc=$?
   if [ $rc = 3 ] && grep -q R0001 mem_err.txt; then echo "ok   --max-memory R0001: ${expr%% *}"
   else echo "FAIL --max-memory: $expr (rc=$rc)"; cat mem_err.txt; fail=1; fi
@@ -65,6 +67,23 @@ EOF
 prc=$(cat pipe_rc.txt)
 if [ "$prc" = 3 ] && [ ! -s pipe_err.txt ]; then echo "ok   broken pipe exits 3 silently"
 else echo "FAIL broken pipe (rc=$prc)"; cat pipe_err.txt; fail=1; fi
+
+# 0.16.2 (adversarial, 4): through a pipe a line printed before a long computation arrives before the computation ends
+cat <<'EOF' > slow_out.rana
+project { entry: Main.main, },
+fib: \n. case < n 2
+  | True -> n
+  | False -> + (fib (- n 1)) (fib (- n 2)),
+main: do {
+  Io.println "first",
+  Io.println (display (fib 30)),
+},
+EOF
+now_ms() { python3 -c 'import time; print(int(time.time() * 1000))'; }
+"$JVM" run slow_out.rana | { IFS= read -r l; now_ms > first_at.txt; echo "$l" > first_line.txt; cat > /dev/null; now_ms > end_at.txt; }
+gap=$(( $(cat end_at.txt) - $(cat first_at.txt) ))
+if [ "$(cat first_line.txt)" = first ] && [ "$gap" -gt 200 ]; then echo "ok   a line comes through a pipe at once (${gap} ms before the end)"
+else echo "FAIL a line through a pipe came ${gap} ms before the end ($(cat first_line.txt))"; fail=1; fi
 
 cd "$here"; rm -rf "$tmp"
 [ $fail = 0 ] && echo "platform: all passed"

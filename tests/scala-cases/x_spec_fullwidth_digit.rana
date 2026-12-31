@@ -1,3 +1,6 @@
-;; error: E0610
-project { entry: Main.main, spec: ０, },
+;; error: E0123
+;; spec with full-width digits is refused. `０.１６` does not reach the check of the digits of `spec` (E0610): the
+;; value of an item is one token, `０` is read as a name, and the `.` after it ends the item. A number literal starts
+;; with an ASCII digit (`0.１６` is E0108), and `０．１６` (a full-width full stop) is one part (E0610).
+project { entry: Main.main, spec: ０.１６, },
 main: 1,

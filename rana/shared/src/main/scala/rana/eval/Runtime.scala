@@ -49,8 +49,7 @@ final class Runtime(val ctors: Map[String, CtorInfo], var output: Output):
       val over = if used < 0 then depth.toLong * 512 > maxMemory else used > maxMemory
       if !over then overCount = 0
       else if Platform.canCollect then
-        Platform.collect()
-        if Platform.heapUsed() > maxMemory then Diag.runtimeCode("R0001", "out of memory")
+        if Platform.overLimitAfterCollect(maxMemory) then Diag.runtimeCode("R0001", "out of memory")
       else
         overCount += 1
         if overCount >= 8 then Diag.runtimeCode("R0001", "out of memory")
