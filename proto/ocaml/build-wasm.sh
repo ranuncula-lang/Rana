@@ -1,11 +1,13 @@
 #!/bin/sh
-# Builds the WASM versions into dist/ (needs wasm_of_ocaml-compiler and Binaryen):
-#   dist/rana-wasi.js, dist/rana-wasi.assets/code.wasm   WASI preview 1; code.wasm runs by itself in wasmtime
+# Builds the WASM versions into dist/ (needs wasm_of_ocaml-compiler, Binaryen and Menhir):
+#   dist/rana-wasi.js, dist/rana-wasi.assets/code.wasm   WASI preview 1; code.wasm runs by itself in wasmtime.
+#                                                `extern` runs on an interpreter that is part of it
 #   dist/rana-node.js, dist/rana-node.assets/*.wasm      Node.js through the JavaScript runtime of wasm_of_ocaml
 set -e
 cd "$(dirname "$0")"
-dune build bin/wasm.bc
+./experiments/fetch.sh spec
+RANA_VENDOR=yes dune build bin/wasm.bc wasi/main.bc
 mkdir -p dist
-wasm_of_ocaml --opt 2 --effects disabled --enable wasi _build/default/bin/wasm.bc -o dist/rana-wasi.js
+wasm_of_ocaml --opt 2 --effects disabled --enable wasi _build/default/wasi/main.bc -o dist/rana-wasi.js
 wasm_of_ocaml --opt 2 --effects disabled _build/default/bin/wasm.bc -o dist/rana-node.js
 ls -l dist/*.assets/*.wasm

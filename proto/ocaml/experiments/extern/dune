@@ -1,10 +1,9 @@
 ; `rana` with a wasm engine for `extern`. Built only with RANA_VENDOR=yes, after ../fetch.sh
 (subdir spec
- (executables
-  (names main wasm_main)
-  (modes exe byte)
+ (executable
+  (name main)
   (enabled_if (= %{env:RANA_VENDOR=no} yes))
-  (libraries rana rana_host wasm)
+  (libraries rana rana_host rana_spec)
   (ocamlopt_flags (:standard -O3 -unsafe -inline 100))))
 
 (subdir wasm3

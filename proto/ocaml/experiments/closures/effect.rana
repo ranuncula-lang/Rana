@@ -1,0 +1,13 @@
+project { entry: Main.main, },
+;; operations of an effect, each handled and resumed
+effect Count {
+  tick: Num -> Num,
+},
+go: \n acc. case n
+  | 0 -> pure acc
+  | _ -> do {
+    x <- Count.tick n,
+    go (- n 1) (+ acc x),
+  },
+main: Eff.run (handle (go 100000 0)
+  | Count.tick n -> resume (+ n 1)),

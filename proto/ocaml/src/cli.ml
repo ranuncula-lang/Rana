@@ -65,16 +65,9 @@ let read files =
       | exception Sys_error m -> cli_error "E0803" ("cannot read the file: " ^ m))
     files
 
-let default_max_memory () =
-  (* half of the physical memory, where it is known *)
-  try
-    In_channel.with_open_bin "/proc/meminfo" (fun c ->
-        match In_channel.input_line c with
-        | Some l -> Scanf.sscanf l "MemTotal: %f" (fun kb -> kb *. 512.)
-        | None -> 0.)
-  with _ ->
-    (* wasmtime's heap ends at 4 GiB, and its collector copies, so less than half of that can be in use *)
-    if Sys.backend_type = Native then 0. else 1e9
+(* The same on every host. An endless recursion ends with R0001 when it gets here. wasmtime's heap ends at 4 GiB and its
+   collector copies, so the WASI version could not go much higher *)
+let default_max_memory = 1e9
 
 (* a number of bytes, optionally with K, M or G; `none` is no limit *)
 let parse_size s =
@@ -100,7 +93,7 @@ let main () =
   in
   Rt.max_memory :=
     (match Sys.getenv_opt "RANA_MAX_MEMORY" with
-     | None -> default_max_memory ()
+     | None -> default_max_memory
      | Some s -> (
        match parse_size s with Some n -> n | None -> cli_error "E0802" ("invalid size in RANA_MAX_MEMORY: " ^ s)));
   Machine.count_live := Sys.getenv_opt "RANA_COUNT_LIVE" <> None || (Sys.backend_type <> Native && !Rt.host_heap = None);

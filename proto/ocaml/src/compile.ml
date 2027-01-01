@@ -13,17 +13,17 @@ let frame sc ids =
   { level; vars = snd (List.fold_left (fun (i, m) id -> (i + 1, M.add id (level, i) m)) (0, sc.vars) ids) }
 
 let no_args : V.thunk array = [||]
-let prim name parity fn : V.prim = { name; parity; strict_args = 0; op = 0; fn }
+let prim name parity op : V.prim = { name; parity; strict_args = 0; op }
 
 let perform_value key arity =
-  if arity = 0 then V.Io_op (key, no_args) else V.Prim (prim key arity (fun a -> Io_op (key, a)), no_args)
+  if arity = 0 then V.Io_op (key, no_args) else V.Prim (prim key arity (Perform key), no_args)
 
 let ctor_value (info : V.ctor) =
   if info.arity = 0 then V.Con (info, no_args)
-  else V.Prim (prim info.cname info.arity (fun a -> Con (info, a)), no_args)
+  else V.Prim (prim info.cname info.arity (Make info), no_args)
 
-(* the globals of a program, and the built-ins by name *)
-let run (prog : Core.program) last_id (prims : string -> V.prim) : (string, V.thunk) Hashtbl.t =
+(* the globals of a program *)
+let run (prog : Core.program) last_id : (string, V.thunk) Hashtbl.t =
   let opt = Opt.create prog last_id in
   let globals = Hashtbl.create 4096 in
   let array f l = Array.of_list (List.map f l) in
@@ -38,8 +38,7 @@ let run (prog : Core.program) last_id (prims : string -> V.prim) : (string, V.th
       | Some t -> Glob (name, t)
       | None -> Diag.internal ("no global " ^ name))
     | Prim (name, _) ->
-      let pd = prims name in
-      Lit (V.done_ (if pd.parity = 0 then pd.fn no_args else V.Prim (pd, no_args)))
+      Lit (V.done_ (Prims.value name))
     | Lit v -> Lit (V.done_ v)
     | Con (info, _) -> Lit (V.done_ (ctor_value info))
     | App (Con (info, _), args, _) when List.length args = info.arity ->

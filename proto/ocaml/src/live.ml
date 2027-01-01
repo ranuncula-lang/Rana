@@ -47,12 +47,29 @@ let count ~limit ~globals ks e v =
     | Seed _ -> add 120; w
     | Tree t -> tree t w
     | Delay (_, e) -> add (block 2); env e w
-    | Ind (t, _) | Io_pure t | Io_all t | Tail_force t | Tail_run t | Tail_need (t, _) -> add (block 2); T t :: w
+    | Ind (t, _) | Io_pure t | Io_all t | Tail_force t | Tail_run t -> add (block 2); T t :: w
+    | Tail_need (t, r) -> T t :: rest r w
     | Io_then (a, b) -> add (block 2); T a :: T b :: w
     | Io_handle (t, h) -> add (block 7); T t :: arr h.fns w
     | Resumption r -> List.fold_left (fun w f -> frame f w) w r.frames
     | Io_resume (r, t) -> T t :: List.fold_left (fun w f -> frame f w) w r.frames
-    | Tail_apply (v, a) | Tail_call (v, a, _) -> value v (arr a w)
+    | Tail_apply (v, a) -> value v (arr a w)
+    | Tail_call (v, a, r) -> rest r (value v (arr a w))
+  and list l w = List.fold_left (fun w t -> add (block 2); T t :: w) w l
+  and texts l w = List.iter (fun s -> add (block 2 + 24 + String.length s)) l; w
+  and rest r w =
+    add (block 4);
+    match r with
+    | Items (l, _, a) -> list l (arr a w)
+    | Join (t, l) -> T t :: texts l w
+    | Join_item (t, l, u) -> T t :: T u :: texts l w
+    | Join_end l -> texts l w
+    | Filter (t, _) -> T t :: w
+    | Filter_item (a, _, b, c) | Fold_fn (a, b, c) -> T a :: T b :: T c :: w
+    | Fold (a, b) | Fold_item (a, b) -> T a :: T b :: w
+    | Length _ -> w
+    | Reverse v -> value v w
+    | Redo (_, a) -> arr a w
   (* the nodes of a tree already counted in this count, by their key, are passed over *)
   and tree t w =
     match t with
@@ -66,12 +83,15 @@ let count ~limit ~globals ks e v =
     | K_apply (a, _) -> add (block 2); arr a w
     | K_args (_, e, _) | K_select (_, e, _) -> add (block 3); env e w
     | K_prim (_, a, _, _) -> add (block 4); arr a w
-    | K_again (_, a, l, _, _) -> add (block 5); List.fold_left (fun w v -> value v w) (arr a w) l
+    | K_again (s, l, _, _) ->
+      add (block 5);
+      let w = match s with Call (_, a) -> arr a w | Go_on (r, v) -> rest r (value v w) in
+      List.fold_left (fun w v -> value v w) w l
     | K_switch (_, _, _, _, e, _) | K_if_lit (_, _, _, e, _) -> add (block 6); env e w
     | K_then (t, _) -> add (block 2); T t :: w
     | K_handle (h, _) -> add (block 7); arr h.fns w
     | K_all (a, b, _) -> List.fold_left (fun w t -> add (block 2); T t :: w) w (List.rev_append a b)
-    | K_fn _ -> add (block 2 + block 20); w (* a guess: what the closure holds cannot be seen *)
+    | K_rest (r, _) -> add (block 2); rest r w
     | K_exec _ | K_arm _ | K_arm_wrap _ | K_eff_base _ -> add (block 2); w
   and frames k w =
     match k with
@@ -85,7 +105,7 @@ let count ~limit ~globals ks e v =
     | Base -> Base
     | K_update (_, _, k) | K_apply (_, k) | K_args (_, _, k) | K_prim (_, _, _, k) | K_switch (_, _, _, _, _, k)
     | K_if_lit (_, _, _, _, k) | K_select (_, _, k) | K_exec k | K_arm k | K_arm_wrap k | K_then (_, k)
-    | K_handle (_, k) | K_all (_, _, k) | K_eff_base (_, k) | K_fn (_, k) | K_again (_, _, _, _, k) -> k
+    | K_handle (_, k) | K_all (_, _, k) | K_eff_base (_, k) | K_rest (_, k) | K_again (_, _, _, k) -> k
   in
   let r =
     match

@@ -87,9 +87,10 @@ let check_memory () =
   if !max_memory > 0. && float_of_int (Gc.quick_stat ()).heap_words *. word > !max_memory then begin
     let allocated = Gc.minor_words () *. word in
     if allocated > !recheck_at then begin
-      Gc.full_major ();
+      (* Gc.stat makes a full collection itself *)
       let live = float_of_int (Gc.stat ()).live_words *. word in
       if live > !max_memory then out_of_memory ();
-      recheck_at := allocated +. (!max_memory -. live)
+      (* not too soon: near the limit the collections would follow each other *)
+      recheck_at := allocated +. Float.max (!max_memory -. live) (!max_memory /. 16.)
     end
   end

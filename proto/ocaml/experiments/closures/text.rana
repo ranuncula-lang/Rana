@@ -1,0 +1,4 @@
+project { entry: Main.main, },
+go: Num -> Num -> Num,
+go: \n acc. case n | 0 -> acc | _ -> strict acc (go (- n 1) (+ acc (length (Text.join "," (map inspect [1 .. 10]))))),
+main: go 20000 0,

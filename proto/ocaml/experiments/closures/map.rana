@@ -1,0 +1,4 @@
+project { entry: Main.main, },
+build: Num -> Map Num Num -> Map Num Num,
+build: \n m. case n | 0 -> m | _ -> strict m (build (- n 1) (Map.insert (mod (* n 7919) 10007) n m)),
+main: length (Map.keys (build 30000 (Map.empty))),

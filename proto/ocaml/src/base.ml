@@ -381,7 +381,7 @@ let similar_name c n =
   let cands = Hashtbl.create 512 in
   let add x = if x <> "" && (not (String.contains x '#')) && x <> n then Hashtbl.replace cands x () in
   Hashtbl.iter (fun k _ -> add k) c.globals;
-  List.iter (fun (k, _, _) -> add k) Prim_sigs.list;
+  List.iter (fun (k, _, _, _) -> add k) Prim_sigs.list;
   let rec walk ns =
     Hashtbl.iter (fun k _ -> if not (starts_us k) then add (full_name ns.npath k)) ns.ndefs;
     Hashtbl.iter (fun _ s -> walk s) ns.nchildren

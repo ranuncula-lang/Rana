@@ -360,7 +360,7 @@ let load sources base_dir mode =
 (* the thunks of the program's globals; the state of Rt is set for it *)
 let session l =
   Rt.set_ctors l.ctors;
-  let g = Compile.run l.program l.last_id Prims.find in
+  let g = Compile.run l.program l.last_id in
   phase "session";
   Machine.globals := Hashtbl.fold (fun _ t l -> t :: l) g [];
   Hashtbl.find g
@@ -374,8 +374,8 @@ let run_entry l =
   | Some (key, _) -> (
     try
       match l.program.inspect with
-      | Some slot -> Shown (Machine.display (Machine.force (global slot)))
-      | None -> ignore (Machine.run_eff (global key) Io_base); Ran
+      | Some slot -> Shown (Eval.display (Eval.force (global slot)))
+      | None -> ignore (Eval.run_eff (global key) Io_base); Ran
     with
     | Stack_overflow -> Diag.runtime_code "R0016" recursion_limit
     | Out_of_memory -> Rt.out_of_memory ())
@@ -387,13 +387,13 @@ let run_tests l =
   List.map
     (fun (tname, slot) ->
       let failed ?(crashed = false) reason = { tname; passed = false; reason; crashed } in
-      match Machine.force (global slot) with
+      match Eval.force (global slot) with
       | Con ({ tag = 0; _ }, _) -> { tname; passed = true; reason = ""; crashed = false }
       | Con (_, [| x |]) -> (
-        match Machine.force x with Text s -> failed (Diag.escape s) | _ -> failed "")
+        match Eval.force x with Text s -> failed (Diag.escape s) | _ -> failed "")
       | _ -> failed ""
       | exception Diag.Runtime (code, msg) -> failed ~crashed:true (Diag.render_runtime code msg)
-      | exception (Stack_overflow | Machine.Too_deep | Machine.Need _ | Machine.Need_call _) -> failed ~crashed:true (Diag.render_runtime "R0016" recursion_limit)
+      | exception (Stack_overflow | Eval.Too_deep | Eval.Need _ | Eval.Need_call _) -> failed ~crashed:true (Diag.render_runtime "R0016" recursion_limit)
       | exception Out_of_memory -> failed ~crashed:true (Diag.render_runtime "R0001" "out of memory"))
     l.tests
 

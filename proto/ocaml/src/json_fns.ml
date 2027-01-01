@@ -10,6 +10,12 @@ exception Too_large
 
 type item = { is_object : bool; mutable key : string; mutable items : (string * value) list (* reversed *) }
 
+(* the number with these digits times 10 to the power e10 *)
+let number digits e10 neg =
+  let m = Big.parse digits in
+  let m = if neg then Big.neg m else m in
+  if e10 >= 0 then Num.of_big (Big.mul m (Big.pow10 e10)) else Num.make m (Big.pow10 (-e10))
+
 let parse s =
   let n = String.length s in
   let i = ref 0 in
@@ -121,15 +127,10 @@ let parse s =
     if Lexer.string_forall (( = ) '0') mant then of_ "Number" Num.zero
     else if abs exp > Numlit.max_exponent then raise Too_large
     else
-      let value _ =
-        let m = Big.parse mant in
-        let m = if neg then Big.neg m else m in
-        if e10 >= 0 then Num.of_big (Big.mul m (Big.pow10 e10)) else Num.make m (Big.pow10 (-e10))
-      in
-      if String.length mant <= 18 && e10 = 0 then of_ "Number" (value ())
+      if String.length mant <= 18 && e10 = 0 then of_ "Number" (number mant e10 neg)
       else
         (* a long number is worked out when it is needed *)
-        let prim = Prim ({ name = "#Json.num"; parity = 1; strict_args = 0; op = 0; fn = value }, Rt.no_args) in
+        let prim = Prim ({ name = "#Json.num"; parity = 1; strict_args = 0; op = Json_num (mant, e10, neg) }, Rt.no_args) in
         con "Number" [| Coll.app1 { v = prim; m = 0 } Rt.unit_th |]
   in
   let literal word v =
@@ -309,13 +310,13 @@ let write v pretty =
                entries tail)
         end
       in
-      (match Machine.force t with
+      (match Eval.force t with
       | Con (c, fs) -> (
         let is n = c.cname = n || String.ends_with ~suffix:("." ^ n) c.cname in
-        let field () = Machine.force fs.(0) in
+        let field () = Eval.force fs.(0) in
         if is "Null" then begin Buffer.add_string b "null"; run r end
         else if is "Array" then
-          inside "[" "]" (List.mapi (fun i t -> (i = 0, "", t)) (Machine.items fs.(0)))
+          inside "[" "]" (List.mapi (fun i t -> (i = 0, "", t)) (Eval.items fs.(0)))
         else
           match field () with
           | Con (i, _) -> Buffer.add_string b (if i.tag = 0 then "true" else "false"); run r
@@ -324,7 +325,7 @@ let write v pretty =
           | Tree t ->
             let entry i (k, v) =
               let kb = Buffer.create 16 in
-              (match Machine.force k with Text s -> quote kb s | _ -> ());
+              (match Eval.force k with Text s -> quote kb s | _ -> ());
               Buffer.add_string kb (if pretty then ": " else ":");
               (i = 0, Buffer.contents kb, v)
             in

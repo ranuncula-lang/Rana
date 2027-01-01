@@ -1,0 +1,9 @@
+project { entry: Main.main, },
+;; calls of function values only: a chain of 100 composed functions, called again and again
+compose: (Num -> Num) -> (Num -> Num) -> Num -> Num,
+compose: \f g x. f (g x),
+chain: Num -> (Num -> Num) -> Num -> Num,
+chain: \n f. case n | 0 -> f | _ -> chain (- n 1) (compose f (\x. x)),
+loop: Num -> (Num -> Num) -> Num -> Num,
+loop: \n f acc. case n | 0 -> acc | _ -> strict (f acc) (loop (- n 1) f (+ acc 1)),
+main: loop 20000 (chain 100 (\x. x)) 1,

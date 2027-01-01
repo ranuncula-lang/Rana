@@ -2,7 +2,7 @@
    ratio 2). Keys are evaluated when put in; values stay lazy. *)
 open Value
 
-let force = Machine.force
+let force = Eval.force
 let size = function Leaf -> 0 | Node (n, _, _, _, _) -> n
 let node k v l r = Node (1 + size l + size r, k, v, l, r)
 let delta = 3
@@ -31,19 +31,39 @@ let balance k v l r =
     | _ -> double_r k v l r
   else node k v l r
 
-(* call compare and turn the Order into -1, 0, 1 *)
-let ord c a b =
-  match Machine.apply (force c) [| a; b |] with
-  | Con (i, _) -> i.tag - 1
-  | _ -> Diag.internal "compare did not return an Order"
+let num t = match force t with (Int _ | Rat _) as n -> n | _ -> Diag.internal "not a Num"
+let text t = match force t with Text s -> s | _ -> Diag.internal "not a Text"
 
-let rec insert c combine k v = function
+(* call compare and turn the Order into -1, 0, 1; without the machine for the numbers and texts themselves *)
+let ord c a b =
+  match force c with
+  | Prim ({ op = Num_compare; _ }, [||]) -> let x = num a in Int.compare (Num.compare x (num b)) 0
+  | Prim ({ op = Text_compare; _ }, [||]) -> let x = text a in Int.compare (String.compare x (text b)) 0
+  | f -> (
+    match Eval.apply f [| a; b |] with
+    | Con (i, _) -> i.tag - 1
+    | _ -> Diag.internal "compare did not return an Order")
+
+(* an unevaluated application of f to the arguments *)
+let app_codes = Array.init 4 (fun n -> App (Ref (0, 0), Array.init n (fun i -> Ref (0, i + 1))))
+let lazy_app f args =
+  { v = Delay (app_codes.(Array.length args), { vals = Array.append [| f |] args; up = nil_env }); m = 0 }
+let app1 f a = { v = Delay (app_codes.(1), { vals = [| f; a |]; up = nil_env }); m = 0 }
+let app2 f a b = { v = Delay (app_codes.(2), { vals = [| f; a; b |]; up = nil_env }); m = 0 }
+
+(* the value for a key that is already there: the new one, the old one, or f applied to new and old, or old and new *)
+type combine = New | Old | With of thunk | With_old of thunk
+
+let combine how nv ov =
+  match how with New -> nv | Old -> ov | With f -> app2 f nv ov | With_old f -> app2 f ov nv
+
+let rec insert c how k v = function
   | Leaf -> Node (1, k, v, Leaf, Leaf)
   | Node (n, tk, tv, l, r) ->
     let o = ord c k tk in
-    if o < 0 then balance tk tv (insert c combine k v l) r
-    else if o > 0 then balance tk tv l (insert c combine k v r)
-    else Node (n, k, combine v tv, l, r)
+    if o < 0 then balance tk tv (insert c how k v l) r
+    else if o > 0 then balance tk tv l (insert c how k v r)
+    else Node (n, k, combine how v tv, l, r)
 
 let rec min_kv = function Node (_, k, v, Leaf, _) -> (k, v) | Node (_, _, _, l, _) -> min_kv l | Leaf -> assert false
 let rec max_kv = function Node (_, k, v, _, Leaf) -> (k, v) | Node (_, _, _, _, r) -> max_kv r | Leaf -> assert false
@@ -76,6 +96,8 @@ let rec find c k = function
     let o = ord c k tk in
     if o = 0 then Some tv else find c k (if o < 0 then l else r)
 
+let has c k t = match find c k t with None -> false | Some _ -> true
+
 let to_list t =
   let rec go t acc = match t with Leaf -> acc | Node (_, k, v, l, r) -> go l ((k, v) :: go r acc) in
   go t []
@@ -93,193 +115,77 @@ let of_sorted l =
 
 let tree t = match force t with Tree t -> t | _ -> Diag.internal "not a Map or a Set"
 
-(* an unevaluated application of f to the arguments *)
-let app_codes = Array.init 4 (fun n -> App (Ref (0, 0), Array.init n (fun i -> Ref (0, i + 1))))
-let lazy_app f args =
-  { v = Delay (app_codes.(Array.length args), { vals = Array.append [| f |] args; up = nil_env }); m = 0 }
-let app1 f a = lazy_app f [| a |]
-let app2 f a b = lazy_app f [| a; b |]
 let whnf t = ignore (force t); t
 let to_bool = function Con (i, _) -> i.tag = 0 | _ -> false
-let call_bool p args = to_bool (Machine.apply p args)
-let num t = match force t with (Int _ | Rat _) as n -> n | _ -> Diag.internal "not a Num"
 let small t = match Num.trunc (num t) with Int i -> i | n -> if Num.sign n < 0 then min_int else max_int
 let to_pair t = match force t with Con (_, [| a; b |]) -> (a, b) | _ -> Diag.internal "not a Pair"
 let maybe = function None -> !Rt.none | Some t -> Rt.some t
-let uncons t = match force t with Con (_, [| h; r |]) -> Some (h, r) | _ -> None
+let holds p args = to_bool (Eval.apply p args)
 
-let merge c ~left ~right ~both a b =
-  let rec go a b acc =
-    match (a, b) with
-    | [], [] -> List.rev acc
-    | x :: a, [] -> go a [] (if left then x :: acc else acc)
-    | [], y :: b -> go [] b (if right then y :: acc else acc)
-    | ((ka, _) as x) :: ra, ((kb, _) as y) :: rb ->
-      let o = ord c ka kb in
-      if o < 0 then go ra b (if left then x :: acc else acc)
-      else if o > 0 then go a rb (if right then y :: acc else acc)
-      else go ra rb (if both then x :: acc else acc)
-  in
-  of_sorted (go a b [])
+(* the entries of two sorted lists by key: those only in a, only in b, and in both (from a) *)
+let rec merge_lists c left right both a b acc =
+  match (a, b) with
+  | [], [] -> List.rev acc
+  | x :: a, [] -> merge_lists c left right both a [] (if left then x :: acc else acc)
+  | [], y :: b -> merge_lists c left right both [] b (if right then y :: acc else acc)
+  | ((ka, _) as x) :: ra, ((kb, _) as y) :: rb ->
+    let o = ord c ka kb in
+    if o < 0 then merge_lists c left right both ra b (if left then x :: acc else acc)
+    else if o > 0 then merge_lists c left right both a rb (if right then y :: acc else acc)
+    else merge_lists c left right both ra rb (if both then x :: acc else acc)
 
-let keep nv _ = nv
-let old _ ov = ov
+let merge c ~left ~right ~both a b = of_sorted (merge_lists c left right both (to_list a) (to_list b) [])
 
-(* the built-ins: name, arity, implementation *)
-let list : (string * int * (thunk array -> value)) list =
-  let self = Hashtbl.create 8 in
-  let me n = Hashtbl.find self n in
-  let range name stop =
-    ( name, 2,
-      fun a ->
-        let x = num a.(0) in
-        if stop (Num.compare x (num a.(1))) then !Rt.nil
-        else Rt.cons a.(0) (app2 (me name) { v = Num.add x Num.one; m = 0 } a.(1)) )
-  in
-  let unit_th = Rt.unit_th in
-  let l =
-    [
-      range "List.range" (fun c -> c > 0);
-      range "#List.range-until" (fun c -> c >= 0);
-      ( "#List.map", 2,
-        fun a ->
-          match uncons a.(1) with
-          | None -> !Rt.nil
-          | Some (h, t) -> Rt.cons (app1 a.(0) h) (app2 (me "#List.map") a.(0) t) );
-      ( "#List.filter", 2,
-        fun a ->
-          let f = a.(0) in
-          let p = force f in
-          let rec go = function
-            | None -> !Rt.nil
-            | Some (h, t) -> if call_bool p [| h |] then Rt.cons h (app2 (me "#List.filter") f t) else go (uncons t)
-          in
-          go (uncons a.(1)) );
-      ( "#List.unique", 3,
-        fun a ->
-          let c = a.(0) in
-          let seen = tree a.(1) in
-          let rec go = function
-            | None -> !Rt.nil
-            | Some (h, t) ->
-              if find c h seen <> None then go (uncons t)
-              else
-                let seen = insert c old h unit_th seen in
-                Rt.cons h (lazy_app (me "#List.unique") [| c; { v = Tree seen; m = 0 }; t |])
-          in
-          go (uncons a.(2)) );
-      ( "#List.back-info", 2,
-        fun a ->
-          let n = small a.(0) in
-          let xs = Machine.items a.(1) in
-          let len = List.length xs in
-          let rec drop k l = if k <= 0 then l else match l with _ :: r -> drop (k - 1) r | [] -> [] in
-          Rt.pair { v = Int len; m = 0 } { v = Rt.list_of (drop (len - n) xs); m = 0 } );
-      ( "#List.length", 1,
-        fun a ->
-          let rec go n = function None -> Int n | Some (_, t) -> go (n + 1) (uncons t) in
-          go 0 (uncons a.(0)) );
-      ( "#List.reverse", 1,
-        fun a ->
-          let rec go acc = function None -> acc | Some (h, t) -> go (Rt.cons h { v = acc; m = 0 }) (uncons t) in
-          go !Rt.nil (uncons a.(0)) );
-      ( "#List.fold", 3,
-        fun a ->
-          let f = a.(0) in
-          let rec go acc = function
-            | None -> Tail_force acc
-            | Some (h, t) -> go (whnf (app2 f acc h)) (uncons t)
-          in
-          let l = a.(2) in
-          a.(2) <- unit_th; (* so that the head of a long list is not kept alive *)
-          go a.(1) (uncons l) );
-      ( "List.sort-by", 2,
-        fun a -> Rt.list_of (List.stable_sort (fun x y -> ord a.(0) x y) (Machine.items a.(1))) );
-      ( "#List.best", 3,
-        fun a ->
-          let o = small a.(1) in
-          match Machine.items a.(2) with
-          | [] -> !Rt.none
-          | x :: r -> Rt.some (List.fold_left (fun best y -> if ord a.(0) y best = o then y else best) x r) );
-      ("Map.empty", 0, fun _ -> Tree Leaf);
-      ("Map.singleton", 2, fun a -> Tree (node a.(0) a.(1) Leaf Leaf));
-      ("#Map.insert-with", 5, fun a -> Tree (insert a.(0) (app2 a.(1)) a.(2) a.(3) (tree a.(4))));
-      ("#Map.insert", 4, fun a -> Tree (insert a.(0) keep a.(1) a.(2) (tree a.(3))));
-      ("#Map.remove", 3, fun a -> Tree (remove a.(0) a.(1) (tree a.(2))));
-      ( "#Map.update", 4,
-        fun a ->
-          let t = tree a.(3) in
-          let cur = maybe (find a.(0) a.(2) t) in
-          match Machine.apply (force a.(1)) [| { v = cur; m = 0 } |] with
-          | Con (_, [| v |]) -> Tree (insert a.(0) keep a.(2) v t)
-          | _ -> Tree (remove a.(0) a.(2) t) );
-      ("#Map.get", 3, fun a -> maybe (find a.(0) a.(1) (tree a.(2))));
-      ("#Map.has?", 3, fun a -> Rt.bool (find a.(0) a.(1) (tree a.(2)) <> None));
-      ("#Map.size", 1, fun a -> Int (size (tree a.(0))));
-      ("Map.to-pairs", 1, fun a -> Rt.list (List.map (fun (k, v) -> Rt.pair k v) (to_list (tree a.(0)))));
-      ("Map.keys", 1, fun a -> Rt.list_of (List.map fst (to_list (tree a.(0)))));
-      ("#Map.values", 1, fun a -> Rt.list_of (List.map snd (to_list (tree a.(0)))));
-      ( "#Map.map", 2,
-        fun a ->
-          let rec go = function Leaf -> Leaf | Node (n, k, v, l, r) -> Node (n, k, app1 a.(0) v, go l, go r) in
-          Tree (go (tree a.(1))) );
-      ( "#Map.map-with-key", 2,
-        fun a ->
-          let rec go = function Leaf -> Leaf | Node (n, k, v, l, r) -> Node (n, k, app2 a.(0) k v, go l, go r) in
-          Tree (go (tree a.(1))) );
-      ( "#Map.filter-with-key", 2,
-        fun a ->
-          let p = force a.(0) in
-          Tree (of_sorted (List.filter (fun (k, v) -> call_bool p [| k; v |]) (to_list (tree a.(1))))) );
-      ( "#Map.filter", 2,
-        fun a ->
-          let p = force a.(0) in
-          Tree (of_sorted (List.filter (fun (_, v) -> call_bool p [| v |]) (to_list (tree a.(1))))) );
-      ( "#Map.from-list-with", 3,
-        fun a ->
-          let add t p = let k, v = to_pair p in insert a.(0) (app2 a.(1)) (whnf k) v t in
-          Tree (List.fold_left add Leaf (Machine.items a.(2))) );
-      ( "#Map.from-list", 2,
-        fun a ->
-          let add t p = let k, v = to_pair p in insert a.(0) keep (whnf k) v t in
-          Tree (List.fold_left add Leaf (Machine.items a.(1))) );
-      ( "#Map.union-with", 4,
-        fun a ->
-          let add t (k, v) = insert a.(0) (fun bv av -> app2 a.(1) av bv) k v t in
-          let l = to_list (tree a.(3)) in
-          Tree (List.fold_left add (tree a.(2)) l) );
-      ("Set.empty", 0, fun _ -> Tree Leaf);
-      ("Set.singleton", 1, fun a -> Tree (node a.(0) unit_th Leaf Leaf));
-      ( "#Set.from-list", 2,
-        fun a -> Tree (List.fold_left (fun t x -> insert a.(0) old (whnf x) unit_th t) Leaf (Machine.items a.(1))) );
-      ("#Set.insert", 3, fun a -> Tree (insert a.(0) old a.(1) unit_th (tree a.(2))));
-      ("#Set.remove", 3, fun a -> Tree (remove a.(0) a.(1) (tree a.(2))));
-      ("#Set.has?", 3, fun a -> Rt.bool (find a.(0) a.(1) (tree a.(2)) <> None));
-      ("#Set.size", 1, fun a -> Int (size (tree a.(0))));
-      ("#Set.to-list", 1, fun a -> Rt.list_of (List.map fst (to_list (tree a.(0)))));
-      ( "#Set.union", 3,
-        fun a -> Tree (merge a.(0) ~left:true ~right:true ~both:true (to_list (tree a.(1))) (to_list (tree a.(2)))) );
-      ( "#Set.intersection", 3,
-        fun a -> Tree (merge a.(0) ~left:false ~right:false ~both:true (to_list (tree a.(1))) (to_list (tree a.(2)))) );
-      ( "#Set.difference", 3,
-        fun a -> Tree (merge a.(0) ~left:true ~right:false ~both:false (to_list (tree a.(1))) (to_list (tree a.(2)))) );
-      ( "#Set.subset?", 3,
-        fun a ->
-          let x = tree a.(1) and y = tree a.(2) in
-          Rt.bool (size x <= size y && List.for_all (fun (k, _) -> find a.(0) k y <> None) (to_list x)) );
-      ( "#Set.filter", 2,
-        fun a ->
-          let p = force a.(0) in
-          Tree (of_sorted (List.filter (fun (k, _) -> call_bool p [| k |]) (to_list (tree a.(1))))) );
-      ( "#Set.fold", 3,
-        fun a ->
-          let l = to_list (tree a.(2)) in
-          Tail_force (List.fold_left (fun acc (k, _) -> whnf (app2 a.(0) acc k)) a.(1) l) );
-    ]
-  in
-  List.iter
-    (fun (name, parity, fn) ->
-      let strict_args = Prim_sigs.strict_bits name parity in
-      Hashtbl.replace self name { v = Prim ({ name; parity; strict_args; op = Prim_sigs.op name; fn }, Rt.no_args); m = 0 })
-    l;
-  l
+(* a stable merge sort. List.stable_sort calls its compare through a closure *)
+let rec merge_sorted c a b acc =
+  match (a, b) with
+  | [], l | l, [] -> List.rev_append acc l
+  | x :: ra, y :: rb -> if ord c x y <= 0 then merge_sorted c ra b (x :: acc) else merge_sorted c a rb (y :: acc)
+
+(* the first n elements, sorted, and the others *)
+let rec sort_n c n l =
+  match l with
+  | x :: y :: r when n = 2 -> ((if ord c x y <= 0 then [ x; y ] else [ y; x ]), r)
+  | x :: r when n = 1 -> ([ x ], r)
+  | _ when n = 0 -> ([], l)
+  | _ ->
+    let a, r = sort_n c (n / 2) l in
+    let b, r = sort_n c (n - (n / 2)) r in
+    (merge_sorted c a b [], r)
+
+let sort c l = fst (sort_n c (List.length l) l)
+
+let rec map_values f = function
+  | Leaf -> Leaf
+  | Node (n, k, v, l, r) -> let l = map_values f l in Node (n, k, app1 f v, l, map_values f r)
+
+let rec map_entries f = function
+  | Leaf -> Leaf
+  | Node (n, k, v, l, r) -> let l = map_entries f l in Node (n, k, app2 f k v, l, map_entries f r)
+
+type part = Key | Val | Both
+
+let rec filter_entries p part l acc =
+  match l with
+  | [] -> List.rev acc
+  | ((k, v) as x) :: r ->
+    let args = match part with Key -> [| k |] | Val -> [| v |] | Both -> [| k; v |] in
+    filter_entries p part r (if holds p args then x :: acc else acc)
+
+let filter p part t = of_sorted (filter_entries p part (to_list t) [])
+let rec all_in c l t = match l with [] -> true | (k, _) :: r -> has c k t && all_in c r t
+
+let rec add_entries c how l t =
+  match l with [] -> t | (k, v) :: r -> add_entries c how r (insert c how k v t)
+
+let rec add_pairs c how l t =
+  match l with
+  | [] -> t
+  | p :: r -> let k, v = to_pair p in add_pairs c how r (insert c how (whnf k) v t)
+
+let rec add_keys c l t =
+  match l with [] -> t | x :: r -> add_keys c r (insert c Old (whnf x) Rt.unit_th t)
+
+let rec best c o l b = match l with [] -> b | y :: r -> best c o r (if ord c y b = o then y else b)
+let rec fold_keys f l acc = match l with [] -> acc | (k, _) :: r -> fold_keys f r (whnf (app2 f acc k))
+let rec drop k l = if k <= 0 then l else match l with _ :: r -> drop (k - 1) r | [] -> []

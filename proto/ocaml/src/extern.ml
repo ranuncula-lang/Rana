@@ -17,7 +17,7 @@ let encode vals =
   let rec go = function
     | [] -> ()
     | (t, ty) :: rest -> (
-      match (ty, Machine.force t) with
+      match (ty, Eval.force t) with
       | XNum, ((Int _ | Rat _) as x) ->
         let n = Num.num x in
         Buffer.add_char b (if Big.signum n < 0 then '\001' else '\000');
@@ -86,16 +86,6 @@ let call x args =
   | exception Wasm_host.Trap m -> Diag.runtime_code "R0008" ("the wasm function " ^ x.what ^ " trapped: " ^ m)
   | exception Wasm_host.Exited c -> raise (Rt.Exit_code (if c >= 0 && c <= 255 then c else 1))
 
-(* the function as a built-in *)
-let value x =
-  let arity = List.length x.args in
-  let prim fn = Prim ({ name = x.what; parity = arity; strict_args = 0; op = 0; fn }, Rt.no_args) in
-  if x.io then begin
-    let act = { key = x.what; fails = false; stdio = false; run = call x } in
-    if arity = 0 then Io_act (act, Rt.no_args) else prim (fun a -> Io_act (act, a))
-  end
-  else prim (call x)
-
 (* each file once for a program: the module, or the code and message of the error *)
 let modules : (string, Wasm_host.t) Hashtbl.t = Hashtbl.create 4
 let base_dir = ref "."
@@ -125,3 +115,15 @@ let load shown path =
               ^ "` does not export ranuncula_abi_version : () -> i32, which returns its ABI version" )
         | exception Wasm_host.Trap e ->
           Error ("E0703", "cannot call ranuncula_abi_version of the module `" ^ shown ^ "`: " ^ e))))
+
+let find = Hashtbl.find specs
+
+(* the function named key as a built-in *)
+let value key x =
+  let arity = List.length x.args in
+  let prim op = Prim ({ name = x.what; parity = arity; strict_args = 0; op }, Rt.no_args) in
+  if x.io then begin
+    let act = { key = x.what; fails = false; stdio = false; run = Extern_call key } in
+    if arity = 0 then Io_act (act, Rt.no_args) else prim (Act act)
+  end
+  else prim (Extern_call key)

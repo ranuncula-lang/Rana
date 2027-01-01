@@ -1,0 +1,4 @@
+project { entry: Main.main, },
+fib: Num -> Num,
+fib: \n. case (< n 2) | True -> n | False -> + (fib (- n 1)) (fib (- n 2)),
+main: fib 32,

@@ -4,6 +4,7 @@
    Arguments are passed as thunks; a value computed once is stored in its thunk and shared (call-by-need). Running
    `Eff` computations happens on the same stack. *)
 open Value
+open Eval
 
 let no_args = Rt.no_args
 let steps = ref 0
@@ -30,15 +31,6 @@ let delay_all cs e =
     for i = 0 to Array.length cs - 1 do Array.unsafe_set r i (delay (Array.unsafe_get cs i) e) done;
     r
 
-let kind = function
-  | Int _ | Rat _ -> "a number"
-  | Float _ -> "a Float"
-  | Text _ -> "a text"
-  | Con (c, _) -> "the value `" ^ c.cname ^ "`"
-  | Clo _ | Prim _ -> "a function"
-  | Io_pure _ | Io_then _ | Io_op _ | Io_act _ | Io_handle _ | Io_resume _ | Io_all _ -> "a computation (Eff)"
-  | _ -> "a value"
-
 (* A failure leaves the thunks that were being evaluated evaluable again. *)
 let rec fail k e =
   match k with
@@ -46,7 +38,7 @@ let rec fail k e =
   | K_update (t, d, k) -> t.v <- d; fail k e
   | K_apply (_, k) | K_args (_, _, k) | K_prim (_, _, _, k) | K_switch (_, _, _, _, _, k) | K_if_lit (_, _, _, _, k)
   | K_select (_, _, k) | K_exec k | K_arm k | K_arm_wrap k | K_then (_, k) | K_handle (_, k) | K_all (_, _, k)
-  | K_eff_base (_, k) | K_fn (_, k) | K_again (_, _, _, _, k) -> fail k e
+  | K_eff_base (_, k) | K_rest (_, k) | K_again (_, _, _, k) -> fail k e
 
 let error k code msg = fail k (Diag.Runtime (code, msg))
 let internal k msg = error k "R0999" ("internal error: " ^ msg)
@@ -59,8 +51,8 @@ let reparent f k =
   | K_apply (a, _) -> K_apply (a, k)
   | K_args (a, e, _) -> K_args (a, e, k)
   | K_prim (p, a, i, _) -> K_prim (p, a, i, k)
-  | K_fn (f, _) -> K_fn (f, k)
-  | K_again (p, a, l, b, _) -> K_again (p, a, l, b, k)
+  | K_rest (r, _) -> K_rest (r, k)
+  | K_again (s, l, b, _) -> K_again (s, l, b, k)
   | K_switch (t, n, a, b, e, _) -> K_switch (t, n, a, b, e, k)
   | K_if_lit (v, a, b, e, _) -> K_if_lit (v, a, b, e, k)
   | K_select (a, e, _) -> K_select (a, e, k)
@@ -72,12 +64,14 @@ let reparent f k =
   | K_all (a, b, _) -> K_all (a, b, k)
   | K_eff_base (b, _) -> K_eff_base (b, k)
 
+let rec put_back frames k = match frames with [] -> k | f :: r -> put_back r (reparent f k)
+
 let below = function
   | Base -> Base
   | K_update (_, _, k) | K_apply (_, k) | K_args (_, _, k) | K_prim (_, _, _, k) | K_switch (_, _, _, _, _, k)
   | K_if_lit (_, _, _, _, k) | K_select (_, _, k) | K_exec k | K_arm k | K_arm_wrap k | K_then (_, k)
-  | K_handle (_, k) | K_all (_, _, k) | K_eff_base (_, k) | K_fn (_, k)
-  | K_again (_, _, _, _, k) -> k
+  | K_handle (_, k) | K_all (_, _, k) | K_eff_base (_, k) | K_rest (_, k)
+  | K_again (_, _, _, k) -> k
 
 let rec index_of key keys i =
   if i = Array.length keys then -1 else if String.equal keys.(i) key then i else index_of key keys (i + 1)
@@ -99,50 +93,25 @@ let rec eff_base = function Base -> None | K_eff_base (b, _) -> Some b | k -> ef
 
 let num_op op x y =
   match op with
-  | 1 -> Num.add x y
-  | 2 -> Num.sub x y
-  | 3 -> Num.mul x y
-  | 4 -> Rt.bool (Num.compare x y = 0)
-  | 5 -> Rt.bool (Num.compare x y < 0)
-  | 6 -> Rt.bool (Num.compare x y > 0)
-  | 7 -> Rt.bool (Num.compare x y <= 0)
-  | _ -> Rt.bool (Num.compare x y >= 0)
+  | Num_add -> Num.add x y
+  | Num_sub -> Num.sub x y
+  | Num_mul -> Num.mul x y
+  | op ->
+    let c = Num.compare x y in
+    match op with
+    | Num_eq_is -> Rt.bool (c = 0)
+    | Num_lt_is -> Rt.bool (c < 0)
+    | Num_gt_is -> Rt.bool (c > 0)
+    | Num_le_is -> Rt.bool (c <= 0)
+    | Num_ge_is -> Rt.bool (c >= 0)
+    | _ -> Rt.order c
 
-let resume_prim =
-  {
-    name = "resume"; parity = 2; strict_args = 0; op = 0;
-    fn = (fun a -> match a.(0).v with Resumption r -> Io_resume (r, a.(1)) | _ -> Diag.internal "resume");
-  }
-
-(* ---- evaluation asked for by a built-in ----
-   A built-in written as a plain function evaluates a thunk with `force`, which runs the machine inside the built-in
-   and so uses the host's stack. The number of such runs inside each other is limited: in run number max_nested + 1
-   a built-in that needs yet another one gives up (Too_deep), which takes that run back to its start; the built-in
-   in run max_nested that had asked for it is left (Need), the thunk is evaluated on the heap by the machine that had
-   called the built-in, and the built-in is called again from its start (K_again). Thunks keep their values, and the
-   results of the functions it had called are kept in order (calls). *)
-exception Too_deep
-exception Need of thunk
-exception Need_call of value * thunk array
-
-let max_nested = ref (if Sys.int_size > 32 then 2000 else 100)
-let nested = ref 0
-let calls : value list ref = ref []      (* results of calls by the built-in of run max_nested, reversed *)
-let replay : value list ref = ref []     (* those still to be given again *)
-
-(* written with Tail_need and Tail_call, a built-in never uses the host's stack. The value of t to f: *)
-let rec need t f =
-  match t.v with
-  | Ind (u, _) -> need u f
-  | Delay _ | Blackhole -> Tail_need (t, f)
-  | v -> f v
+let resume_prim = { name = "resume"; parity = 2; strict_args = 0; op = Resume }
 
 (* ---- the memory limit without the help of the host: see Live. A count is made when the program has done as many
    steps since the last one as there were thunks, so that counting takes a bounded part of the time ---- *)
 let count_live = ref false
 let globals : thunk list ref = ref []
-let outer : k list ref = ref []          (* the stacks of the runs around this one *)
-let caller : k ref = ref Base            (* the stack of this run when it called a built-in *)
 let next_count = ref 0
 let counts = ref 0
 
@@ -241,8 +210,8 @@ and ret v k =
   | K_args (args, e, k) -> apply_k v (delay_all args e) k
   | K_apply (args, k) -> apply_k v args k
   | K_prim (p, args, i, k) -> prim_from p args (i + 1) k
-  | K_fn (f, k) -> ( match f v with v -> prim_ret v k | exception x -> fail k x)
-  | K_again (p, args, l, add, k) -> prim_call p args (if add then v :: l else l) k
+  | K_rest (r, k) -> step (Go_on (r, v)) k
+  | K_again (s, l, add, k) -> do_step s (if add then v :: l else l) k
   | K_select (arms, e, k) -> select v arms e k
   | K_switch (tag, n, yes, no, e, k) -> (
     match v with
@@ -287,10 +256,15 @@ and apply_k f args k =
 (* evaluate the strict arguments of a built-in from position i, then call it *)
 and prim_from p args i k =
   if i >= Array.length args then
-    if p.op <> 0 then
-      match num_op p.op (deref args.(0)).v (deref args.(1)).v with v -> ret v k | exception x -> fail k x
-    else if !nested = !max_nested then prim_call p args [] k
-    else match caller := k; p.fn args with v -> prim_ret v k | exception x -> fail k x
+    match p.op with
+    (* the arguments are values, and nothing here comes back to the machine *)
+    | Num_add | Num_sub | Num_mul | Num_eq_is | Num_lt_is | Num_gt_is | Num_le_is | Num_ge_is | Num_compare -> (
+      match num_op p.op (deref (Array.unsafe_get args 0)).v (deref (Array.unsafe_get args 1)).v with
+      | v -> ret v k
+      | exception x -> fail k x)
+    | op when !nested < !max_nested -> (
+      match caller := k; Prims.call op args with v -> prim_ret v k | exception x -> fail k x)
+    | op -> do_step (Call (op, args)) [] k
   else if p.strict_args land (1 lsl i) = 0 then prim_from p args (i + 1) k
   else begin
     let t = deref args.(i) in
@@ -303,19 +277,26 @@ and prim_ret v k =
   | Tail_force t -> force_k t k
   | Tail_apply (f, a) -> apply_k f a k
   | Tail_run t -> force_k t (K_exec (K_eff_base (Pure_base, k)))
-  | Tail_need (t, f) -> force_k t (K_fn (f, k))
-  | Tail_call (f, a, g) -> apply_k f a (K_fn (g, k))
+  | Tail_need (t, r) -> force_k t (K_rest (r, k))
+  | Tail_call (f, a, r) -> apply_k f a (K_rest (r, k))
   | v -> ret v k
 
-(* in run max_nested: l are the results of the calls it made when it was called before *)
-and prim_call p args l k =
+and step s k =
+  if !nested < !max_nested then
+    match caller := k; (match s with Call (op, a) -> Prims.call op a | Go_on (r, v) -> Prims.resume r v) with
+    | v -> prim_ret v k
+    | exception x -> fail k x
+  else do_step s [] k
+
+(* in run max_nested: l are the results of the calls the step made when it was done before *)
+and do_step s l k =
   calls := l;
   replay := List.rev l;
   caller := k;
-  match p.fn (Array.copy args) with
+  match (match s with Call (op, a) -> Prims.call op (Array.copy a) | Go_on (r, v) -> Prims.resume r v) with
   | v -> prim_ret v k
-  | exception Need t -> force_k t (K_again (p, args, !calls, false, k))
-  | exception Need_call (f, a) -> apply_k f a (K_again (p, args, !calls, true, k))
+  | exception Need t -> force_k t (K_again (s, !calls, false, k))
+  | exception Need_call (f, a) -> apply_k f a (K_again (s, !calls, true, k))
   | exception x -> fail k x
 
 (* ---- running computations ---- *)
@@ -344,7 +325,7 @@ and exec_io io k =
       error k "R0009" "`resume` was used twice for the same operation (an operation can be resumed at most once)"
     else begin
       r.used <- true;
-      eff_ret v (List.fold_left (fun k f -> reparent f k) k r.frames)
+      eff_ret v (put_back r.frames k)
     end
   | v -> error k "R0001" ("tried to run " ^ kind v ^ " as a computation (Eff)")
 
@@ -362,8 +343,8 @@ and run_act act args k =
       ("Test.run-io: the operation `" ^ act.key ^ "` is not standard input or output (handle it with `handle`)")
   | _ -> (
     replay := [];
-    match act.run args with
-    | exception Need t -> force_k t (K_fn ((fun _ -> Io_act (act, args)), K_exec k))
+    match Prims.call act.run args with
+    | exception Need t -> force_k t (K_rest (Redo (act, args), K_exec k))
     | exception x -> fail k x
     | v when not act.fails -> eff_ret { v; m = 0 } k
     | Con (c, [| x |]) when c.cname = "Ok" -> eff_ret x k
@@ -393,107 +374,6 @@ and eff_ret t k =
   | K_eff_base (_, k) -> force_k t k
   | _ -> internal k "a computation finished at a frame of a value"
 
-(* ---- entry points: nested runs, called from built-ins and the driver ---- *)
-
-(* evaluate a thunk to weak head normal form *)
-and force t =
-  match t.v with
-  | Ind (u, _) -> force u
-  | Delay _ | Blackhole -> (
-    let n = !nested in
-    if n > !max_nested then raise Too_deep;
-    nested := n + 1;
-    let o = !outer and c = !caller in
-    outer := c :: o;
-    match force_k t Base with
-    | v -> nested := n; outer := o; caller := c; v
-    | exception x -> nested := n; outer := o; caller := c; raise (if x == Too_deep && n = !max_nested then Need t else x))
-  | v -> v
-
-(* the elements of a list *)
-and items t =
-  let rec go acc t = match force t with Con (_, [| h; r |]) -> go (h :: acc) r | _ -> List.rev acc in
-  go [] t
-
-(* ---- inspect and display ---- *)
-and display = function Text s -> s | v -> inspect v
-
-and inspect v =
-  let b = Buffer.create 64 in
-  let rec write ~nested v =
-    Rt.check_len (Buffer.length b);
-    match v with
-    | Int _ | Rat _ -> Buffer.add_string b (Num.show v)
-    | Text s -> quote b s
-    | Regex p -> Buffer.add_string b "#re("; quote b p; Buffer.add_char b ')'
-    | Con (c, fs) when c.type_name = "List" ->
-      Buffer.add_char b '[';
-      let rec go first = function
-        | Con (_, [| h; t |]) ->
-          if not first then Buffer.add_char b ' ';
-          write ~nested:true (force h);
-          go false (force t)
-        | _ -> ()
-      in
-      go true v;
-      Buffer.add_char b ']'
-    | Float f -> Buffer.add_string b (Float_text.show f)
-    (* constructors with named fields: #record(C (f value) ...); those of the prelude (short display names) keep the
-       positional form *)
-    | Con (({ fields = Some names } as c), fs) when Array.length fs > 0 && String.contains c.cname '.' ->
-      Buffer.add_string b "#record("; Buffer.add_string b c.cname;
-      List.iteri
-        (fun i n ->
-          Buffer.add_string b " ("; Buffer.add_string b n; Buffer.add_char b ' ';
-          write ~nested:false (force fs.(i));
-          Buffer.add_char b ')')
-        names;
-      Buffer.add_char b ')'
-    | Con (c, [||]) -> Buffer.add_string b c.cname
-    | Con (c, fs) ->
-      if nested then Buffer.add_char b '(';
-      Buffer.add_string b c.cname;
-      Array.iter (fun f -> Buffer.add_char b ' '; write ~nested:true (force f)) fs;
-      if nested then Buffer.add_char b ')'
-    | v -> Diag.runtime (kind v ^ " has no `inspect`")
-  in
-  write ~nested:false v;
-  Buffer.contents b
-
-and quote b s =
-  Buffer.add_char b '"';
-  Cp.iter
-    (fun c ->
-      match c with
-      | 0x22 -> Buffer.add_string b "\\\""
-      | 0x5c -> Buffer.add_string b "\\\\"
-      | 0x0a -> Buffer.add_string b "\\n"
-      | 0x09 -> Buffer.add_string b "\\t"
-      | 0x0d -> Buffer.add_string b "\\r"
-      | _ when c < 0x20 || (c >= 0x7f && c <= 0x9f) -> Buffer.add_string b (Printf.sprintf "\\u{%X}" c)
-      | _ -> Cp.add b c)
-    s;
-  Buffer.add_char b '"'
-
-let apply f args =
-  let n = !nested in
-  if n < !max_nested then begin
-    nested := n + 1;
-    match apply_k f args Base with v -> nested := n; v | exception x -> nested := n; raise x
-  end
-  else if n > !max_nested then raise Too_deep
-  else
-    match !replay with
-    | v :: l -> replay := l; v
-    | [] -> (
-      nested := n + 1;
-      match apply_k f args Base with
-      | v -> nested := n; calls := v :: !calls; v
-      | exception x -> nested := n; raise (if x == Too_deep then Need_call (f, args) else x))
-
-(* run a computation (an Eff value); the base says which host operations may run *)
-let run_eff t base =
-  let n = !nested and c = !calls and r = !replay in
-  let back () = nested := n; calls := c; replay := r in
-  nested := 0;
-  match force_k t (K_exec (K_eff_base (base, Base))) with v -> back (); v | exception x -> back (); raise x
+let () =
+  run_thunk := force_k;
+  run_apply := (fun f args -> apply_k f args Base)
