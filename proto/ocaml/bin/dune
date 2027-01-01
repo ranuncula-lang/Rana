@@ -1,7 +1,7 @@
 ; main.exe: the native program. wasm.bc: the bytecode that wasm_of_ocaml translates (see build-wasm.sh)
 (executables
  (names main wasm)
- (libraries rana unix)
+ (libraries rana rana_host)
  (modes exe byte)
  (ocamlopt_flags (:standard -O3 -unsafe -inline 100))
  (flags (:standard -w +a-4-9-40..42-44-45-70)))

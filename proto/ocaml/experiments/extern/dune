@@ -1,0 +1,56 @@
+; `rana` with a wasm engine for `extern`. Built only with RANA_VENDOR=yes, after ../fetch.sh
+(subdir spec
+ (executables
+  (names main wasm_main)
+  (modes exe byte)
+  (enabled_if (= %{env:RANA_VENDOR=no} yes))
+  (libraries rana rana_host wasm)
+  (ocamlopt_flags (:standard -O3 -unsafe -inline 100))))
+
+(subdir wasm3
+ (copy_files
+  (enabled_if (= %{env:RANA_VENDOR=no} yes))
+  (files ../../../vendor/wasm3/source/*.{c,h}))
+ (executable
+  (name main)
+  (enabled_if (= %{env:RANA_VENDOR=no} yes))
+  (libraries rana rana_host)
+  (foreign_stubs
+   (language c)
+   (names wasm3_stubs m3_bind m3_code m3_compile m3_core m3_env m3_exec m3_function m3_info m3_module m3_parse m3_validate)
+   (flags (:standard -O3 -w -fno-strict-aliasing)))))
+
+(subdir wasmtime
+ (executable
+  (name main)
+  (enabled_if (= %{env:RANA_VENDOR=no} yes))
+  (libraries rana rana_host)
+  (foreign_stubs
+   (language c)
+   (names wasmtime_stubs)
+   (include_dirs %{env:RANA_ROOT=.}/vendor/wasmtime/include)
+   (flags (:standard -O2)))
+  (link_flags
+   (-ccopt -L%{env:RANA_ROOT=.}/vendor/wasmtime/lib -cclib -l:libwasmtime.a -ccopt -static-libgcc -cclib "-lpthread -ldl -lm"))))
+
+; vendor/wasmi/libwasmi_static.a comes from ../wasmi (cargo build --release)
+(subdir capi
+ (executable
+  (name main)
+  (enabled_if (= %{env:RANA_VENDOR=no} yes))
+  (libraries rana rana_host)
+  (foreign_stubs
+   (language c)
+   (names capi_stubs)
+   (include_dirs %{env:RANA_ROOT=.}/vendor/wasmi/include)
+   (flags (:standard -O2)))
+  (link_flags
+   (-ccopt -L%{env:RANA_ROOT=.}/vendor/wasmi -cclib -l:libwasmi_static.a -ccopt -static-libgcc -cclib "-lpthread -ldl -lm"))))
+
+; the WASM version on Node.js (see build-wasm.sh for how the bytecode is translated)
+(subdir js
+ (executable
+  (name main)
+  (enabled_if (= %{env:RANA_VENDOR=no} yes))
+  (libraries rana rana_host js_of_ocaml)
+  (modes byte)))

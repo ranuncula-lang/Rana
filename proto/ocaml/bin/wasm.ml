@@ -2,5 +2,5 @@
    that no WASI host has), so Io.run and Io.sleep are not available and Io.real-path only checks that the file is
    there. *)
 let () =
-  Host.set ();
+  Rana_host.Host.set ();
   Rana.Cli.main ()

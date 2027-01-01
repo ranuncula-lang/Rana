@@ -1,12 +1,2 @@
 (* The native program. *)
-open Rana
-
-let () =
-  Host.set ();
-  Platform.sleep_ms := (fun ms -> Unix.sleepf (ms /. 1000.));
-  Platform.real_path :=
-    (fun p -> try Unix.realpath p with Unix.Unix_error (e, _, _) -> raise (Sys_error (p ^ ": " ^ Unix.error_message e)));
-  Platform.random_bytes :=
-    (fun n -> In_channel.with_open_bin "/dev/urandom" (fun c -> Option.get (In_channel.really_input_string c n)));
-  Platform.run_program := Process.run;
-  Cli.main ()
+let () = Rana_host.Native.main ()

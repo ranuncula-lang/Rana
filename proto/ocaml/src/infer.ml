@@ -593,7 +593,7 @@ and local_def c name rhs body p : ty * Core.t =
   pop_bind_frame c;
   (tb, Let ([ (fr.bid, crhs) ], cb))
 
-(* ---- extern. The declared type is checked; running wasm extensions is outside this prototype ---- *)
+(* ---- extern (reference "Extensions") ---- *)
 and infer_extern c k =
   let x = List.nth c.ds.externs (List.length c.ds.externs - 1 - k) in
   let vm = new_vm 1 in
@@ -612,24 +612,58 @@ and infer_extern c k =
   in
   if params = [] && not io then
     err x.epos "E0434" "`extern`: the type must be a function type or a non-function `Io a`";
-  let seen = ref [] in
-  let rec passable depth t1 =
+  let seen = Hashtbl.create 8 in
+  let rec xty depth t1 : Extern.xty =
     if depth > 200 then err x.epos "E0431" "`extern`: the type is nested too deeply";
     match prune t1 with
-    | TCon (d, [], _) when d == c.d.num || d == c.d.float || d == c.d.text || d == c.d.bytes -> ()
-    | TCon (d, args, _) as t when d.is_sum ->
+    | TCon (d, [], _) when d == c.d.num -> XNum
+    | TCon (d, [], _) when d == c.d.float -> XFloat
+    | TCon (d, [], _) when d == c.d.text -> XText
+    | TCon (d, [], _) when d == c.d.bytes -> XBytes
+    | TCon (d, args, _) as t when d.is_sum -> (
       let key = show t in
-      if not (List.mem key !seen) then begin
-        seen := key :: !seen;
-        List.iter (List.iter (fun f -> passable (depth + 1) (subst_params f args))) d.ctors
-      end
+      match Hashtbl.find_opt seen key with
+      | Some s -> XSum s
+      | None ->
+        let s : Extern.xsum = { ctors = [||] } in
+        Hashtbl.replace seen key s;
+        let infos =
+          match Hashtbl.find_opt c.ds.sum_table d.dname with
+          | Some i -> List.map (fun (n, _, _) -> ctor_info c (Hashtbl.find c.ctor_tbl n)) i.ctors
+          | None -> []
+        in
+        s.ctors <-
+          Array.of_list
+            (List.map2 (fun i fs -> (i, List.map (fun f -> xty (depth + 1) (subst_params f args)) fs)) infos d.ctors);
+        XSum s)
     | t ->
       err x.epos "E0432"
         (sf "`extern`: only Num, Bytes, Float, Text and types defined with `type` can be passed (`%s` cannot)" (show t))
   in
-  List.iter (passable 0) params;
-  passable 0 ret;
-  err x.epos "E0999" "`extern`: wasm extensions are not supported by this prototype"
+  let args = List.map (xty 0) params in
+  let ret = xty 0 ret in
+  let file = x.efile in
+  let m =
+    match Extern.load file (Platform.join !Extern.base_dir file) with
+    | Ok m -> m
+    | Error (code, msg) -> err x.epos code ("`extern`: " ^ msg)
+  in
+  (match List.find_opt (fun (mn, _) -> mn <> "wasi_snapshot_preview1") m.info.imports with
+  | Some (mn, n) ->
+    err x.epos "E0435"
+      (sf "`extern`: the module `%s` imports `%s.%s`, which cannot be provided (only WASI 0.1 imports are provided)" file mn n)
+  | None -> ());
+  if m.info.imports <> [] && not io then
+    err x.epos "E0436"
+      (sf "`extern`: the module `%s` has imports, so `%s` must be declared with an Io return type" file x.efull);
+  List.iter
+    (fun f ->
+      if not (Wasm_host.has m f) then
+        err x.epos "E0437" (sf "`extern`: the module `%s` does not export the function `%s`" file f))
+    [ x.efn; "alloc" ];
+  let key = sf "#extern:%d" k in
+  Hashtbl.replace Extern.specs key { m; shown = file; what = x.efull; fname = x.efn; args; ret; io };
+  (t, Core.Prim (key, x.epos))
 
 (* ---- what is decided at the end of a definition ---- *)
 let rec head_var t = match prune t with TApp (f, _, _) -> head_var f | TVar _ -> true | _ -> false

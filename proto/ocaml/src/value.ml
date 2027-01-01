@@ -43,8 +43,10 @@ type value =
   | Tail_force of thunk
   | Tail_apply of value * thunk array
   | Tail_run of thunk
+  | Tail_need of thunk * (value -> value) (* evaluate the thunk, then go on with its value *)
+  | Tail_call of value * thunk array * (value -> value) (* apply the function, then go on with the result *)
 
-and thunk = { mutable v : value }
+and thunk = { mutable v : value; mutable m : int (* the last count of Live that came by *) }
 and env = { vals : thunk array; up : env }
 
 (* a weight-balanced tree; a Set has unit values *)
@@ -54,6 +56,7 @@ and prim = {
   name : string;
   parity : int;
   strict_args : int; (* bit set of the arguments evaluated before fn is called *)
+  op : int; (* not 0 for the operations on Num that Machine does without calling fn *)
   fn : thunk array -> value;
 }
 
@@ -94,6 +97,9 @@ and k =
   | K_apply of thunk array * k
   | K_args of code array * env * k
   | K_prim of prim * thunk array * int * k
+  | K_fn of (value -> value) * k     (* the rest of a built-in *)
+  | K_again of prim * thunk array * value list * bool * k
+    (* call a built-in again from its start; the results of its calls so far (reversed), and whether to add this one *)
   | K_switch of int * int * code * code * env * k
   | K_if_lit of value * code * code * env * k
   | K_select of code array * env * k
@@ -108,5 +114,5 @@ and k =
 (* which host operations may run: none (Eff.run), all (the entry), standard input and output (Test.run-io) *)
 and eff_base = Pure_base | Io_base | Stdio_base
 
-let done_ v = { v }
+let done_ v = { v; m = 0 }
 let rec nil_env = { vals = [||]; up = nil_env }

@@ -105,7 +105,7 @@ let run_io lines comp =
   let v = Fun.protect ~finally:restore (fun () -> Machine.run_eff comp Stdio_base) in
   let written = Buffer.contents buf in
   let lines = if written = "" then [] else String.split_on_char '\n' (chomp_lf written) in
-  Rt.pair { v = Rt.texts lines } { v }
+  Rt.pair { v = Rt.texts lines; m = 0 } { v; m = 0 }
 
 let deep_calls = ref 0
 
@@ -113,7 +113,7 @@ let deep_calls = ref 0
 let table : (string, prim) Hashtbl.t = Hashtbl.create 512
 
 let () =
-  let p name parity fn = Hashtbl.replace table name { name; parity; strict_args = Prim_sigs.strict_bits name parity; fn } in
+  let p name parity fn = Hashtbl.replace table name { name; parity; strict_args = Prim_sigs.strict_bits name parity; op = Prim_sigs.op name; fn } in
   let const name v = p name 0 (fun _ -> v) in
   let n1 name f = p name 1 (fun a -> f (num a.(0))) in
   let n2 name f = p name 2 (fun a -> let x = num a.(0) in f x (num a.(1))) in
@@ -125,7 +125,7 @@ let () =
   let action ?(fails = false) ?(stdio = false) name arity run =
     let act = { key = name; fails; stdio; run } in
     if arity = 0 then const name (Io_act (act, Rt.no_args))
-    else Hashtbl.replace table name { name; parity = arity; strict_args = 0; fn = (fun a -> Io_act (act, a)) }
+    else Hashtbl.replace table name { name; parity = arity; strict_args = 0; op = 0; fn = (fun a -> Io_act (act, a)) }
   in
   List.iter (fun (name, arity, fn) -> p name arity fn) Coll.list;
 
@@ -237,7 +237,14 @@ let () =
   tc "#Text.le?" (fun c -> c <= 0);
   tc "#Text.ge?" (fun c -> c >= 0);
   t2 "#Text.compare" (fun x y -> Rt.order (String.compare x y));
-  p "Text.join" 2 (fun a -> join (txt a.(0)) (List.map txt (Machine.items a.(1))));
+  (* written with Machine.need, to compare with the built-ins that are called again (see machine.ml) *)
+  p "Text.join" 2 (fun a ->
+      let rec go acc l =
+        Machine.need l (function
+          | Con (_, [| h; r |]) -> Machine.need h (fun v -> go ((match v with Text s -> s | _ -> Diag.internal "not a Text") :: acc) r)
+          | _ -> Machine.need a.(0) (function Text sep -> join sep (List.rev acc) | _ -> Diag.internal "not a Text"))
+      in
+      go [] a.(1));
   t2 "Text.split" (fun sep s -> Rt.texts (Text_fns.split sep s));
   t1 "Text.lines" (fun s -> Rt.texts (Text_fns.lines s));
   t1 "Text.words" (fun s -> Rt.texts (Text_fns.words s));
@@ -305,7 +312,7 @@ let () =
       url_error (fun () ->
           let u = Url_fns.parse s in
           let port = match u.port with None -> !Rt.none | Some d -> Rt.some_v (Num.of_big (Big.parse d)) in
-          let query = Rt.list (List.map (fun (k, v) -> Rt.pair { v = Text k } { v = Text v }) u.query) in
+          let query = Rt.list (List.map (fun (k, v) -> Rt.pair { v = Text k; m = 0 } { v = Text v; m = 0 }) u.query) in
           Rt.ok (Rt.con "Url.Url" [ Text u.scheme; Text u.host; port; Text u.path; query; Rt.maybe_text u.fragment ])));
   p "#Url.write" 1 (fun a ->
       let f = fields a.(0) in
@@ -423,7 +430,7 @@ let () =
         match t.v with
         | Ind (_, m) when m = mark -> None
         | Ind (u, _) -> visit u
-        | v -> t.v <- Ind ({ v }, mark); Some v
+        | v -> t.v <- Ind ({ v; m = 0 }, mark); Some v
       in
       let rec go = function
         | [] -> ()
@@ -440,10 +447,38 @@ let () =
   p "Random.seed-of" 1 (fun a -> Seed (Xoshiro.seed_of (Big.to_int64_wrap (int a.(0)))));
   p "#Random.int" 3 (fun a ->
       let n, s = random_int (int a.(0)) (int a.(1)) (seed a.(2)) in
-      Rt.pair { v = Num.of_big n } { v = Seed s });
-  p "#Random.float" 1 (fun a -> let x, s = Xoshiro.float (seed a.(0)) in Rt.pair { v = Float x } { v = Seed s });
+      Rt.pair { v = Num.of_big n; m = 0 } { v = Seed s; m = 0 });
+  p "#Random.float" 1 (fun a -> let x, s = Xoshiro.float (seed a.(0)) in Rt.pair { v = Float x; m = 0 } { v = Seed s; m = 0 });
   p "#Regex.pattern" 1 (fun a -> match force a.(0) with Regex s -> Text s | _ -> Diag.internal "not a Regex");
   t1 "#Regex.checked" (fun s -> Regex s);
+  let engines : (string, (Rx.engine, string) result) Hashtbl.t = Hashtbl.create 16 in
+  let engine pat =
+    match Hashtbl.find_opt engines pat with
+    | Some e -> e
+    | None ->
+      let e = try Ok (!Rx.make pat) with Rx.Error m -> Error m in
+      Hashtbl.replace engines pat e;
+      e
+  in
+  (Desugar.regex_error := fun pat -> match engine pat with Ok _ -> None | Error m -> Some m);
+  let re t = match force t with
+    | Regex pat -> (match engine pat with Ok e -> e | Error m -> Diag.internal ("an invalid pattern in a Regex: " ^ m))
+    | _ -> Diag.internal "not a Regex" in
+  let texts l = Rt.list (List.map (fun s -> Text s) l) in
+  t1 "Regex.compile" (fun s -> match engine s with Ok _ -> Rt.ok (Regex s) | Error m -> Rt.err_v (Rt.con "InvalidRegex" [ Text m ]));
+  p "Regex.matches?" 2 (fun a -> Rt.bool ((re a.(0)).whole (txt a.(1))));
+  p "Regex.find" 2 (fun a -> Rt.maybe_text (Rx.find (re a.(0)) (txt a.(1))));
+  p "Regex.find-all" 2 (fun a -> texts (Rx.find_all (re a.(0)) (txt a.(1))));
+  p "Regex.groups" 2 (fun a ->
+      match Rx.groups (re a.(0)) (txt a.(1)) with
+      | None -> !Rt.none
+      | Some l -> Rt.some_v (Rt.list (List.map Rt.maybe_text l)));
+  p "Regex.named-groups" 2 (fun a ->
+      match Rx.named_groups (re a.(0)) (txt a.(1)) with
+      | None -> !Rt.none
+      | Some l -> Rt.some_v (Tree (Coll.of_sorted (List.map (fun (k, v) -> ({ v = Text k; m = 0 }, { v = Text v; m = 0 })) l))));
+  p "Regex.replace" 3 (fun a -> Text (Rx.replace (re a.(0)) (txt a.(1)) (txt a.(2))));
+  p "Regex.split" 2 (fun a -> texts (Rx.split (re a.(0)) (txt a.(1))));
 
   (* ---- Io ---- *)
   let write name f = action name 1 ~stdio:true (fun a -> f (txt a.(0)); !Rt.unit) in
@@ -516,12 +551,12 @@ let dynamic name =
   match String.index_opt name ':' with
   | Some k when String.starts_with ~prefix:"#has-" name ->
     let arg = String.sub name (k + 1) (String.length name - k - 1) in
-    let on_dict f = { name; parity = 1; strict_args = 1; fn = (fun a -> f (arr a.(0))) } in
+    let on_dict f = { name; parity = 1; strict_args = 1; op = 0; fn = (fun a -> f (arr a.(0))) } in
     Some
       (match String.sub name 0 k with
       | "#has-get" -> let i = int_of_string arg in on_dict (fun d -> Tail_force d.(i))
       | "#has-pack" ->
-        { name; parity = int_of_string arg; strict_args = 0; fn = (fun a -> Array (Array.copy a)) }
+        { name; parity = int_of_string arg; strict_args = 0; op = 0; fn = (fun a -> Array (Array.copy a)) }
       | _ ->
         let ix = List.filter_map int_of_string_opt (String.split_on_char ',' arg) in
         on_dict (fun d -> Array (Array.of_list (d.(0) :: List.map (fun i -> d.(i)) ix))))
@@ -531,15 +566,16 @@ let find name =
   match Hashtbl.find_opt table name with
   | Some p -> p
   | None -> (
-    match dynamic name with
-    | Some p -> p
-    | None ->
+    match (dynamic name, Hashtbl.find_opt Extern.specs name) with
+    | Some p, _ -> p
+    | None, Some x -> { name; parity = 0; strict_args = 0; op = 0; fn = (fun _ -> Extern.value x) }
+    | None, None ->
       let arity = match Prim_sigs.find name with Some (_, n) -> n | None -> 0 in
       let missing _ =
         Diag.runtime_code "R0998" (Printf.sprintf "the built-in `%s` is not part of this prototype" name)
       in
       if Prim_sigs.is_io_action name && arity = 0 then
-        { name; parity = 0; strict_args = 0;
+        { name; parity = 0; strict_args = 0; op = 0;
           fn = (fun _ -> Io_act ({ key = name; fails = false; stdio = false; run = missing }, Rt.no_args)) }
       else if arity = 0 then Diag.internal ("no built-in " ^ name)
-      else { name; parity = arity; strict_args = 0; fn = missing })
+      else { name; parity = arity; strict_args = 0; op = 0; fn = missing })

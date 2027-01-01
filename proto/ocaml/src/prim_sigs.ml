@@ -284,3 +284,8 @@ let unevaluated = function
 
 let strict_bits name arity =
   List.fold_left (fun m i -> m land lnot (1 lsl i)) ((1 lsl arity) - 1) (unevaluated name)
+
+(* the operations on two numbers that Machine.num_op does: a call through a closure is slow on some WASM hosts *)
+let op = function
+  | "#Num.add" -> 1 | "#Num.sub" -> 2 | "#Num.mul" -> 3 | "#Num.eq?" -> 4 | "#Num.lt?" -> 5 | "#Num.gt?" -> 6
+  | "#Num.le?" -> 7 | "#Num.ge?" -> 8 | _ -> 0

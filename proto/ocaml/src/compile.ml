@@ -13,7 +13,7 @@ let frame sc ids =
   { level; vars = snd (List.fold_left (fun (i, m) id -> (i + 1, M.add id (level, i) m)) (0, sc.vars) ids) }
 
 let no_args : V.thunk array = [||]
-let prim name parity fn : V.prim = { name; parity; strict_args = 0; fn }
+let prim name parity fn : V.prim = { name; parity; strict_args = 0; op = 0; fn }
 
 let perform_value key arity =
   if arity = 0 then V.Io_op (key, no_args) else V.Prim (prim key arity (fun a -> Io_op (key, a)), no_args)

@@ -3,7 +3,7 @@
 open Value
 
 let con name vs = Con (Rt.ctor ("Json." ^ name), vs)
-let of_ name v = con name [| { v } |]
+let of_ name v = con name [| { v; m = 0 } |]
 
 exception Bad of string
 exception Too_large
@@ -129,8 +129,8 @@ let parse s =
       if String.length mant <= 18 && e10 = 0 then of_ "Number" (value ())
       else
         (* a long number is worked out when it is needed *)
-        let prim = Prim ({ name = "#Json.num"; parity = 1; strict_args = 0; fn = value }, Rt.no_args) in
-        con "Number" [| Coll.app1 { v = prim } Rt.unit_th |]
+        let prim = Prim ({ name = "#Json.num"; parity = 1; strict_args = 0; op = 0; fn = value }, Rt.no_args) in
+        con "Number" [| Coll.app1 { v = prim; m = 0 } Rt.unit_th |]
   in
   let literal word v =
     let m = String.length word in
@@ -145,7 +145,7 @@ let parse s =
       List.iter (fun (k, v) -> if not (Hashtbl.mem last k) then Hashtbl.replace last k v) o.items;
       let l = Hashtbl.fold (fun k v l -> (k, v) :: l) last [] in
       let l = List.sort (fun (a, _) (b, _) -> String.compare a b) l in
-      of_ "Object" (Tree (Coll.of_sorted (List.map (fun (k, v) -> ({ v = Text k }, { v })) l)))
+      of_ "Object" (Tree (Coll.of_sorted (List.map (fun (k, v) -> ({ v = Text k; m = 0 }, { v; m = 0 })) l)))
     end
   in
   let key_and_colon o =
@@ -332,5 +332,5 @@ let write v pretty =
           | _ -> Diag.internal "Json.write")
       | _ -> Diag.internal "Json.write")
   in
-  run [ Write ({ v }, 0) ];
+  run [ Write ({ v; m = 0 }, 0) ];
   Buffer.contents b

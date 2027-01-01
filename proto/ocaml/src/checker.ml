@@ -6,18 +6,6 @@ open Types
 open Base
 module E = Fcore
 
-(* ---- constructors: their run-time form ---- *)
-let ctor_info c (x : ctor_entry) : Value.ctor =
-  match Hashtbl.find_opt c.ctor_infos x.full with
-  | Some i -> i
-  | None ->
-    let strict = Option.value (List.nth_opt x.tinfo.strict x.index) ~default:[] in
-    let i : Value.ctor =
-      { cname = x.full; type_name = x.tinfo.full; tag = x.index; arity = x.carity; fields = x.cfields; strict }
-    in
-    Hashtbl.replace c.ctor_infos x.full i;
-    i
-
 (* the code of a constructor: a constant or a function; strict fields are evaluated first *)
 let ctor_code c x p : Core.t =
   let ci = ctor_info c x in

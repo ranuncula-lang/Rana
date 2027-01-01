@@ -96,7 +96,7 @@ let tree t = match force t with Tree t -> t | _ -> Diag.internal "not a Map or a
 (* an unevaluated application of f to the arguments *)
 let app_codes = Array.init 4 (fun n -> App (Ref (0, 0), Array.init n (fun i -> Ref (0, i + 1))))
 let lazy_app f args =
-  { v = Delay (app_codes.(Array.length args), { vals = Array.append [| f |] args; up = nil_env }) }
+  { v = Delay (app_codes.(Array.length args), { vals = Array.append [| f |] args; up = nil_env }); m = 0 }
 let app1 f a = lazy_app f [| a |]
 let app2 f a b = lazy_app f [| a; b |]
 let whnf t = ignore (force t); t
@@ -134,7 +134,7 @@ let list : (string * int * (thunk array -> value)) list =
       fun a ->
         let x = num a.(0) in
         if stop (Num.compare x (num a.(1))) then !Rt.nil
-        else Rt.cons a.(0) (app2 (me name) { v = Num.add x Num.one } a.(1)) )
+        else Rt.cons a.(0) (app2 (me name) { v = Num.add x Num.one; m = 0 } a.(1)) )
   in
   let unit_th = Rt.unit_th in
   let l =
@@ -165,7 +165,7 @@ let list : (string * int * (thunk array -> value)) list =
               if find c h seen <> None then go (uncons t)
               else
                 let seen = insert c old h unit_th seen in
-                Rt.cons h (lazy_app (me "#List.unique") [| c; { v = Tree seen }; t |])
+                Rt.cons h (lazy_app (me "#List.unique") [| c; { v = Tree seen; m = 0 }; t |])
           in
           go (uncons a.(2)) );
       ( "#List.back-info", 2,
@@ -174,14 +174,14 @@ let list : (string * int * (thunk array -> value)) list =
           let xs = Machine.items a.(1) in
           let len = List.length xs in
           let rec drop k l = if k <= 0 then l else match l with _ :: r -> drop (k - 1) r | [] -> [] in
-          Rt.pair { v = Int len } { v = Rt.list_of (drop (len - n) xs) } );
+          Rt.pair { v = Int len; m = 0 } { v = Rt.list_of (drop (len - n) xs); m = 0 } );
       ( "#List.length", 1,
         fun a ->
           let rec go n = function None -> Int n | Some (_, t) -> go (n + 1) (uncons t) in
           go 0 (uncons a.(0)) );
       ( "#List.reverse", 1,
         fun a ->
-          let rec go acc = function None -> acc | Some (h, t) -> go (Rt.cons h { v = acc }) (uncons t) in
+          let rec go acc = function None -> acc | Some (h, t) -> go (Rt.cons h { v = acc; m = 0 }) (uncons t) in
           go !Rt.nil (uncons a.(0)) );
       ( "#List.fold", 3,
         fun a ->
@@ -210,7 +210,7 @@ let list : (string * int * (thunk array -> value)) list =
         fun a ->
           let t = tree a.(3) in
           let cur = maybe (find a.(0) a.(2) t) in
-          match Machine.apply (force a.(1)) [| { v = cur } |] with
+          match Machine.apply (force a.(1)) [| { v = cur; m = 0 } |] with
           | Con (_, [| v |]) -> Tree (insert a.(0) keep a.(2) v t)
           | _ -> Tree (remove a.(0) a.(2) t) );
       ("#Map.get", 3, fun a -> maybe (find a.(0) a.(1) (tree a.(2))));
@@ -280,6 +280,6 @@ let list : (string * int * (thunk array -> value)) list =
   List.iter
     (fun (name, parity, fn) ->
       let strict_args = Prim_sigs.strict_bits name parity in
-      Hashtbl.replace self name { v = Prim ({ name; parity; strict_args; fn }, Rt.no_args) })
+      Hashtbl.replace self name { v = Prim ({ name; parity; strict_args; op = Prim_sigs.op name; fn }, Rt.no_args); m = 0 })
     l;
   l

@@ -1,0 +1,5 @@
+; what the programs take from the system, as opposed to ../src, which uses the standard library only
+(library
+ (name rana_host)
+ (libraries rana unix)
+ (flags (:standard -w +a-4-9-40..42-44-45-70)))

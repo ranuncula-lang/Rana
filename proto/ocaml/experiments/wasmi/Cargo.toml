@@ -1,0 +1,12 @@
+[package]
+name = "wasmi_static"
+version = "0.0.1"
+edition = "2021"
+[lib]
+crate-type = ["staticlib"]
+[dependencies]
+wasmi_c_api_impl = "=2.0.6"
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"

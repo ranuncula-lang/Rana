@@ -927,3 +927,15 @@ let prim_type c name sg =
   in
   let t, _, _ = instantiate c.level sch in
   t
+
+(* ---- constructors: their run-time form ---- *)
+let ctor_info c (x : ctor_entry) : Value.ctor =
+  match Hashtbl.find_opt c.ctor_infos x.full with
+  | Some i -> i
+  | None ->
+    let strict = Option.value (List.nth_opt x.tinfo.strict x.index) ~default:[] in
+    let i : Value.ctor =
+      { cname = x.full; type_name = x.tinfo.full; tag = x.index; arity = x.carity; fields = x.cfields; strict }
+    in
+    Hashtbl.replace c.ctor_infos x.full i;
+    i

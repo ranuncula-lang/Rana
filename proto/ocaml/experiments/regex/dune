@@ -1,0 +1,8 @@
+; fuzz.exe: the plain engine (Rx) and ocaml-re on the same input, for the comparison with Rust's regex in fuzz.py.
+; Built only with RANA_VENDOR=yes, after ../fetch.sh
+(executable
+ (name fuzz)
+ (enabled_if (= %{env:RANA_VENDOR=no} yes))
+ (libraries rana re)
+ (modes exe byte)
+ (ocamlopt_flags (:standard -O3 -unsafe -inline 100)))

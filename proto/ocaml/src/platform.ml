@@ -72,6 +72,7 @@ let real_path_of path =
       let r = !real_path path in
       if valid r then r else fail (path ^ ": contains a name that is not valid UTF-8"))
 
+let environment : (unit -> string array) ref = ref (fun () -> [||])
 let getenv n = match Sys.getenv_opt n with Some v when valid v -> Some v | _ -> None
 let dir_of path = Filename.dirname path
 let join dir rel = if Filename.is_relative rel then Filename.concat dir rel else rel

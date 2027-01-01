@@ -1,0 +1,6 @@
+[package]
+name = "oracle"
+version = "0.0.1"
+edition = "2021"
+[dependencies]
+regex = { version = "=1.13.2", default-features = false, features = ["std", "unicode", "perf"] }

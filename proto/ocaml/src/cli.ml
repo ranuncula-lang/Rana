@@ -72,7 +72,9 @@ let default_max_memory () =
         match In_channel.input_line c with
         | Some l -> Scanf.sscanf l "MemTotal: %f" (fun kb -> kb *. 512.)
         | None -> 0.)
-  with _ -> 0.
+  with _ ->
+    (* wasmtime's heap ends at 4 GiB, and its collector copies, so less than half of that can be in use *)
+    if Sys.backend_type = Native then 0. else 1e9
 
 (* a number of bytes, optionally with K, M or G; `none` is no limit *)
 let parse_size s =
@@ -101,6 +103,7 @@ let main () =
      | None -> default_max_memory ()
      | Some s -> (
        match parse_size s with Some n -> n | None -> cli_error "E0802" ("invalid size in RANA_MAX_MEMORY: " ^ s)));
+  Machine.count_live := Sys.getenv_opt "RANA_COUNT_LIVE" <> None || (Sys.backend_type <> Native && !Rt.host_heap = None);
   (* Built-ins that evaluate their arguments (Text.join, inspect, ...) use the host stack, as do the parser and the
      checker. 64 MiB is also what the tests of the Scala implementation run with; the default, 1 GiB, is reached very
      slowly since every minor collection scans the stack *)

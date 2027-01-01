@@ -1,2 +1,5 @@
 _build/
 dist/
+vendor/
+target/
+Cargo.lock

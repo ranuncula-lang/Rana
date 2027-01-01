@@ -364,3 +364,26 @@ let of_float f =
     let v = of_int64 mi in
     if e >= 53 then shift_left v (e - 53) else quot v (shift_left one (53 - e))
   end
+
+(* the magnitude in bytes, the lowest first, without zeros at the top *)
+let to_bytes_le a =
+  let n = (bit_length a + 7) / 8 in
+  String.init n (fun i ->
+      let bit = 8 * i in
+      let l = bit / lb and s = bit mod lb in
+      let lo = a.m.(l) lsr s in
+      let hi = if s + 8 > lb && l + 1 < Array.length a.m then a.m.(l + 1) lsl (lb - s) else 0 in
+      Char.unsafe_chr ((lo lor hi) land 255))
+
+let of_bytes_le s =
+  let n = String.length s in
+  let m = Array.make (((8 * n) / lb) + 1) 0 in
+  String.iteri
+    (fun i c ->
+      let bit = 8 * i in
+      let l = bit / lb and sh = bit mod lb in
+      let v = Char.code c lsl sh in
+      m.(l) <- m.(l) lor (v land mask);
+      if v > mask then m.(l + 1) <- m.(l + 1) lor (v lsr lb))
+    s;
+  mk 1 m

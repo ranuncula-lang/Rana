@@ -16,10 +16,20 @@ let delay c e =
   match c with
   | Ref (d, i) -> lookup e d i
   | Glob (_, t) | Lit t -> t
-  | Lam (n, b) -> { v = Clo (n, b, e, no_args) }
-  | _ -> { v = Delay (c, e) }
+  | Lam (n, b) -> { v = Clo (n, b, e, no_args); m = 0 }
+  | _ -> { v = Delay (c, e); m = 0 }
 
-let delay_all cs e = Array.map (fun c -> delay c e) cs
+(* written without a closure: making and calling one goes through the host in wasmtime *)
+let delay_all cs e =
+  match cs with
+  | [| a |] -> [| delay a e |]
+  | [| a; b |] -> let x = delay a e in [| x; delay b e |]
+  | [| a; b; c |] -> let x = delay a e in let y = delay b e in [| x; y; delay c e |]
+  | _ ->
+    let r = Array.make (Array.length cs) Rt.unit_th in
+    for i = 0 to Array.length cs - 1 do Array.unsafe_set r i (delay (Array.unsafe_get cs i) e) done;
+    r
+
 let kind = function
   | Int _ | Rat _ -> "a number"
   | Float _ -> "a Float"
@@ -36,7 +46,7 @@ let rec fail k e =
   | K_update (t, d, k) -> t.v <- d; fail k e
   | K_apply (_, k) | K_args (_, _, k) | K_prim (_, _, _, k) | K_switch (_, _, _, _, _, k) | K_if_lit (_, _, _, _, k)
   | K_select (_, _, k) | K_exec k | K_arm k | K_arm_wrap k | K_then (_, k) | K_handle (_, k) | K_all (_, _, k)
-  | K_eff_base (_, k) -> fail k e
+  | K_eff_base (_, k) | K_fn (_, k) | K_again (_, _, _, _, k) -> fail k e
 
 let error k code msg = fail k (Diag.Runtime (code, msg))
 let internal k msg = error k "R0999" ("internal error: " ^ msg)
@@ -49,6 +59,8 @@ let reparent f k =
   | K_apply (a, _) -> K_apply (a, k)
   | K_args (a, e, _) -> K_args (a, e, k)
   | K_prim (p, a, i, _) -> K_prim (p, a, i, k)
+  | K_fn (f, _) -> K_fn (f, k)
+  | K_again (p, a, l, b, _) -> K_again (p, a, l, b, k)
   | K_switch (t, n, a, b, e, _) -> K_switch (t, n, a, b, e, k)
   | K_if_lit (v, a, b, e, _) -> K_if_lit (v, a, b, e, k)
   | K_select (a, e, _) -> K_select (a, e, k)
@@ -64,7 +76,8 @@ let below = function
   | Base -> Base
   | K_update (_, _, k) | K_apply (_, k) | K_args (_, _, k) | K_prim (_, _, _, k) | K_switch (_, _, _, _, _, k)
   | K_if_lit (_, _, _, _, k) | K_select (_, _, k) | K_exec k | K_arm k | K_arm_wrap k | K_then (_, k)
-  | K_handle (_, k) | K_all (_, _, k) | K_eff_base (_, k) -> k
+  | K_handle (_, k) | K_all (_, _, k) | K_eff_base (_, k) | K_fn (_, k)
+  | K_again (_, _, _, _, k) -> k
 
 let rec index_of key keys i =
   if i = Array.length keys then -1 else if String.equal keys.(i) key then i else index_of key keys (i + 1)
@@ -84,16 +97,68 @@ let find_handler key k =
 
 let rec eff_base = function Base -> None | K_eff_base (b, _) -> Some b | k -> eff_base (below k)
 
+let num_op op x y =
+  match op with
+  | 1 -> Num.add x y
+  | 2 -> Num.sub x y
+  | 3 -> Num.mul x y
+  | 4 -> Rt.bool (Num.compare x y = 0)
+  | 5 -> Rt.bool (Num.compare x y < 0)
+  | 6 -> Rt.bool (Num.compare x y > 0)
+  | 7 -> Rt.bool (Num.compare x y <= 0)
+  | _ -> Rt.bool (Num.compare x y >= 0)
+
 let resume_prim =
   {
-    name = "resume"; parity = 2; strict_args = 0;
+    name = "resume"; parity = 2; strict_args = 0; op = 0;
     fn = (fun a -> match a.(0).v with Resumption r -> Io_resume (r, a.(1)) | _ -> Diag.internal "resume");
   }
+
+(* ---- evaluation asked for by a built-in ----
+   A built-in written as a plain function evaluates a thunk with `force`, which runs the machine inside the built-in
+   and so uses the host's stack. The number of such runs inside each other is limited: in run number max_nested + 1
+   a built-in that needs yet another one gives up (Too_deep), which takes that run back to its start; the built-in
+   in run max_nested that had asked for it is left (Need), the thunk is evaluated on the heap by the machine that had
+   called the built-in, and the built-in is called again from its start (K_again). Thunks keep their values, and the
+   results of the functions it had called are kept in order (calls). *)
+exception Too_deep
+exception Need of thunk
+exception Need_call of value * thunk array
+
+let max_nested = ref (if Sys.int_size > 32 then 2000 else 100)
+let nested = ref 0
+let calls : value list ref = ref []      (* results of calls by the built-in of run max_nested, reversed *)
+let replay : value list ref = ref []     (* those still to be given again *)
+
+(* written with Tail_need and Tail_call, a built-in never uses the host's stack. The value of t to f: *)
+let rec need t f =
+  match t.v with
+  | Ind (u, _) -> need u f
+  | Delay _ | Blackhole -> Tail_need (t, f)
+  | v -> f v
+
+(* ---- the memory limit without the help of the host: see Live. A count is made when the program has done as many
+   steps since the last one as there were thunks, so that counting takes a bounded part of the time ---- *)
+let count_live = ref false
+let globals : thunk list ref = ref []
+let outer : k list ref = ref []          (* the stacks of the runs around this one *)
+let caller : k ref = ref Base            (* the stack of this run when it called a built-in *)
+let next_count = ref 0
+let counts = ref 0
+
+let check_memory v e k =
+  if not !count_live then Rt.check_memory ()
+  else if !Rt.max_memory > 0. && (!steps >= !next_count || !steps < !next_count - 0x10000000) then begin
+    incr counts;
+    match Live.count ~limit:!Rt.max_memory ~globals:!globals (k :: !outer) e v with
+    | None -> Rt.out_of_memory ()
+    | Some _ -> next_count := !steps + max 0x80000 !Live.thunks
+  end
 
 let rec eval c e k =
   incr steps;
   if !steps land 0xffff = 0 then
-    match Rt.check_memory () with () -> eval_code c e k | exception x -> fail k x
+    match check_memory (Delay (c, e)) e k with () -> eval_code c e k | exception x -> fail k x
   else eval_code c e k
 
 and eval_code c e k =
@@ -119,7 +184,7 @@ and eval_code c e k =
     for i = 0 to n - 1 do
       vals.(i) <-
         (match rhss.(i) with
-        | Ref (0, _) as r -> { v = Delay (r, env) } (* refers to the group itself: stays lazy *)
+        | Ref (0, _) as r -> { v = Delay (r, env); m = 0 } (* refers to the group itself: stays lazy *)
         | c -> delay c env)
     done;
     eval_code body env k
@@ -142,7 +207,7 @@ and app_known f m args e k =
   let n = Array.length args in
   if n <= m then apply_k f (delay_all args e) k
   else
-    let now = Array.init m (fun i -> delay args.(i) e) in
+    let now = delay_all (Array.sub args 0 m) e in
     apply_k f now (K_args (Array.sub args m (n - m), e, k))
 
 (* case analysis on a sum type value: the arm of its constructor, applied to the fields *)
@@ -176,6 +241,8 @@ and ret v k =
   | K_args (args, e, k) -> apply_k v (delay_all args e) k
   | K_apply (args, k) -> apply_k v args k
   | K_prim (p, args, i, k) -> prim_from p args (i + 1) k
+  | K_fn (f, k) -> ( match f v with v -> prim_ret v k | exception x -> fail k x)
+  | K_again (p, args, l, add, k) -> prim_call p args (if add then v :: l else l) k
   | K_select (arms, e, k) -> select v arms e k
   | K_switch (tag, n, yes, no, e, k) -> (
     match v with
@@ -189,7 +256,7 @@ and ret v k =
     | Float a, Float b -> eval (if a = b then yes else no) e k
     | _ -> error k "R0001" ("`case` compared " ^ kind v ^ " with a literal"))
   | K_exec k | K_arm k -> exec v k
-  | K_arm_wrap k -> eff_ret { v } k
+  | K_arm_wrap k -> eff_ret { v; m = 0 } k
   | Base -> v
   | K_then _ | K_handle _ | K_all _ | K_eff_base _ -> internal k "a value reached a frame of a computation"
 
@@ -220,12 +287,10 @@ and apply_k f args k =
 (* evaluate the strict arguments of a built-in from position i, then call it *)
 and prim_from p args i k =
   if i >= Array.length args then
-    match p.fn args with
-    | Tail_force t -> force_k t k
-    | Tail_apply (f, a) -> apply_k f a k
-    | Tail_run t -> force_k t (K_exec (K_eff_base (Pure_base, k)))
-    | v -> ret v k
-    | exception x -> fail k x
+    if p.op <> 0 then
+      match num_op p.op (deref args.(0)).v (deref args.(1)).v with v -> ret v k | exception x -> fail k x
+    else if !nested = !max_nested then prim_call p args [] k
+    else match caller := k; p.fn args with v -> prim_ret v k | exception x -> fail k x
   else if p.strict_args land (1 lsl i) = 0 then prim_from p args (i + 1) k
   else begin
     let t = deref args.(i) in
@@ -233,11 +298,31 @@ and prim_from p args i k =
     match t.v with Delay _ | Blackhole -> force_k t (K_prim (p, args, i, k)) | _ -> prim_from p args (i + 1) k
   end
 
+and prim_ret v k =
+  match v with
+  | Tail_force t -> force_k t k
+  | Tail_apply (f, a) -> apply_k f a k
+  | Tail_run t -> force_k t (K_exec (K_eff_base (Pure_base, k)))
+  | Tail_need (t, f) -> force_k t (K_fn (f, k))
+  | Tail_call (f, a, g) -> apply_k f a (K_fn (g, k))
+  | v -> ret v k
+
+(* in run max_nested: l are the results of the calls it made when it was called before *)
+and prim_call p args l k =
+  calls := l;
+  replay := List.rev l;
+  caller := k;
+  match p.fn (Array.copy args) with
+  | v -> prim_ret v k
+  | exception Need t -> force_k t (K_again (p, args, !calls, false, k))
+  | exception Need_call (f, a) -> apply_k f a (K_again (p, args, !calls, true, k))
+  | exception x -> fail k x
+
 (* ---- running computations ---- *)
 and exec io k =
   incr steps;
   if !steps land 0xffff = 0 then
-    match Rt.check_memory () with () -> exec_io io k | exception x -> fail k x
+    match check_memory io nil_env k with () -> exec_io io k | exception x -> fail k x
   else exec_io io k
 
 and exec_io io k =
@@ -265,8 +350,8 @@ and exec_io io k =
 
 (* call the arm j of a handler with the arguments of the operation and resume *)
 and enter_arm h j args frames k =
-  let resume = Prim (resume_prim, [| { v = Resumption { frames; used = false } } |]) in
-  let args = Array.append args [| { v = resume } |] in
+  let resume = Prim (resume_prim, [| { v = Resumption { frames; used = false }; m = 0 } |]) in
+  let args = Array.append args [| { v = resume; m = 0 } |] in
   force_k h.fns.(j) (K_apply (args, if h.wraps.(j) then K_arm_wrap k else K_arm k))
 
 and run_act act args k =
@@ -276,9 +361,11 @@ and run_act act args k =
     error k "R0010"
       ("Test.run-io: the operation `" ^ act.key ^ "` is not standard input or output (handle it with `handle`)")
   | _ -> (
+    replay := [];
     match act.run args with
+    | exception Need t -> force_k t (K_fn ((fun _ -> Io_act (act, args)), K_exec k))
     | exception x -> fail k x
-    | v when not act.fails -> eff_ret { v } k
+    | v when not act.fails -> eff_ret { v; m = 0 } k
     | Con (c, [| x |]) when c.cname = "Ok" -> eff_ret x k
     | Con (_, [| x |]) -> (
       match find_handler "Fail.fail" k with
@@ -291,7 +378,7 @@ and run_act act args k =
 
 and next_all todo acc k =
   match todo with
-  | [] -> eff_ret { v = Rt.list_of (List.rev acc) } k
+  | [] -> eff_ret { v = Rt.list_of (List.rev acc); m = 0 } k
   | t :: rest -> force_k t (K_exec (K_all (rest, acc, k)))
 
 (* a computation finished with this result *)
@@ -309,7 +396,19 @@ and eff_ret t k =
 (* ---- entry points: nested runs, called from built-ins and the driver ---- *)
 
 (* evaluate a thunk to weak head normal form *)
-and force t = match t.v with Ind (u, _) -> force u | Delay _ | Blackhole -> force_k t Base | v -> v
+and force t =
+  match t.v with
+  | Ind (u, _) -> force u
+  | Delay _ | Blackhole -> (
+    let n = !nested in
+    if n > !max_nested then raise Too_deep;
+    nested := n + 1;
+    let o = !outer and c = !caller in
+    outer := c :: o;
+    match force_k t Base with
+    | v -> nested := n; outer := o; caller := c; v
+    | exception x -> nested := n; outer := o; caller := c; raise (if x == Too_deep && n = !max_nested then Need t else x))
+  | v -> v
 
 (* the elements of a list *)
 and items t =
@@ -376,7 +475,25 @@ and quote b s =
     s;
   Buffer.add_char b '"'
 
-let apply f args = apply_k f args Base
+let apply f args =
+  let n = !nested in
+  if n < !max_nested then begin
+    nested := n + 1;
+    match apply_k f args Base with v -> nested := n; v | exception x -> nested := n; raise x
+  end
+  else if n > !max_nested then raise Too_deep
+  else
+    match !replay with
+    | v :: l -> replay := l; v
+    | [] -> (
+      nested := n + 1;
+      match apply_k f args Base with
+      | v -> nested := n; calls := v :: !calls; v
+      | exception x -> nested := n; raise (if x == Too_deep then Need_call (f, args) else x))
 
 (* run a computation (an Eff value); the base says which host operations may run *)
-let run_eff t base = force_k t (K_exec (K_eff_base (base, Base)))
+let run_eff t base =
+  let n = !nested and c = !calls and r = !replay in
+  let back () = nested := n; calls := c; replay := r in
+  nested := 0;
+  match force_k t (K_exec (K_eff_base (base, Base))) with v -> back (); v | exception x -> back (); raise x

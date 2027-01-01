@@ -101,7 +101,7 @@ let phase name =
   end
 
 (* a checker that has done the prelude *)
-let fresh_checker () =
+let check_prelude () =
   let ds = Desugar.create () in
   let items = Desugar.lower_prelude ds (Lazy.force prelude_items) in
   ds.warnings <- [];
@@ -111,9 +111,20 @@ let fresh_checker () =
   phase "check prelude";
   (ds, c)
 
+(* instead of check_prelude, where the program has a snapshot of its result (experiments/snapshot) *)
+let restore_prelude : (unit -> Desugar.t * Base.t) option ref = ref None
+
+let fresh_checker () =
+  match !restore_prelude with
+  | None -> check_prelude ()
+  | Some f -> let r = f () in phase "restore prelude"; r
+
 let internal_names = ref false
 
 let load_once sources base_dir mode =
+  Extern.base_dir := base_dir;
+  Hashtbl.reset Extern.modules;
+  Hashtbl.reset Extern.specs;
   let warns = ref [] in
   let toks = List.map (fun (n, t) -> Lexer.tokenize ~internal:!internal_names (Source.make n t)) sources in
   let types = Parser.Type_names.create () in
@@ -275,9 +286,6 @@ let load_once sources base_dir mode =
           make a Worker with `rana bundle --target workers`"
          name)
   | _ -> ());
-  (match ds.externs with
-  | x :: _ -> fail x.epos "E0999" "`extern`: wasm extensions are not supported by this prototype"
-  | [] -> ());
   phase "check program";
   { program; last_id = c.id_counter; ctors = Hashtbl.fold (fun k v l -> (k, v) :: l) c.ctor_infos [];
     warnings; report = List.rev c.report; tests = List.rev c.tests }
@@ -354,6 +362,7 @@ let session l =
   Rt.set_ctors l.ctors;
   let g = Compile.run l.program l.last_id Prims.find in
   phase "session";
+  Machine.globals := Hashtbl.fold (fun _ t l -> t :: l) g [];
   Hashtbl.find g
 
 type outcome = Shown of string | Ran (* an Eff entry: its output has been written *)
@@ -384,7 +393,7 @@ let run_tests l =
         match Machine.force x with Text s -> failed (Diag.escape s) | _ -> failed "")
       | _ -> failed ""
       | exception Diag.Runtime (code, msg) -> failed ~crashed:true (Diag.render_runtime code msg)
-      | exception Stack_overflow -> failed ~crashed:true (Diag.render_runtime "R0016" recursion_limit)
+      | exception (Stack_overflow | Machine.Too_deep | Machine.Need _ | Machine.Need_call _) -> failed ~crashed:true (Diag.render_runtime "R0016" recursion_limit)
       | exception Out_of_memory -> failed ~crashed:true (Diag.render_runtime "R0001" "out of memory"))
     l.tests
 
