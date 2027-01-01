@@ -2,6 +2,8 @@
    program's arguments and the memory limit. One program runs at a time. *)
 open Value
 
+let recursion_limit = "the call stack overflowed (recursion is too deep)"
+
 (* Io.exit: leaves the program with this exit code *)
 exception Exit_code of int
 

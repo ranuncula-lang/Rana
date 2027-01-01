@@ -1,5 +1,5 @@
 (* A program whose entry is the handler of a server, `Request -> Eff {..} Response`: one request and its response. What
-   listens and gives the requests is the host's part (host/serve.ml). *)
+   listens and gives the requests is the host's part (host/serve.ml, workers/main.ml). *)
 open Value
 
 type request = { meth : string; url : string; headers : (string * string) list; body : string }
@@ -44,14 +44,9 @@ let outcome f =
   | exception Rt.Entry_failed m -> Error ("failed: " ^ m)
   | exception Diag.Runtime (code, msg) -> failed code msg
   | exception Rt.Exit_code n -> failed "R0012" (Printf.sprintf "Io.exit %d cannot end a request" n)
-  | exception (Stack_overflow | Eval.Too_deep | Eval.Need _ | Eval.Need_call _) -> failed "R0016" Driver.recursion_limit
+  | exception (Stack_overflow | Eval.Too_deep | Eval.Need _ | Eval.Need_call _) -> failed "R0016" Rt.recursion_limit
   | exception Out_of_memory -> failed "R0001" "out of memory"
 
-(* the handler of a program loaded with the mode Serve, compiled. The top-level values that requests have computed are
-   kept *)
-let handler (l : Driver.loaded) =
-  let entry = match l.program.entry with Some (key, _) -> key | None -> Diag.internal "no entry" in
-  let entry = Driver.session l entry in
-  fun request ->
-    outcome (fun () ->
-        Eval.run_eff (done_ (Eval.apply (Eval.force entry) [| done_ (request_value request) |])) Io_base)
+(* one request to the handler of a program. The top-level values that requests have computed are kept *)
+let handle entry request =
+  outcome (fun () -> Eval.run_eff (done_ (Eval.apply (Eval.force entry) [| done_ (request_value request) |])) Io_base)

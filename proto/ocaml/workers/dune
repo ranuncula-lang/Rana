@@ -1,0 +1,6 @@
+; the program of a Cloudflare Worker that `rana bundle` makes (see ../build-wasm.sh)
+(executable
+ (name main)
+ (enabled_if (= %{env:RANA_VENDOR=no} yes))
+ (libraries rana rana_js js_of_ocaml)
+ (modes byte))

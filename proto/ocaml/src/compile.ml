@@ -57,9 +57,8 @@ let full name args =
   | Prim (p, _) -> p.parity = List.length args && (p.strict_args <> 0 || p.op = Strict)
   | _ -> false
 
-(* the globals of a program *)
-let run (prog : Core.program) last_id : (string, V.thunk) Hashtbl.t =
-  let opt = Opt.create prog last_id in
+(* the globals named keys; body gives the simplified code of one *)
+let translate keys body : (string, V.thunk) Hashtbl.t =
   let globals = Hashtbl.create 4096 in
   let array f l = Array.of_list (List.map f l) in
   let rec expr (c : Core.t) sc : V.code =
@@ -126,9 +125,11 @@ let run (prog : Core.program) last_id : (string, V.thunk) Hashtbl.t =
       Call_prim (p, Array.of_list (List.rev codes))
     | _ -> Diag.internal name
   in
-  List.iter (fun (k, _) -> Hashtbl.replace globals k (V.done_ V.Blackhole)) prog.defs;
-  List.iter
-    (fun (k, _) ->
-      (Hashtbl.find globals k).V.v <- Delay (Deferred (lazy (expr (Opt.optimize opt k) top)), V.nil_env))
-    prog.defs;
+  List.iter (fun k -> Hashtbl.replace globals k (V.done_ V.Blackhole)) keys;
+  List.iter (fun k -> (Hashtbl.find globals k).V.v <- Delay (Deferred (lazy (expr (body k) top)), V.nil_env)) keys;
   globals
+
+(* the globals of a program *)
+let run (prog : Core.program) last_id =
+  let opt = Opt.create prog last_id in
+  translate (List.map fst prog.defs) (Opt.optimize opt)

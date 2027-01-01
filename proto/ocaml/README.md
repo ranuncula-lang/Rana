@@ -6,8 +6,8 @@ decision to move has been made. The main implementation is the Scala one; this i
 It has the parser, the type checker, the optimizer, the lazy evaluator and the built-ins that the tests need.
 `Regex` runs in plain OCaml (`src/rx.ml`). `extern` runs on wasmi in `dist/rana` (`build-native.sh`), on
 the WebAssembly of Node.js in the Node.js version, and on the reference interpreter of WebAssembly, which is slow, in the
-WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `bundle` is
-missing; `serve` needs sockets and processes, so the WASM versions do not have it.
+WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705).
+`serve` and `bundle` need sockets, processes or the files beside `dist/rana`, so the WASM versions do not have them.
 
 `Http.send` of `dist/rana` is `host/http_client.ml` (HTTP/1.1, a connection for each request) with rustls
 (AWS-LC) for https; the certificates are those of the system, or of `SSL_CERT_FILE`. On Node.js it is `fetch`, in a worker
@@ -30,22 +30,38 @@ network; each request is evaluated in a child process, forked after the program 
 
 - At most 32 requests are evaluated at once, or 8 for each processor (256 at the most); others wait, up to `--timeout`.
   A child that answered is used again with the top-level values it has computed; one that failed or took too long ends.
-- `--max-memory` is the limit of each child, not of all of them together.
+- **`--max-memory` is the limit of each child process, not of the server.** All children together may take the number of
+  children times as much: with the 32 children and the 1 GB of the defaults, up to 32 GB. There is no limit for all of
+  them. On a small machine give a lower `--max-memory`, or limit the whole service from outside (a container, systemd's
+  `MemoryMax`).
 - A request that is not proper HTTP/1.1 gets 400 (a line that ends with LF alone, no `Host`, two lengths), or 431 when its
   headers are over 256 kB. At most 600 connections are open at once. A client that takes nothing of its response for 30
   seconds loses the connection.
+
+`rana bundle --target workers` (`host/bundle_files.ml`) writes the folder of a Cloudflare Worker, with the options of the
+Scala version. `program.bin` is the checked and optimized program with what it uses of the prelude (`src/bundle.ml`), so
+the Worker has neither the checker nor the prelude: `workers/main.ml` reads it, `workers/host.mjs` is the part in JavaScript.
+
+- Nothing may block in a Worker. `Http.send` leaves the evaluator with its continuation (`Machine.Waiting`), and
+  `Machine.resume` goes on when `fetch` has the response; other requests are evaluated in between.
+- The files that are the same in every Worker come from `dist/lib/workers` (`build-wasm.sh`; `../lib/workers` from the
+  folder of `rana` comes first). They must be built from the same sources as `rana`; if not, that is E0812.
+- After a stack overflow of the engine, the next request starts with the program read again.
+- `dune build` alone cannot make them, and `dist/rana` has `bundle` only once `build-wasm.sh` has run.
 
 - `src/`: the implementation, without dependencies. `prelude.rana` is a copy of the one of the Scala version.
 - `bin/main.ml`: the native program without `extern` and https. `native/`: the one with them, `dist/rana`; `rust/` is the
   static library that it links, with wasmi and rustls. `native/mem.c` is a `memcpy` for musl on x86-64, whose own made
   programs with many short texts take twice the time. `experiments/extern/js`: the one for Node.js. `wasi/main.ml`: the one for WASI.
+  `workers/`: the one in a Cloudflare Worker. `js/`: what it shares with the one for Node.js.
 - `test/compare.py`: runs all of `tests/` with the Scala version and this one, and compares exit code and output;
   `test/lsp_compare.py` compares the answers of `rana lsp`.
 - `test/http.py`: `Http.send` against servers it starts: forms of responses, the time limit, good and bad certificates, proxies.
 - `test/serve.py`: `rana serve`: the forms of HTTP/1.1, and its processes.
+- `test/workers.py`: a Worker in `wrangler dev` gives the answers of `rana serve`. Nothing is deployed.
 - `THIRD-PARTY-NOTICES.txt`: the licenses of what `dist/rana` contains.
 - `test/suites.py`: what CI runs (`.github/workflows/ocaml.yml`, beside the CI of the Scala version; no release depends on
-  it): the test scripts of the Scala version and the cases, on the native version, Node.js 24 and wasmtime 52. What is
+  it): the test scripts of the Scala version and the cases, on the native version (x86-64 and Arm), Node.js 24, wasmtime 52 and `wrangler dev`. What is
   not done yet, or differs by decision, is in `test/known-failures.txt`, with the reason; only other failures make it fail.
 
 ## Build
@@ -114,7 +130,7 @@ They are built only with `RANA_VENDOR=yes RANA_ROOT=$PWD`, after `experiments/fe
 - `experiments/workers/`: a Cloudflare Worker that answers each request with the output of `app.rana` (`build.sh`, then
   `npx wrangler@4 dev` in `dist/workers`). `host.mjs` says how the loader of wasm_of_ocaml is made to take the module
   that the host compiled. Tried with `wrangler dev` only.
-- `experiments/workers-http/`: a Worker whose handler calls `Http.send`, with two ways to wait for `fetch` where nothing may
+- `experiments/workers-http/`: the trial before `rana bundle`, which took the second way: a Worker whose handler calls `Http.send`, with two ways to wait for `fetch` where nothing may
   block: JSPI (the engine suspends the stack of wasm), and `Machine.Waiting` (the evaluator gives its continuation, and
   `Machine.resume` goes on with it). `build.sh`, then `test.sh`, which runs both in `wrangler dev`.
 - `experiments/tls/`: an HTTPS request with ocaml-tls 2.1.5, linked statically (`build.sh`). It needs GMP (through Zarith).

@@ -622,7 +622,7 @@ let main args =
     try
       let l = Driver.load sources base Serve in
       List.iter (fun w -> errln (Diag.render_warn w)) l.warnings;
-      Server.handler l
+      Server.handle (Driver.entry l)
     with Diag.Error e ->
       List.iter (fun w -> errln (Diag.render_warn w)) e.warnings;
       errln (Diag.render_err e);

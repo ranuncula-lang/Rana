@@ -21,4 +21,5 @@ let main () =
   Platform.run_program := Process.run;
   Platform.http_send := Http_client.send;
   Cli.serve := Serve.main;
+  Cli.bundle := Bundle_files.main;
   Cli.main ()

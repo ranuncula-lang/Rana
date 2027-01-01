@@ -69,10 +69,12 @@ let scan b =
 (* ---- modules ---- *)
 type t = { info : info; make : wasi option -> inst; mutable kept : inst option; mutable wasi : wasi }
 
+let make info make = { info; make; kept = None; wasi = { argv = []; env = []; out = ignore; err = ignore } }
+
 let load bytes =
   match !engine with
   | None -> raise (Bad "this version of Rana has no wasm engine")
-  | Some e -> { info = scan bytes; make = e bytes; kept = None; wasi = { argv = []; env = []; out = ignore; err = ignore } }
+  | Some e -> let info = scan bytes in make info (e bytes)
 
 let has m f = List.mem_assoc f m.info.exports
 

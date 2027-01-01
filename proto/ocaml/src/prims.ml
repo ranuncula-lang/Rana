@@ -238,6 +238,7 @@ let unit_ () = !Rt.unit
 
 let glob pat =
   match
+    if !Platform.bare <> None then Error pat else
     Path_fns.glob pat ~list_dir:Platform.glob_names ~is_dir:Platform.is_dir ~is_link:!Platform.lstat_link
       ~exists:Platform.exists
   with
@@ -724,7 +725,7 @@ and call_io op a =
   | Io_exists_is -> bool (Platform.exists (txt a.(0)))
   | Io_file_is -> bool (Platform.is_file (txt a.(0)))
   | Io_dir_is -> bool (Platform.is_dir (txt a.(0)))
-  | Io_current_dir -> text (Cp.decode_lossy (Sys.getcwd ()))
+  | Io_current_dir -> text (Cp.decode_lossy (Platform.current_dir ()))
   | Test_run_io -> run_io a.(0) a.(1)
   | _ -> call_file op (txt a.(0)) a
 

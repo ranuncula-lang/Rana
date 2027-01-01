@@ -7,3 +7,12 @@
 (rule
  (with-stdout-to prelude_source.ml
   (progn (echo "let text = {prelude|") (cat prelude.rana) (echo "|prelude}\n"))))
+
+; changes with the types that `rana bundle` writes for the program of Workers (bundle.ml)
+(rule
+ (targets bundle_id.ml)
+ (deps bundle.ml core.ml value.ml source.ml extern.ml wasm_host.ml compile.ml prims.ml prelude.rana)
+ (action
+  (with-stdout-to
+   bundle_id.ml
+   (system "printf 'let text = \"rana bundle %s\\\\n\"\\n' \"$(cat %{deps} | cksum)\""))))

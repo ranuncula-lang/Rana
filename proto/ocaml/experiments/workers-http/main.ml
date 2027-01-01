@@ -36,7 +36,7 @@ let send_jspi meth url headers body =
 
 let load source fetch =
   let handler =
-    try Server.handler (Driver.load [ ("app.rana", Js.to_string source) ] "." Serve)
+    try Server.handle (Driver.entry (Driver.load [ ("app.rana", Js.to_string source) ] "." Serve))
     with Diag.Error e -> failwith (Diag.render_err e)
   in
   let request meth url headers body = { Server.meth = Js.to_string meth; url = Js.to_string url; headers = pairs headers; body = of_bytes body } in

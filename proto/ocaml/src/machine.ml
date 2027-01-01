@@ -141,6 +141,7 @@ exception Waiting of thunk array * k
 let waits = ref false
 
 let globals : thunk list ref = ref []
+let set_globals table = globals := Hashtbl.fold (fun _ t l -> t :: l) table []
 let next_count = ref 0
 let counts = ref 0
 
@@ -482,8 +483,11 @@ and eff_ret t k =
   | K_eff_base (_, k) -> force_k t k
   | _ -> internal k "a computation finished at a frame of a value"
 
+(* the state that a run which did not end in an orderly way may have left *)
+let reset () = nested := 0; calls := []; replay := []; outer := []; caller := Base
+
 (* go on after Waiting: v is what the operation gives *)
-let resume k v = nested := 0; calls := []; replay := []; eff_ret { v; m = 0 } k
+let resume k v = reset (); eff_ret { v; m = 0 } k
 
 let () =
   run_thunk := force_k;

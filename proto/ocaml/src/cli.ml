@@ -1,10 +1,10 @@
-(* The command line, as in rana.Main of the Scala implementation; `bundle` is missing.
+(* The command line, as in rana.Main of the Scala implementation.
    `rana cases DIR [PREFIX]` runs test cases, `rana fmt-cases FILE...` checks the formatter.
    Exit codes: 1 for failed tests, 2 for errors before evaluation, 3 for runtime failures, n for `Io.exit n`. *)
 
 let usage =
   "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]\n       rana fmt \
-   [--check] [FILE...]\n       rana doc [--prelude] [--with-private] [FILE...]\n       rana serve [OPTION...] [FILE | DIR]\n       rana repl\n       rana lsp\n       rana cases DIR [PREFIX]\n       rana --version"
+   [--check] [FILE...]\n       rana doc [--prelude] [--with-private] [FILE...]\n       rana serve [OPTION...] [FILE | DIR]\n       rana bundle --target workers [OPTION...] [FILE | DIR]\n       rana repl\n       rana lsp\n       rana cases DIR [PREFIX]\n       rana --version"
 
 (* a failed write is not an error that a program can handle *)
 let write stream chan s =
@@ -238,6 +238,9 @@ let doc args =
 let serve : (string list -> unit) ref =
   ref (fun _ -> cli_error ~usage "E0801" "this version of Rana has no `serve`: it needs the native one")
 
+let bundle : (string list -> unit) ref =
+  ref (fun _ -> cli_error ~usage "E0801" "this version of Rana has no `bundle`: it needs the native one")
+
 let main () =
   set_io ();
   Driver.phases := Sys.getenv_opt "RANA_PHASES" <> None;
@@ -261,7 +264,7 @@ let main () =
       Repl.interactive ()
     | "lsp" :: args -> exit (Lsp.main ~write:print args)
     | "serve" :: args -> !serve args
-    | "bundle" :: _ -> cli_error ~usage "E0801" "this version of Rana has no `bundle` yet"
+    | "bundle" :: args -> !bundle args
     | args -> command args
   with Rt.Output_failed (stream, m) ->
     (* the reader of a pipe may leave; that is not worth a message *)

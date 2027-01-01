@@ -10,7 +10,7 @@ let nesting_limit =
   "implementation limit: the expression is nested too deeply to check (split deeply nested parentheses, long `|>` \
    chains or `do` blocks, or `case` with many arms)"
 
-let recursion_limit = "the call stack overflowed (recursion is too deep)"
+let recursion_limit = Rt.recursion_limit
 let sf = Printf.sprintf
 let err ?related p code msg = Diag.fail ?related Diag.Syntax code msg (Some p)
 
@@ -400,8 +400,11 @@ let session l =
   Rt.set_ctors l.ctors;
   let g = Compile.run l.program l.last_id in
   phase "session";
-  Machine.globals := Hashtbl.fold (fun _ t l -> t :: l) g [];
+  Machine.set_globals g;
   Hashtbl.find g
+
+(* the handler of a program loaded with the mode Serve *)
+let entry l = match l.program.entry with Some (key, _) -> session l key | None -> Diag.internal "no entry"
 
 type outcome = Shown of string | Ran (* an Eff entry: its output has been written *)
 

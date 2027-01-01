@@ -36,7 +36,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: proto/ocaml/vendor
-          key: ocaml-vendor-${{ runner.arch }}-${{ hashFiles('proto/ocaml/experiments/fetch.sh', 'proto/ocaml/experiments/wasmi/Cargo.toml', 'proto/ocaml/build-native.sh') }}
+          key: ocaml-vendor-${{ runner.arch }}-${{ hashFiles('proto/ocaml/experiments/fetch.sh', 'proto/ocaml/rust/**', 'proto/ocaml/native/musl.sh', 'proto/ocaml/build-native.sh') }}
       - name: Install Binaryen
         run: |
           curl -fsSLO https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-linux.tar.gz
@@ -73,6 +73,55 @@ jobs:
       - name: Command line, adversarial
         if: success() || failure()
         run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cli adversarial
+      - uses: actions/setup-node@v4
+        if: success() || failure()
+        with:
+          node-version: 24
+      - name: Cloudflare Workers (wrangler dev)
+        if: success() || failure()
+        run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana workers
+
+  # The same on Arm, where everything of the native version is built again. The files for Workers are the same everywhere
+  native-arm:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    env:
+      OPAMYES: "true"
+      OPAMNODEPEXTS: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 5.4.1
+      - uses: actions/cache@v4
+        with:
+          path: _opam
+          key: ocaml-5.4.1-packages-native-1-${{ runner.arch }}
+      - uses: actions/cache@v4
+        with:
+          path: proto/ocaml/vendor
+          key: ocaml-vendor-${{ runner.arch }}-${{ hashFiles('proto/ocaml/rust/**', 'proto/ocaml/native/musl.sh', 'proto/ocaml/build-native.sh') }}
+      - name: Install OCaml packages
+        run: opam install dune.3.25.0
+      - name: Native version
+        run: opam exec -- proto/ocaml/build-native.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: ocaml-rana
+      - run: tar xf ocaml-rana.tar -C proto/ocaml dist/lib
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install OCaml for the harnesses
+        run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib
+      - name: Cases, programs, WASI, platform, JSON
+        run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cases lazy programs wasi platform json
+      - name: Command line, adversarial
+        if: success() || failure()
+        run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cli adversarial
+      - name: Cloudflare Workers (wrangler dev)
+        if: success() || failure()
+        run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana workers
 
   # every case gives the same as with the native version, which the job above compares with the expected results
   wasm:

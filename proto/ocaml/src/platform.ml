@@ -23,9 +23,13 @@ let random_bytes : (int -> string) ref =
       let st = Random.State.make_self_init () in
       String.init n (fun _ -> Char.chr (Random.State.int st 256)))
 
-let exists p = Sys.file_exists p
-let is_dir p = try Sys.is_directory p with Sys_error _ -> false
-let is_file p = try Sys.is_regular_file p with Sys_error _ -> false
+(* the name of a host without files and processes, for the message of what needs them *)
+let bare : string option ref = ref None
+
+let exists p = !bare = None && Sys.file_exists p
+let is_dir p = !bare = None && (try Sys.is_directory p with Sys_error _ -> false)
+let is_file p = !bare = None && (try Sys.is_regular_file p with Sys_error _ -> false)
+let current_dir () = if !bare = None then Sys.getcwd () else "/"
 let valid s = Cp.check_utf8 s = Ok ()
 
 (* the reason in a Sys_error, whose text is "PATH: REASON" *)
@@ -38,7 +42,7 @@ let of_sys_error path msg =
   else Other (if String.starts_with ~prefix:path msg then msg else path ^ ": " ^ msg)
 
 let attempt path f =
-  match f () with
+  match Option.iter (fun host -> fail (path ^ ": not available in " ^ host)) !bare; f () with
   | x -> Ok x
   | exception Sys_error m -> Error (of_sys_error path m)
   | exception Sys_err e -> Error e
@@ -82,7 +86,7 @@ let real_path_of path =
 (* whether standard input has something to read, or ends, within a number of seconds *)
 let wait_input : (float -> bool) ref = ref (fun _ -> false)
 let environment : (unit -> string array) ref = ref (fun () -> [||])
-let getenv n = match Sys.getenv_opt n with Some v when valid v -> Some v | _ -> None
+let getenv n = match if !bare = None then Sys.getenv_opt n else None with Some v when valid v -> Some v | _ -> None
 let dir_of path = Filename.dirname path
 let join dir rel = if Filename.is_relative rel then Filename.concat dir rel else rel
 

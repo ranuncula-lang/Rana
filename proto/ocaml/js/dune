@@ -1,0 +1,5 @@
+; what the programs for JavaScript hosts share: Node.js (experiments/extern/js) and Cloudflare Workers (workers)
+(library
+ (name rana_js)
+ (enabled_if (= %{env:RANA_VENDOR=no} yes))
+ (libraries rana js_of_ocaml))
