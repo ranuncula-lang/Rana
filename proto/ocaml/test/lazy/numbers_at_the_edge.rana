@@ -1,0 +1,13 @@
+;; expect: [[1073741823 1073741824 1073741825] [4611686018427387903 4611686018427387904 4611686018427387905] [-4611686018427387904 -4611686018427387905 -4611686018427387906] [0 85070591732918141055018500062500000000]]
+;; a loop whose arguments leave the range of machine integers (30, 31, 62 and 63 bits), and division by zero
+project { entry: Main.main, },
+
+Main: {
+  up: Num -> Num -> Num -> List Num,
+  up: \k n d. case k | 0 -> [] | _ -> Cons n (up (- k 1) (+ n d) d),
+  div: Num -> Num -> Num -> Num,
+  div: \k n r. case k | 0 -> r | _ -> div (- k 1) n (+ (/ n (- k k)) (mod n 0)),
+  sq: Num -> Num -> Num,
+  sq: \k n. case k | 0 -> n | _ -> sq (- k 1) (* n n),
+  main: [(up 3 1073741823 1) (up 3 4611686018427387903 1) (up 3 (- 0 4611686018427387904) (- 0 1)) [(div 2 5 1) (sq 2 3037000500)]],
+},

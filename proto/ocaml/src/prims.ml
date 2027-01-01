@@ -302,6 +302,24 @@ let n2 f a = let x = num a.(0) in f x (num a.(1))
 let cmp a = let x = num a.(0) in Num.compare x (num a.(1))
 let text_cmp a = let x = txt a.(0) in String.compare x (txt a.(1))
 
+(* The numbers from a.(0) up to a.(1), or to the one before it (less = 1). Up to 32 elements are made at once: making
+   them cannot fail, and it costs less than a thunk for the rest of the list after each. f is the built-in itself *)
+let range_from f less a =
+  let x = num a.(0) and stop = num a.(1) in
+  match (x, stop) with
+  | Int lo, Int stop when lo < max_int - 32 ->
+    let last = stop - less in (* an Int is never min_int *)
+    if lo > last then !Rt.nil
+    else begin
+      let hi = min last (lo + 31) in
+      let l = ref { v = !Rt.nil; m = 0 } in
+      if hi < last then l := Coll.app2 f { v = Int (hi + 1); m = 0 } a.(1);
+      for i = hi downto lo + 1 do l := { v = Rt.cons { v = Int i; m = 0 } !l; m = 0 } done;
+      Rt.cons a.(0) !l
+    end
+  | _ ->
+    if Num.compare x stop > -less then !Rt.nil else Rt.cons a.(0) (Coll.app2 f { v = Num.add x Num.one; m = 0 } a.(1))
+
 let rec unique c seen l =
   match force l with
   | Con (_, [| h; t |]) ->
@@ -315,7 +333,7 @@ let rec unique c seen l =
 let rec need t r =
   match t.v with
   | Ind (u, _) -> need u r
-  | Delay _ | Blackhole -> Tail_need (t, r)
+  | Delay _ | Later _ | Blackhole -> Tail_need (t, r)
   | v -> resume r v
 
 and resume r v =
@@ -385,14 +403,8 @@ let rec call op a =
   | Eff_add_io -> Tail_force a.(0)
   | All_io -> Io_all a.(0)
   | Eff_run -> Tail_run a.(0)
-  | List_range ->
-    let x = num a.(0) in
-    if Num.compare x (num a.(1)) > 0 then !Rt.nil
-    else Rt.cons a.(0) (Coll.app2 range { v = Num.add x Num.one; m = 0 } a.(1))
-  | List_range_until ->
-    let x = num a.(0) in
-    if Num.compare x (num a.(1)) >= 0 then !Rt.nil
-    else Rt.cons a.(0) (Coll.app2 range_until { v = Num.add x Num.one; m = 0 } a.(1))
+  | List_range -> range_from range 0 a
+  | List_range_until -> range_from range_until 1 a
   | List_map -> (
     match force a.(1) with
     | Con (_, [| h; t |]) -> Rt.cons (Coll.app1 a.(0) h) (Coll.app2 list_map a.(0) t)

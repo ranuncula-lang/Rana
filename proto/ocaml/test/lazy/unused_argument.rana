@@ -1,0 +1,16 @@
+;; out: [1 1 1 1]
+;; an argument that is not used is not evaluated, be it an operation on numbers or a call that never ends
+project { entry: Main.main, },
+
+Main: {
+  bad: Num,
+  bad: Debug.trace "evaluated" 0,
+  ;; recursive, so that no implementation removes it by inlining
+  const: Num -> Num -> Num -> Num,
+  const: \n x y. case n | 0 -> x | _ -> const (- n 1) x y,
+  loop: Num -> Num,
+  loop: \n. loop (+ n 1),
+  use: Num -> List Num,
+  use: \b. [(const 2 1 (+ b 1)) (const 2 1 (* (- b 1) 2)) (const 2 1 (loop 0)) (const 2 1 (loop b))],
+  main: Io.println (inspect (use bad)),
+},

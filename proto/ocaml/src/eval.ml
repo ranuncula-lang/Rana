@@ -36,7 +36,7 @@ let replay : value list ref = ref []     (* those still to be given again *)
 let rec force t =
   match t.v with
   | Ind (u, _) -> force u
-  | Delay _ | Blackhole -> (
+  | Delay _ | Later _ | Blackhole -> (
     let n = !nested in
     if n > !max_nested then raise Too_deep;
     nested := n + 1;

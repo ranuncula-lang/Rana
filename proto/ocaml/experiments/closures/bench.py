@@ -6,7 +6,7 @@ import os, shlex, subprocess, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 rounds = int(sys.argv[1])
 hosts = [a.split("=", 1) for a in sys.argv[2:]]
-names = os.environ.get("ONLY", "start,fib,closure,list,text,map,sort,effect").split(",")
+names = os.environ.get("ONLY", "start,fib,text,map,sort,list,closure,effect").split(",")
 print(" " * 24 + "".join("%9s" % n for n in names))
 best = {}
 for i in range(rounds):

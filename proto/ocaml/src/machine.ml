@@ -12,9 +12,42 @@ let steps = ref 0
 let rec lookup e d i = if d = 0 then Array.unsafe_get e.vals i else lookup e.up (d - 1) i
 let rec deref t = match t.v with Ind (u, _) -> deref u | _ -> t
 
+let is_num_op = function
+  | Num_add | Num_sub | Num_mul | Num_eq_is | Num_lt_is | Num_gt_is | Num_le_is | Num_ge_is | Num_compare -> true
+  | _ -> false
+
+let num_op op x y =
+  match op with
+  | Num_add -> Num.add x y
+  | Num_sub -> Num.sub x y
+  | Num_mul -> Num.mul x y
+  | op ->
+    let c = Num.compare x y in
+    match op with
+    | Num_eq_is -> Rt.bool (c = 0)
+    | Num_lt_is -> Rt.bool (c < 0)
+    | Num_gt_is -> Rt.bool (c > 0)
+    | Num_le_is -> Rt.bool (c <= 0)
+    | Num_ge_is -> Rt.bool (c >= 0)
+    | _ -> Rt.order c
+
+(* The value of Num2_now, or Blackhole if an operand is not a small integer: the operation then stays lazy, so that what
+   is done ahead of need is one machine operation, which ends and cannot fail. Compile makes Num2_now only where the
+   operands are evaluated already; the match here is the one that the operation on numbers makes anyway *)
+let rec now c e =
+  match c with
+  | Ref (d, i) -> (deref (lookup e d i)).v
+  | Lit t -> t.v
+  | Num2_now (op, a, b) -> (
+    match now a e with
+    | Int _ as x -> ( match now b e with Int _ as y -> num_op op x y | _ -> Blackhole)
+    | _ -> Blackhole)
+  | _ -> Blackhole
+
 (* a thunk for code in an environment, without evaluating it *)
 let delay c e =
   match c with
+  | Num2_now _ -> ( match now c e with Blackhole -> { v = Delay (c, e); m = 0 } | v -> { v; m = 0 })
   | Ref (d, i) -> lookup e d i
   | Glob (_, t) | Lit t -> t
   | Lam (n, b) -> { v = Clo (n, b, e, no_args); m = 0 }
@@ -38,7 +71,8 @@ let rec fail k e =
   | K_update (t, d, k) -> t.v <- d; fail k e
   | K_apply (_, k) | K_args (_, _, k) | K_prim (_, _, _, k) | K_switch (_, _, _, _, _, k) | K_if_lit (_, _, _, _, k)
   | K_select (_, _, k) | K_exec k | K_arm k | K_arm_wrap k | K_then (_, k) | K_handle (_, k) | K_all (_, _, k)
-  | K_eff_base (_, k) | K_rest (_, k) | K_again (_, _, _, k) -> fail k e
+  | K_eff_base (_, k) | K_rest (_, k) | K_num1 (_, _, _, k) | K_num2 (_, _, k)
+  | K_strict (_, _, _, _, _, k) | K_seq (_, _, k) | K_again (_, _, _, k) -> fail k e
 
 let error k code msg = fail k (Diag.Runtime (code, msg))
 let internal k msg = error k "R0999" ("internal error: " ^ msg)
@@ -51,6 +85,10 @@ let reparent f k =
   | K_apply (a, _) -> K_apply (a, k)
   | K_args (a, e, _) -> K_args (a, e, k)
   | K_prim (p, a, i, _) -> K_prim (p, a, i, k)
+  | K_num1 (op, b, e, _) -> K_num1 (op, b, e, k)
+  | K_num2 (op, v, _) -> K_num2 (op, v, k)
+  | K_strict (p, c, e, a, i, _) -> K_strict (p, c, e, a, i, k)
+  | K_seq (c, e, _) -> K_seq (c, e, k)
   | K_rest (r, _) -> K_rest (r, k)
   | K_again (s, l, b, _) -> K_again (s, l, b, k)
   | K_switch (t, n, a, b, e, _) -> K_switch (t, n, a, b, e, k)
@@ -70,8 +108,8 @@ let below = function
   | Base -> Base
   | K_update (_, _, k) | K_apply (_, k) | K_args (_, _, k) | K_prim (_, _, _, k) | K_switch (_, _, _, _, _, k)
   | K_if_lit (_, _, _, _, k) | K_select (_, _, k) | K_exec k | K_arm k | K_arm_wrap k | K_then (_, k)
-  | K_handle (_, k) | K_all (_, _, k) | K_eff_base (_, k) | K_rest (_, k)
-  | K_again (_, _, _, k) -> k
+  | K_handle (_, k) | K_all (_, _, k) | K_eff_base (_, k) | K_rest (_, k) | K_num1 (_, _, _, k)
+  | K_num2 (_, _, k) | K_strict (_, _, _, _, _, k) | K_seq (_, _, k) | K_again (_, _, _, k) -> k
 
 let rec index_of key keys i =
   if i = Array.length keys then -1 else if String.equal keys.(i) key then i else index_of key keys (i + 1)
@@ -91,21 +129,6 @@ let find_handler key k =
 
 let rec eff_base = function Base -> None | K_eff_base (b, _) -> Some b | k -> eff_base (below k)
 
-let num_op op x y =
-  match op with
-  | Num_add -> Num.add x y
-  | Num_sub -> Num.sub x y
-  | Num_mul -> Num.mul x y
-  | op ->
-    let c = Num.compare x y in
-    match op with
-    | Num_eq_is -> Rt.bool (c = 0)
-    | Num_lt_is -> Rt.bool (c < 0)
-    | Num_gt_is -> Rt.bool (c > 0)
-    | Num_le_is -> Rt.bool (c <= 0)
-    | Num_ge_is -> Rt.bool (c >= 0)
-    | _ -> Rt.order c
-
 let resume_prim = { name = "resume"; parity = 2; strict_args = 0; op = Resume }
 
 (* ---- the memory limit without the help of the host: see Live. A count is made when the program has done as many
@@ -115,13 +138,26 @@ let globals : thunk list ref = ref []
 let next_count = ref 0
 let counts = ref 0
 
+let min_gap = 0x80000
+let last_bytes = ref 0.
+let last_steps = ref 0
+
 let check_memory v e k =
   if not !count_live then Rt.check_memory ()
   else if !Rt.max_memory > 0. && (!steps >= !next_count || !steps < !next_count - 0x10000000) then begin
     incr counts;
-    match Live.count ~limit:!Rt.max_memory ~globals:!globals (k :: !outer) e v with
+    match Live.count ~max_bytes:!Rt.max_memory ~globals:!globals (k :: !outer) e v with
     | None -> Rt.out_of_memory ()
-    | Some _ -> next_count := !steps + max 0x80000 !Live.thunks
+    | Some bytes ->
+      (* The next count is after as many steps as this one visited thunks, so that counting stays a fixed part of the
+         time; but sooner (after a quarter of them at least) if
+         the limit would be reached before, going by how fast the heap grew since the last count *)
+      let grown = bytes -. !last_bytes and ran = float_of_int (!steps - !last_steps) in
+      let until = if grown <= 0. || ran <= 0. then infinity else (!Rt.max_memory -. bytes) /. grown *. ran *. 1.02 in
+      let usual = max min_gap !Live.thunks in
+      next_count := !steps + (if until < float_of_int usual then max (usual / 4) (int_of_float until) else usual);
+      last_bytes := bytes;
+      last_steps := !steps
   end
 
 let rec eval c e k =
@@ -157,6 +193,14 @@ and eval_code c e k =
         | c -> delay c env)
     done;
     eval_code body env k
+  | Num2 (op, a, b) | Num2_now (op, a, b) -> num_first op a b e k
+  | Call_prim (p, codes) -> strict_from p codes e (Array.make (Array.length codes) Rt.unit_th) 0 k
+  | Seq (a, b) -> (
+    match a with
+    | Ref (d, i) -> (
+      let t = deref (lookup e d i) in
+      match t.v with Delay _ | Later _ | Blackhole -> force_k t (K_seq (b, e, k)) | _ -> eval b e k)
+    | _ -> eval a e (K_seq (b, e, k)))
   | Mk_con (info, args) -> ret (Con (info, delay_all args e)) k
   | Mk_handle (comp, keys, fns, wraps, pure, pure_wrap) ->
     let pure = match pure with None -> None | Some c -> Some (delay c e) in
@@ -165,11 +209,48 @@ and eval_code c e k =
     match s with
     | Ref (d, i) -> (
       match (deref (lookup e d i)).v with
-      | (Delay _ | Blackhole) -> eval_code s e (K_select (arms, e, k))
+      | (Delay _ | Later _ | Blackhole) -> eval_code s e (K_select (arms, e, k))
       | v -> select v arms e k)
     | _ -> eval_code s e (K_select (arms, e, k)))
   | No_match where -> error k "R0001" ("no arm of `case` matched the value (" ^ where ^ ")")
   | Deferred l -> ( match Lazy.force l with c -> eval_code c e k | exception x -> fail k x)
+
+and num_first op a b e k =
+  match a with
+  | Ref (d, i) -> (
+    let t = deref (lookup e d i) in
+    match t.v with Delay _ | Later _ | Blackhole -> force_k t (K_num1 (op, b, e, k)) | v -> num_second op v b e k)
+  | Lit { v; _ } -> num_second op v b e k
+  | _ -> eval a e (K_num1 (op, b, e, k))
+
+and num_second op x b e k =
+  match b with
+  | Ref (d, i) -> (
+    let t = deref (lookup e d i) in
+    match t.v with Delay _ | Later _ | Blackhole -> force_k t (K_num2 (op, x, k)) | v -> num_ret op x v k)
+  | Lit { v; _ } -> num_ret op x v k
+  | _ -> eval b e (K_num2 (op, x, k))
+
+and num_ret op x y k = match num_op op x y with v -> ret v k | exception x -> fail k x
+
+(* the arguments of a built-in from position i, then the call *)
+and strict_from p codes e args i k =
+  if i >= Array.length args then prim_from p args i k
+  else
+    let c = Array.unsafe_get codes i in
+    if p.strict_args land (1 lsl i) = 0 then begin
+      args.(i) <- delay c e;
+      strict_from p codes e args (i + 1) k
+    end
+    else
+      match c with
+      | Ref _ | Glob _ | Lit _ | Lam _ -> (
+        let t = deref (delay c e) in
+        args.(i) <- t;
+        match t.v with
+        | Delay _ | Later _ | Blackhole -> force_k t (K_strict (p, codes, e, args, i, k))
+        | _ -> strict_from p codes e args (i + 1) k)
+      | _ -> eval c e (K_strict (p, codes, e, args, i, k))
 
 (* m: the arguments the function still takes *)
 and app_known f m args e k =
@@ -201,8 +282,23 @@ and force_k t k =
     | _ ->
       t.v <- Blackhole;
       eval c e (K_update (t, d, k)))
+  | Later (f, args) as d ->
+    let k =
+      match k with
+      | K_update (u, _, _) -> t.v <- Ind (u, 0); k
+      | _ -> t.v <- Blackhole; K_update (t, d, k)
+    in
+    incr steps;
+    if !steps land 0xffff = 0 then
+      match check_memory (Tail_apply (Blackhole, args)) nil_env k with
+      | () -> call_later f args k
+      | exception x -> fail k x
+    else call_later f args k
   | Blackhole -> error k "R0004" "the value requires its own result to be computed (infinite loop)"
   | v -> ret v k
+
+and call_later f args k =
+  match f.v with Clo _ | Prim _ -> apply_k f.v args k | _ -> force_k f (K_apply (args, k))
 
 and ret v k =
   match k with
@@ -210,6 +306,10 @@ and ret v k =
   | K_args (args, e, k) -> apply_k v (delay_all args e) k
   | K_apply (args, k) -> apply_k v args k
   | K_prim (p, args, i, k) -> prim_from p args (i + 1) k
+  | K_num1 (op, b, e, k) -> num_second op v b e k
+  | K_num2 (op, x, k) -> num_ret op x v k
+  | K_strict (p, codes, e, args, i, k) -> args.(i) <- { v; m = 0 }; strict_from p codes e args (i + 1) k
+  | K_seq (b, e, k) -> eval b e k
   | K_rest (r, k) -> step (Go_on (r, v)) k
   | K_again (s, l, add, k) -> do_step s (if add then v :: l else l) k
   | K_select (arms, e, k) -> select v arms e k
@@ -269,7 +369,7 @@ and prim_from p args i k =
   else begin
     let t = deref args.(i) in
     args.(i) <- t;
-    match t.v with Delay _ | Blackhole -> force_k t (K_prim (p, args, i, k)) | _ -> prim_from p args (i + 1) k
+    match t.v with Delay _ | Later _ | Blackhole -> force_k t (K_prim (p, args, i, k)) | _ -> prim_from p args (i + 1) k
   end
 
 and prim_ret v k =

@@ -44,9 +44,18 @@ are data, taken apart by a `match`. A call through a closure goes through the ho
 the way back into the machine from a built-in (`Eval`), in built-ins that are rarely called, and in the checker. A new built-in gets a tag in `Value.op`, a line in
 `Prim_sigs.list` and an arm in `Prims`.
 
+`Compile` decides once, before the program runs, where no thunk is needed:
+- An argument that a built-in evaluates anyway is evaluated in place (`Num2`, `Call_prim`, `Seq`).
+- An addition, subtraction, multiplication or comparison whose operands have a value already, since the code before it
+  evaluated them, is worked out at once (`Num2_now`). It ends and cannot fail. If an operand turns out not to be a small
+  integer, it stays lazy. Divisions, calls and anything that could run long or fail always stay lazy.
+
+`test/lazy` checks that this changes no meaning (`rana cases test/lazy`): the tests of the Scala version do not notice
+if every operation on numbers in an argument is evaluated early.
+
 The memory limit (`RANA_MAX_MEMORY`) is 1 GB by default on every host; an endless recursion ends there with R0001.
 The WASM runtime does not report the size of the heap. For the limit the WASI version counts what the evaluator can
-reach (`src/live.ml`). It could not be much higher there: the heap of wasmtime ends at 4 GiB and its collector copies.
+reach (`src/live.ml`), more often when the limit is near. It could not be much higher there: the heap of wasmtime ends at 4 GiB and its collector copies.
 
 ## Experiments
 

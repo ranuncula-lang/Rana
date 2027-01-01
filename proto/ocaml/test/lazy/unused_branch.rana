@@ -1,0 +1,11 @@
+;; out: [0 5]
+;; an argument used in one arm only is not evaluated in the other
+project { entry: Main.main, },
+
+Main: {
+  bad: Num,
+  bad: Debug.trace "evaluated" 0,
+  pick: Num -> Num -> Num -> Num,
+  pick: \n x y. case n | 0 -> x | 1 -> y | _ -> pick (- n 2) (+ x 0) (+ y 0),
+  main: Io.println (inspect ([(pick 4 0 bad) (pick 5 bad 5)])),
+},

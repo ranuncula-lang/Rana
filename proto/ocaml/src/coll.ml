@@ -45,11 +45,9 @@ let ord c a b =
     | _ -> Diag.internal "compare did not return an Order")
 
 (* an unevaluated application of f to the arguments *)
-let app_codes = Array.init 4 (fun n -> App (Ref (0, 0), Array.init n (fun i -> Ref (0, i + 1))))
-let lazy_app f args =
-  { v = Delay (app_codes.(Array.length args), { vals = Array.append [| f |] args; up = nil_env }); m = 0 }
-let app1 f a = { v = Delay (app_codes.(1), { vals = [| f; a |]; up = nil_env }); m = 0 }
-let app2 f a b = { v = Delay (app_codes.(2), { vals = [| f; a; b |]; up = nil_env }); m = 0 }
+let lazy_app f args = { v = Later (f, args); m = 0 }
+let app1 f a = lazy_app f [| a |]
+let app2 f a b = lazy_app f [| a; b |]
 
 (* the value for a key that is already there: the new one, the old one, or f applied to new and old, or old and new *)
 type combine = New | Old | With of thunk | With_old of thunk

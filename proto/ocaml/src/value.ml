@@ -37,6 +37,7 @@ type value =
   | Io_all of thunk
   (* the states of a thunk that has no value yet *)
   | Delay of code * env
+  | Later of thunk * thunk array     (* an application, made by a built-in *)
   | Ind of thunk * int               (* the same value as another thunk; the number is a mark of strict-deep or 0 *)
   | Blackhole                        (* being evaluated *)
   (* what a built-in returns to continue the machine in tail position *)
@@ -142,6 +143,11 @@ and code =
   | Lam of int * code
   | Let of code array * code         (* bindings that see each other: a new frame holds them *)
   | App of code * code array
+  (* a built-in with all its arguments: those it evaluates before the call are evaluated without making a thunk *)
+  | Num2 of op * code * code         (* an operation on two numbers *)
+  | Num2_now of op * code * code     (* Num2 of values known to be there: worked out instead of making a thunk *)
+  | Call_prim of prim * code array
+  | Seq of code * code               (* `strict`: the first, then the second *)
   | Mk_con of ctor * code array
   | Switch of code * int * int * code * code (* scrutinee, tag, fields, match, otherwise *)
   | If_lit of code * value * code * code
@@ -157,6 +163,10 @@ and k =
   | K_apply of thunk array * k
   | K_args of code array * env * k
   | K_prim of prim * thunk array * int * k
+  | K_num1 of op * code * env * k    (* waits for the first number; then the second *)
+  | K_num2 of op * value * k
+  | K_strict of prim * code array * env * thunk array * int * k (* waits for argument i of Call_prim *)
+  | K_seq of code * env * k
   | K_rest of rest * k
   | K_again of step * value list * bool * k
     (* do the step again from its start; the results of its calls so far (reversed), and whether to add this one *)

@@ -1,120 +1,148 @@
 (* The size of what the evaluator can still reach, in bytes as the WASM versions lay it out: for hosts that do not tell
    how much of the heap is used. Each thunk carries the number of the last count, so a shared one is counted once. A
    value or an environment shared by several thunks is counted for each (but not what is in it), and what built-ins
-   hold in OCaml variables is not seen. *)
+   hold in OCaml variables is not seen.
+
+   The count runs when the heap is large, and the collector of wasmtime copies all of it, so the count allocates next to
+   nothing: it walks by recursion, and only what lies deeper than max_depth goes to a list. *)
 open Value
 
 exception Over
 
 let epoch = ref 0
 let thunks = ref 0
+let words = ref 0 (* counted so far, of 4 bytes: an int has 31 bits in WASM *)
+let limit = ref 0
+let max_depth = 100
+let pending : thunk list ref = ref []
 
-(* a block of n fields in the GC heap: header, length, tag *)
-let block n = 20 + (4 * n)
+let add n =
+  words := !words + n;
+  if !words > !limit then raise_notrace Over
 
-type work = T of thunk | E of env | K of k
+(* a block of n fields in the GC heap (with header, length and tag), and a text *)
+let block n = 5 + n
+let text s = 6 + (String.length s / 4)
 
-let count ~limit ~globals ks e v =
+let rec thunk d t =
+  if t.m <> !epoch then
+    if d >= max_depth then pending := t :: !pending
+    else begin
+      t.m <- !epoch;
+      incr thunks;
+      add (block 2);
+      value (d + 1) t.v
+    end
+
+and arr d a =
+  add (block (Array.length a));
+  for i = 0 to Array.length a - 1 do thunk d a.(i) done
+
+and env d e =
+  if Array.length e.vals > 0 then begin
+    add (block 2);
+    arr d e.vals;
+    env d e.up
+  end
+
+and value d v =
+  match v with
+  | Int _ | Blackhole -> ()
+  | Rat (a, b) -> add (block 2 + block (Array.length a.m) + block (Array.length b.m))
+  | Float _ -> add 6
+  | Text s | Regex s | Bytes s -> add (text s)
+  | Con (_, a) -> add (block 2); if Array.length a > 0 then arr d a
+  | Clo (_, _, e, a) -> add (block 4); arr d a; env d e
+  | Prim (_, a) | Io_op (_, a) | Io_act (_, a) -> add (block 2); arr d a
+  | Array a -> arr d a
+  | Seed _ -> add 30
+  | Tree t -> tree d t
+  | Delay (_, e) -> add (block 2); env d e
+  | Later (f, a) -> add (block 2); thunk d f; arr d a
+  | Ind (t, _) | Io_pure t | Io_all t | Tail_force t | Tail_run t -> add (block 2); thunk d t
+  | Tail_need (t, r) -> thunk d t; rest d r
+  | Io_then (a, b) -> add (block 2); thunk d a; thunk d b
+  | Io_handle (t, h) -> add (block 7); thunk d t; arr d h.fns
+  | Resumption r -> List.iter (frame d) r.frames
+  | Io_resume (r, t) -> thunk d t; List.iter (frame d) r.frames
+  | Tail_apply (v, a) -> value d v; arr d a
+  | Tail_call (v, a, r) -> value d v; arr d a; rest d r
+
+and list d = function [] -> () | t :: l -> add (block 2); thunk d t; list d l
+and texts = function [] -> () | s :: l -> add (block 2 + text s); texts l
+
+and rest d r =
+  add (block 4);
+  match r with
+  | Items (l, _, a) -> list d l; arr d a
+  | Join (t, l) -> thunk d t; texts l
+  | Join_item (t, l, u) -> thunk d t; thunk d u; texts l
+  | Join_end l -> texts l
+  | Filter (t, _) -> thunk d t
+  | Filter_item (a, _, b, c) | Fold_fn (a, b, c) -> thunk d a; thunk d b; thunk d c
+  | Fold (a, b) | Fold_item (a, b) -> thunk d a; thunk d b
+  | Length _ -> ()
+  | Reverse v -> value d v
+  | Redo (_, a) -> arr d a
+
+(* the nodes of a tree already counted in this count, by their key, are passed over *)
+and tree d t =
+  match t with
+  | Leaf -> ()
+  | Node (_, k, _, _, _) when k.m = !epoch -> ()
+  | Node (_, k, v, l, r) -> add (block 5); tree d l; tree d r; thunk d k; thunk d v
+
+and frame d f =
+  match f with
+  | Base -> ()
+  | K_update (t, v, _) -> add (block 3); thunk d t; value d v
+  | K_apply (a, _) -> add (block 2); arr d a
+  | K_args (_, e, _) | K_select (_, e, _) -> add (block 3); env d e
+  | K_prim (_, a, _, _) -> add (block 4); arr d a
+  | K_again (s, l, _, _) ->
+    add (block 5);
+    (match s with Call (_, a) -> arr d a | Go_on (r, v) -> value d v; rest d r);
+    List.iter (value d) l
+  | K_switch (_, _, _, _, e, _) | K_if_lit (_, _, _, e, _) -> add (block 6); env d e
+  | K_then (t, _) -> add (block 2); thunk d t
+  | K_handle (h, _) -> add (block 7); arr d h.fns
+  | K_all (a, b, _) -> list d a; list d b
+  | K_num1 (_, _, e, _) | K_seq (_, e, _) -> add (block 4); env d e
+  | K_num2 (_, v, _) -> add (block 3); value d v
+  | K_strict (_, _, e, a, _, _) -> add (block 6); arr d a; env d e
+  | K_rest (r, _) -> add (block 2); rest d r
+  | K_exec _ | K_arm _ | K_arm_wrap _ | K_eff_base _ -> add (block 2)
+
+let rec drain () =
+  match !pending with
+  | [] -> ()
+  | t :: l -> pending := l; thunk 0 t; drain ()
+
+let below = function
+  | Base -> Base
+  | K_update (_, _, k) | K_apply (_, k) | K_args (_, _, k) | K_prim (_, _, _, k) | K_switch (_, _, _, _, _, k)
+  | K_if_lit (_, _, _, _, k) | K_select (_, _, k) | K_exec k | K_arm k | K_arm_wrap k | K_then (_, k)
+  | K_handle (_, k) | K_all (_, _, k) | K_eff_base (_, k) | K_rest (_, k) | K_num1 (_, _, _, k) | K_num2 (_, _, k)
+  | K_strict (_, _, _, _, _, k) | K_seq (_, _, k) | K_again (_, _, _, k) -> k
+
+let rec frames = function Base -> () | k -> frame 0 k; drain (); frames (below k)
+
+(* the bytes, or None if they are more than max_bytes *)
+let count ~max_bytes ~globals ks e v =
   incr epoch;
-  let ep = !epoch in
-  let bytes = ref 0. in
-  let n = ref 0 in
-  let add k = bytes := !bytes +. float_of_int k; if !bytes > limit then raise_notrace Over in
-  let arr a w = add (block (Array.length a)); Array.fold_left (fun w t -> if t.m = ep then w else T t :: w) w a in
-  let rec go = function
-    | [] -> ()
-    | T t :: w ->
-      if t.m = ep then go w
-      else begin
-        t.m <- ep;
-        incr n;
-        add (block 2);
-        go (value t.v w)
-      end
-    | E e :: w -> go (env e w)
-    | K k :: w -> go (frames k w)
-  and env e w = if Array.length e.vals = 0 then w else begin add (block 2); let w = arr e.vals w in env e.up w end
-  and value v w =
-    match v with
-    | Int _ | Blackhole -> w
-    | Rat (a, b) -> add (block 2 + block (Array.length a.m) + block (Array.length b.m)); w
-    | Float _ -> add 24; w
-    | Text s | Regex s | Bytes s -> add (24 + String.length s); w
-    | Con (_, a) -> add (block 2); if Array.length a = 0 then w else arr a w
-    | Clo (_, _, e, a) -> add (block 4); E e :: arr a w
-    | Prim (_, a) | Io_op (_, a) | Io_act (_, a) -> add (block 2); arr a w
-    | Array a -> arr a w
-    | Seed _ -> add 120; w
-    | Tree t -> tree t w
-    | Delay (_, e) -> add (block 2); env e w
-    | Ind (t, _) | Io_pure t | Io_all t | Tail_force t | Tail_run t -> add (block 2); T t :: w
-    | Tail_need (t, r) -> T t :: rest r w
-    | Io_then (a, b) -> add (block 2); T a :: T b :: w
-    | Io_handle (t, h) -> add (block 7); T t :: arr h.fns w
-    | Resumption r -> List.fold_left (fun w f -> frame f w) w r.frames
-    | Io_resume (r, t) -> T t :: List.fold_left (fun w f -> frame f w) w r.frames
-    | Tail_apply (v, a) -> value v (arr a w)
-    | Tail_call (v, a, r) -> rest r (value v (arr a w))
-  and list l w = List.fold_left (fun w t -> add (block 2); T t :: w) w l
-  and texts l w = List.iter (fun s -> add (block 2 + 24 + String.length s)) l; w
-  and rest r w =
-    add (block 4);
-    match r with
-    | Items (l, _, a) -> list l (arr a w)
-    | Join (t, l) -> T t :: texts l w
-    | Join_item (t, l, u) -> T t :: T u :: texts l w
-    | Join_end l -> texts l w
-    | Filter (t, _) -> T t :: w
-    | Filter_item (a, _, b, c) | Fold_fn (a, b, c) -> T a :: T b :: T c :: w
-    | Fold (a, b) | Fold_item (a, b) -> T a :: T b :: w
-    | Length _ -> w
-    | Reverse v -> value v w
-    | Redo (_, a) -> arr a w
-  (* the nodes of a tree already counted in this count, by their key, are passed over *)
-  and tree t w =
-    match t with
-    | Leaf -> w
-    | Node (_, k, _, _, _) when k.m = ep -> w
-    | Node (_, k, v, l, r) -> add (block 5); tree l (tree r (T k :: T v :: w))
-  and frame f w =
-    match f with
-    | Base -> w
-    | K_update (t, d, _) -> add (block 3); T t :: value d w
-    | K_apply (a, _) -> add (block 2); arr a w
-    | K_args (_, e, _) | K_select (_, e, _) -> add (block 3); env e w
-    | K_prim (_, a, _, _) -> add (block 4); arr a w
-    | K_again (s, l, _, _) ->
-      add (block 5);
-      let w = match s with Call (_, a) -> arr a w | Go_on (r, v) -> rest r (value v w) in
-      List.fold_left (fun w v -> value v w) w l
-    | K_switch (_, _, _, _, e, _) | K_if_lit (_, _, _, e, _) -> add (block 6); env e w
-    | K_then (t, _) -> add (block 2); T t :: w
-    | K_handle (h, _) -> add (block 7); arr h.fns w
-    | K_all (a, b, _) -> List.fold_left (fun w t -> add (block 2); T t :: w) w (List.rev_append a b)
-    | K_rest (r, _) -> add (block 2); rest r w
-    | K_exec _ | K_arm _ | K_arm_wrap _ | K_eff_base _ -> add (block 2); w
-  and frames k w =
-    match k with
-    | Base -> w
-    | _ ->
-      let w = frame k w in
-      (* what the frame holds is counted before the frames below, so that the list stays short *)
-      go w;
-      frames (below k) []
-  and below = function
-    | Base -> Base
-    | K_update (_, _, k) | K_apply (_, k) | K_args (_, _, k) | K_prim (_, _, _, k) | K_switch (_, _, _, _, _, k)
-    | K_if_lit (_, _, _, _, k) | K_select (_, _, k) | K_exec k | K_arm k | K_arm_wrap k | K_then (_, k)
-    | K_handle (_, k) | K_all (_, _, k) | K_eff_base (_, k) | K_rest (_, k) | K_again (_, _, _, k) -> k
-  in
+  thunks := 0;
+  words := 0;
+  limit := int_of_float (Float.min (max_bytes /. 4.) 1e9);
   let r =
     match
-      go (value v [ E e ]);
-      List.iter (fun t -> go [ T t ]) globals;
-      List.iter (fun k -> go [ K k ]) ks
+      value 0 v;
+      env 0 e;
+      drain ();
+      List.iter (fun t -> thunk 0 t; drain ()) globals;
+      List.iter frames ks
     with
-    | () -> Some !bytes
+    | () -> Some (4. *. float_of_int !words)
     | exception Over -> None
   in
-  thunks := !n;
+  pending := [];
   r

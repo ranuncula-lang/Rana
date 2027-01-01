@@ -1,0 +1,17 @@
+;; out: [stderr] a
+;; out: [stderr] b
+;; out: [stderr] c
+;; out: [stderr] d
+;; out: [9 6 1]
+;; operands are evaluated from left to right, and a shared argument once
+project { entry: Main.main, },
+
+Main: {
+  t: Text -> Num -> Num,
+  t: \s n. Debug.trace s n,
+  thrice: Num -> Num -> Num,
+  thrice: \n x. case n | 0 -> + x (+ x x) | _ -> thrice (- n 1) x,
+  skip: Num -> Num -> Num,
+  skip: \n x. case n | 0 -> 1 | _ -> skip (- n 1) x,
+  main: Io.println (inspect [(thrice 2 (+ (t "a" 1) (t "b" 2))) (* (+ (t "c" 1) 1) (t "d" 3)) (skip 2 (+ (t "never" 1) 1))]),
+},
