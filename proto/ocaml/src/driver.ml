@@ -159,7 +159,8 @@ let load_once sources base_dir mode =
                "the library folder `%s` does not exist (paths in `libs` start from the folder of the file with \
                 `project { }`)"
                path);
-        let key = !Platform.real_path dir in
+        (* without `real_path` in the WASM versions, `..` is at least resolved in the text *)
+        let key = Path_fns.normalize (!Platform.real_path dir) in
         if Hashtbl.mem seen_lib key then err pos "E0619" (sf "the library folder `%s` is written twice in `libs`" path);
         Hashtbl.replace seen_lib key ();
         let old = Platform.old_source_files dir in

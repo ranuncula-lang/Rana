@@ -69,8 +69,9 @@ def cases(tests):
             yield path, [mode, path.encode(), *args], b"\n".join(stdin) + end, b"BAD_UTF8" in source
     for at in ("fmt", "programs", "cli", "projects"):
         for p in sorted(glob.glob(f"{tests}/{at}/**/*.rana", recursive=True)):
-            yield "fmt " + os.path.relpath(p, tests), [b"fmt"], open(p, "rb").read(), False
-            yield "doc " + os.path.relpath(p, tests), [b"doc", p.encode()], b"", False
+            path = os.path.relpath(p, tests)
+            yield "fmt " + path, [b"fmt"], open(p, "rb").read(), False
+            yield "doc " + path, [b"doc", path.encode()], b"", False
 
 
 def run(command, tests, case):
