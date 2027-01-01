@@ -255,14 +255,18 @@ let rec chunks r out =
   | 0 -> ignore (fields r (ref max_head) []) (* the trailer *)
   | n -> take r out n; if line r (ref 2) <> "" then bad (); chunks r out
 
-let rec response meth r =
+(* the status and the headers *)
+let head r =
   let budget = ref max_head in
   let status =
     match String.split_on_char ' ' (line r budget) with
     | v :: s :: _ when String.starts_with ~prefix:"HTTP/1." v && String.length s = 3 -> size ~hex:false s
     | _ -> bad ()
   in
-  let hs = fields r budget [] in
+  (status, fields r budget [])
+
+let rec response meth r =
+  let status, hs = head r in
   let all k = List.filter_map (fun (n, v) -> if n = k then Some v else None) hs in
   if status < 200 && status <> 101 then response meth r
   else begin
@@ -295,14 +299,117 @@ let request_text meth t headers body =
   Buffer.add_string b "\r\n";
   Buffer.contents b
 
+let reader more = { more; buf = Bytes.create 65536; pos = 0; stop = 0 }
+
+(* ---- proxies: HTTP_PROXY, HTTPS_PROXY and NO_PROXY, the names in small letters first ---- *)
+let environment name =
+  match Platform.getenv (String.lowercase_ascii name) with
+  | Some v -> Some v
+  (* in a CGI program HTTP_PROXY is the header `Proxy` of the request *)
+  | None when name = "HTTP_PROXY" && Platform.getenv "REQUEST_METHOD" <> None -> None
+  | None -> Platform.getenv name
+
+external bytes_of_address : Unix.inet_addr -> string = "%identity" (* 4 or 16 bytes, as the library makes them *)
+
+let bits s =
+  match Unix.inet_addr_of_string s with
+  | a ->
+    let b = bytes_of_address a in
+    Some (String.length b, b)
+  | exception Failure _ -> None
+
+(* an entry of NO_PROXY: `*`, a domain with its subdomains, an address, or a network such as 10.0.0.0/8; a port may follow *)
+let excludes host port entry =
+  let entry = String.lowercase_ascii entry in
+  let name, of_port =
+    match (String.index_opt entry ':', String.rindex_opt entry ':', String.rindex_opt entry ']') with
+    | Some i, Some j, None when i = j -> (String.sub entry 0 i, from entry (i + 1))
+    | _, Some j, Some b when j = b + 1 -> (String.sub entry 0 j, from entry (j + 1))
+    | _ -> (entry, "")
+  in
+  let n = String.length name in
+  let name = if n > 2 && name.[0] = '[' && name.[n - 1] = ']' then String.sub name 1 (n - 2) else name in
+  (of_port = "" || of_port = string_of_int port)
+  &&
+  match String.index_opt name '/' with
+  | Some i -> (
+    match (bits host, bits (String.sub name 0 i), int_of_string_opt (from name (i + 1))) with
+    | Some (n, a), Some (m, b), Some k when n = m && k >= 0 && k <= n * 8 ->
+      let bit s i = Char.code s.[i / 8] lsr (7 - (i mod 8)) land 1 in
+      let rec same i = i = k || (bit a i = bit b i && same (i + 1)) in
+      same 0
+    | _ -> false)
+  | None ->
+    let cut p s = if String.starts_with ~prefix:p s then from s (String.length p) else s in
+    let domain = cut "." (cut "*" name) in
+    name = "*" || (domain <> "" && (host = domain || String.ends_with ~suffix:("." ^ domain) host))
+    || match (bits host, bits name) with Some a, Some b -> a = b | _ -> false
+
+type proxy = { address : target; credentials : string option }
+
+let proxy_for t =
+  match environment (if t.https then "HTTPS_PROXY" else "HTTP_PROXY") with
+  | None | Some "" -> None
+  | Some url ->
+    let outside =
+      String.split_on_char ',' (Option.value ~default:"" (environment "NO_PROXY"))
+      |> List.concat_map (String.split_on_char ' ')
+      |> List.exists (fun e -> e <> "" && excludes t.host t.port e)
+    in
+    if outside then None
+    else
+      (* not with the URL, which may hold a password *)
+      let bad why = failed "the proxy of the environment cannot be used: %s" why in
+      let has_scheme = Text_fns.find "://" url 0 >= 0 in
+      let r = split (if has_scheme then url else "http://" ^ url) in
+      if r.scheme <> Some "http" then bad "its URL does not start with http://";
+      let address = try target "" { r with path = ""; query = None } with Failed _ -> bad "its URL is not valid" in
+      let credentials =
+        Option.bind r.authority (fun a ->
+            Option.map
+              (fun i -> try Url_fns.decode ~lossy:true (String.sub a 0 i) with Url_fns.Bad _ -> bad "its URL is not valid")
+              (String.rindex_opt a '@'))
+      in
+      Some { address; credentials }
+
+let base64 s =
+  let digit i = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".[i land 63] in
+  let n = String.length s in
+  let byte i = if i < n then Char.code s.[i] else 0 in
+  String.init ((n + 2) / 3 * 4) (fun k ->
+      let i = k / 4 * 3 in
+      let v = (byte i lsl 16) lor (byte (i + 1) lsl 8) lor byte (i + 2) in
+      if i + (k mod 4) > n then '=' else digit (v lsr (18 - (6 * (k mod 4)))))
+
+let connect_to deadline t =
+  connect deadline t.port (try !addresses t.host deadline with Not_found | Unix.Unix_error _ -> [])
+
+(* A tunnel made with CONNECT, for http too. The proxy looks up the host *)
+let tunnel fd deadline t credentials =
+  let host = if String.contains t.host ':' then "[" ^ t.host ^ "]" else t.host in
+  let at = Printf.sprintf "%s:%d" host t.port in
+  let auth = match credentials with Some c -> "Proxy-Authorization: Basic " ^ base64 c ^ "\r\n" | None -> "" in
+  send fd deadline (Printf.sprintf "CONNECT %s HTTP/1.1\r\nHost: %s\r\n%s\r\n" at at auth);
+  let r = reader (receive fd deadline) in
+  let status, _ = head r in
+  if status / 100 <> 2 then failed "the proxy refused the connection: HTTP %d" status;
+  if r.pos <> r.stop then bad ()
+
+let open_connection deadline t =
+  match proxy_for t with
+  | None -> connect_to deadline t
+  | Some { address; credentials } ->
+    let fd = try connect_to deadline address with Failed m -> failed "the proxy %s:%d: %s" address.host address.port m in
+    (try tunnel fd deadline t credentials with e -> Unix.close fd; raise e);
+    fd
+
 let once deadline meth t headers body =
-  let found = try !addresses t.host deadline with Not_found | Unix.Unix_error _ -> [] in
-  let fd = connect deadline t.port found in
+  let fd = open_connection deadline t in
   Fun.protect ~finally:(fun () -> try Unix.close fd with Unix.Unix_error _ -> ()) @@ fun () ->
   let write, more = if t.https then secured fd deadline t.host else (send fd deadline, receive fd deadline) in
   write (request_text meth t headers body);
   write body;
-  response meth { more; buf = Bytes.create 65536; pos = 0; stop = 0 }
+  response meth (reader more)
 
 (* ---- Http.send ---- *)
 let is_token s = s <> "" && String.for_all (fun c -> Url_fns.is_alpha c || Url_fns.is_digit c || String.contains "!#$%&'*+-.^_`|~" c) s

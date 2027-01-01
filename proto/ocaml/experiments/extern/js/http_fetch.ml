@@ -1,6 +1,6 @@
 (* Http.send on Node.js, by its fetch. The evaluator does not stop for a Promise. So fetch runs in a worker thread, and
    this thread sleeps until it has the response (Atomics.wait, which the main thread of a browser and a Cloudflare
-   Worker do not allow). The redirects are fetch's, and the certificates those of Node.js *)
+   Worker do not allow). Node.js 24 takes the proxy of the environment when NODE_USE_ENV_PROXY is set. The redirects are fetch's, and the certificates those of Node.js *)
 open Js_of_ocaml
 module U = Js.Unsafe
 
@@ -43,7 +43,7 @@ let source =
   }
   let worker;
   return (method, url, flat, body, ms) => {
-    if (!worker) { worker = new Worker("(" + serve + ")()", { eval: true }); worker.unref(); }
+    if (!worker) { worker = new Worker("(" + serve + ")()", { eval: true, env: { ...process.env, NODE_USE_ENV_PROXY: "1" } }); worker.unref(); }
     const done = new Int32Array(new SharedArrayBuffer(4)), { port1, port2 } = new MessageChannel();
     const headers = [];
     for (let i = 0; i < flat.length; i += 2) headers.push([flat[i], flat[i + 1]]);

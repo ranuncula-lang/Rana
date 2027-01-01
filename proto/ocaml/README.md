@@ -9,18 +9,28 @@ the WebAssembly of Node.js in the Node.js version, and on the reference interpre
 WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `serve` and
 `bundle` are missing.
 
-`Http.send` of `dist/rana` is `host/http_client.ml` (HTTP/1.1, a connection for each request, no proxies) with rustls
+`Http.send` of `dist/rana` is `host/http_client.ml` (HTTP/1.1, a connection for each request) with rustls
 (AWS-LC) for https; the certificates are those of the system, or of `SSL_CERT_FILE`. On Node.js it is `fetch`, in a worker
 thread for which the main thread waits (`experiments/extern/js/http_fetch.ml`). It differs in what `fetch` decides: it
 refuses some ports ("bad port"), joins headers of the same name, and words its failures in its own way. The WASI version
 has no network: every request is a `NetworkError`.
+
+Requests go through the proxy that the environment names, which the Scala version does not do: `HTTPS_PROXY` for https,
+`HTTP_PROXY` for http, `NO_PROXY` for the hosts to reach without it (lower case too, and it comes first).
+
+- `dist/rana` opens a tunnel with `CONNECT`, for http too, so a proxy that allows `CONNECT` to port 443 only refuses http.
+  The proxy is `http://[USER:PASSWORD@]HOST:PORT`; https and SOCKS to the proxy are errors. `NO_PROXY` takes `*`, host
+  names (their subdomains too), addresses, networks (`10.0.0.0/8`) and `:PORT` after them. `HTTP_PROXY` in capitals is
+  ignored in a CGI program (where `REQUEST_METHOD` is set), as a request could set it there.
+- On Node.js `fetch` does it (`NODE_USE_ENV_PROXY`, which needs Node.js 24), by its own rules: no networks in `NO_PROXY`,
+  and a failure is `fetch`'s.
 
 - `src/`: the implementation, without dependencies. `prelude.rana` is a copy of the one of the Scala version.
 - `bin/main.ml`: the native program without `extern` and https. `native/`: the one with them, `dist/rana`; `rust/` is the
   static library that it links, with wasmi and rustls. `experiments/extern/js`: the one for Node.js. `wasi/main.ml`: the one for WASI.
 - `test/compare.py`: runs all of `tests/` with the Scala version and this one, and compares exit code and output;
   `test/lsp_compare.py` compares the answers of `rana lsp`.
-- `test/http.py`: `Http.send` against servers it starts: forms of responses, the time limit, good and bad certificates.
+- `test/http.py`: `Http.send` against servers it starts: forms of responses, the time limit, good and bad certificates, proxies.
 - `THIRD-PARTY-NOTICES.txt`: the licenses of what `dist/rana` contains.
 - `test/suites.py`: what CI runs (`.github/workflows/ocaml.yml`, beside the CI of the Scala version; no release depends on
   it): the test scripts of the Scala version and the cases, on the native version, Node.js 24 and wasmtime 52. What is

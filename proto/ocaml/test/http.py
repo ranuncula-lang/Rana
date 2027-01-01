@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Http.send of the native version beyond tools/test-http.sh: the forms a response can have, redirects, the time limit,
-long bodies, and TLS with good and bad certificates. usage: http.py [--fetch] COMMAND...
+long bodies, TLS with good and bad certificates, and proxies. usage: http.py [--fetch] COMMAND...
 --fetch: the version on Node.js, where fetch words its failures in its own way. Needs OpenSSL."""
-import argparse, os, socket, ssl, subprocess, tempfile, threading, time
+import argparse, base64, os, socket, ssl, subprocess, tempfile, threading, time
 
 PROGRAM = r"""
 project { entry: Main.main, },
@@ -109,6 +109,44 @@ def serve(wrap=lambda c: c):
     return s.getsockname()[1]
 
 
+def proxy(asked, credentials=None, status="200 OK"):
+    """a proxy that knows CONNECT only. The host proxied.invalid is this machine; `asked` gets the hosts"""
+    s = socket.create_server(("127.0.0.1", 0))
+
+    def pump(a, b):
+        try:
+            while d := a.recv(65536):
+                b.sendall(d)
+            b.shutdown(socket.SHUT_WR)
+        except OSError:
+            pass
+
+    def one(c):
+        data = b""
+        while b"\r\n\r\n" not in data:
+            data += c.recv(1) or b"\r\n\r\n"
+        words = data.decode().split()
+        if words[:1] != ["CONNECT"]:
+            return c.close()
+        asked.append(words[1])
+        wanted = credentials and "Proxy-Authorization: Basic " + base64.b64encode(credentials.encode()).decode()
+        ok = not credentials or wanted.lower() in data.decode().lower()
+        answer = status if ok else "407 Proxy Authentication Required"
+        c.sendall(f"HTTP/1.1 {answer}\r\nX: y\r\n\r\n".encode())
+        if answer[0] != "2":
+            return c.close()
+        u = socket.create_connection(("127.0.0.1", int(words[1].rsplit(":", 1)[1])))
+        threading.Thread(target=pump, args=(c, u), daemon=True).start()
+        pump(u, c)
+
+    def loop():
+        while True:
+            threading.Thread(target=one, args=(s.accept()[0],), daemon=True).start()
+
+    threading.Thread(target=loop, daemon=True).start()
+    return s.getsockname()[1]
+
+
 def certificates(folder):
     """ca.pem and CERT.pem with CERT.key: localhost, ip, name (of another host), untrusted, expired"""
     script = r"""
@@ -139,6 +177,7 @@ def main():
     a = ap.parse_args()
     command = [os.path.abspath(w) if "/" in w and os.path.exists(w) else w for w in a.command]
     failed = 0
+    clean = {k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")}
     with tempfile.TemporaryDirectory() as t:
         program = os.path.join(t, "main.rana")
         open(program, "w").write(PROGRAM)
@@ -149,7 +188,7 @@ def main():
                 want = 'NetworkError "URL: TLS: ...' if "TLS: invalid" in want else 'NetworkError "URL: ...'
             start = time.time()
             r = subprocess.run([*command, "run", program, meth, url, str(size), *given], capture_output=True, text=True,
-                               timeout=60, env={**os.environ, "RANA_HTTP_TIMEOUT_MS": "10000", **env})
+                               timeout=60, env={**clean, "RANA_HTTP_TIMEOUT_MS": "10000", **env})
             got = (r.stdout + r.stderr).strip().replace(url, "URL")
             good = got.startswith(want[:-3]) if want.endswith("...") else got == want
             if "RANA_HTTP_TIMEOUT_MS" in env and time.time() - start > 5:
@@ -220,6 +259,54 @@ def main():
         check("another root", refused + "UnknownIssuer...", tls("untrusted") + "/close", **roots)
         check("expired", refused + "...", tls("expired") + "/close", **roots)
         check("TLS 1.1", 'NetworkError "URL: TLS: ...', tls("rsa", v.TLSv1_1) + "/close", **roots)
+
+        # a name that only the proxy knows; or the log of the proxy, where the name is not special
+        asked = []
+        p = f"127.0.0.1:{proxy(asked)}"
+        port = http.rsplit(":", 1)[1]
+        there, good_port = f"http://proxied.invalid:{port}/length", good.rsplit(":", 1)[1]
+
+        def through(name, hosts, *args, **env):
+            nonlocal failed
+            asked.clear()
+            check(name, *args, **env)
+            if asked != hosts:
+                failed += 1
+                print(f"FAIL {name}: the hosts asked of the proxy\n  want {hosts}\n  got  {asked}")
+
+        hello = "200 [content-length=5] hello"
+        once = [f"proxied.invalid:{port}"]
+        through("HTTP_PROXY", once, hello, there, HTTP_PROXY="http://" + p)
+        through("http_proxy", once, hello, there, http_proxy="http://" + p, HTTP_PROXY="http://127.0.0.1:1")
+        through("HTTPS_PROXY", [f"localhost:{good_port}"], hello, good + "/length", HTTPS_PROXY="http://" + p, **roots)
+        through("https_proxy", [f"localhost:{good_port}"], hello, good + "/length", https_proxy="http://" + p, **roots)
+        through("HTTPS_PROXY, a long response", [f"localhost:{good_port}"], f"200 [content-length={LONG}] {LONG}", good + "/long",
+                HTTPS_PROXY="http://" + p, **roots)
+        through("HTTPS_PROXY, a certificate for another name", [f"localhost:{good_port}"],
+                'NetworkError "URL: TLS: invalid peer certificate: ...', good + "/length", HTTPS_PROXY="http://" + p)
+        through("HTTPS_PROXY is not for http", [], hello, http + "/length", HTTPS_PROXY="http://" + p)
+        through("a redirect through a proxy", once * 2 if not a.fetch else asked, "200 [] the right place",
+                f"http://proxied.invalid:{port}/a/b/relative", HTTP_PROXY="http://" + p)
+        direct = ["*", "127.0.0.1", "example.com, 127.0.0.1", f"127.0.0.1:{port}"]
+        if not a.fetch:  # not known to the one of Node.js
+            direct += ["127.0.0.0/8", "10.0.0.0/8,127.0.0.1/32"]
+        for entry in direct:
+            through(f"NO_PROXY={entry.replace(port, 'PORT')}", [], hello, http + "/length", HTTP_PROXY="http://" + p, NO_PROXY=entry)
+        for entry in "invalid", ".invalid", "*.invalid", "PROXIED.invalid":
+            through(f"NO_PROXY={entry}", [], error("the host name cannot be resolved"), there, HTTP_PROXY="http://" + p, no_proxy=entry)
+        for entry in "xied.invalid", "128.0.0.0/2", "proxied.invalid:1", "invalid.example":
+            through(f"NO_PROXY={entry} is for others", once, hello, there, HTTP_PROXY="http://" + p, NO_PROXY=entry)
+        locked = f"127.0.0.1:{proxy(asked, 'us er:p@ss')}"
+        through("a proxy with a password", once, hello, there, HTTP_PROXY=f"http://us%20er:p%40ss@{locked}")
+        through("a proxy with a password, none given", once, error("the proxy refused the connection: HTTP 407"), there, HTTP_PROXY="http://" + locked)
+        through("a proxy that refuses", once, error("the proxy refused the connection: HTTP 403"), there,
+                HTTP_PROXY=f"http://127.0.0.1:{proxy(asked, status='403 Forbidden')}")
+        through("a proxy that is not there", [], error("the proxy 127.0.0.1:1: cannot connect"), there, HTTP_PROXY="http://127.0.0.1:1")
+        if not a.fetch:
+            through("a proxy of another kind", [], error("the proxy of the environment cannot be used: its URL does not start with http://"),
+                    there, HTTP_PROXY="socks5://" + p)
+            through("a proxy without http://", once, hello, there, HTTP_PROXY=p)
+            through("HTTP_PROXY in a CGI program", [], error("the host name cannot be resolved"), there, HTTP_PROXY="http://" + p, REQUEST_METHOD="GET")
     raise SystemExit(failed > 0)
 
 
