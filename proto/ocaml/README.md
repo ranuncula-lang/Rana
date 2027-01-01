@@ -27,7 +27,8 @@ Requests go through the proxy that the environment names, which the Scala versio
 
 - `src/`: the implementation, without dependencies. `prelude.rana` is a copy of the one of the Scala version.
 - `bin/main.ml`: the native program without `extern` and https. `native/`: the one with them, `dist/rana`; `rust/` is the
-  static library that it links, with wasmi and rustls. `experiments/extern/js`: the one for Node.js. `wasi/main.ml`: the one for WASI.
+  static library that it links, with wasmi and rustls. `native/mem.c` is a `memcpy` for musl on x86-64, whose own made
+  programs with many short texts take twice the time. `experiments/extern/js`: the one for Node.js. `wasi/main.ml`: the one for WASI.
 - `test/compare.py`: runs all of `tests/` with the Scala version and this one, and compares exit code and output;
   `test/lsp_compare.py` compares the answers of `rana lsp`.
 - `test/http.py`: `Http.send` against servers it starts: forms of responses, the time limit, good and bad certificates, proxies.
@@ -45,7 +46,8 @@ Needs OCaml 5.4 and dune 3.17; for WASM also wasm_of_ocaml-compiler and js_of_oc
 dune build
 ```
 
-With `extern` and https (needs Cargo). On Linux `dist/rana` is linked statically, the C library too:
+With `extern` and https (needs Cargo). On Linux `dist/rana` is linked statically, with musl as its C library, and runs on
+any distribution; this needs rustup, and `native/musl.sh` downloads and compiles musl and the runtime of OCaml for it:
 
 ```bash
 ./build-native.sh
