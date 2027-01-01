@@ -8,6 +8,9 @@ exception Exit_code of int
 (* a write to standard output or standard error that failed: the stream and the reason *)
 exception Output_failed of string * string
 
+(* a Fail left at the entry *)
+exception Entry_failed of string
+
 let ctors : (string, ctor) Hashtbl.t = Hashtbl.create 64
 let out : (string -> unit) ref = ref print_string
 let err : (string -> unit) ref = ref prerr_string

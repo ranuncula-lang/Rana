@@ -1,10 +1,10 @@
-(* The command line, as in rana.Main of the Scala implementation; `repl`, `lsp`, `serve` and `bundle` are
-   missing, and `-e` takes only an expression. `rana cases DIR [PREFIX]` runs test cases.
+(* The command line, as in rana.Main of the Scala implementation; `lsp`, `serve` and `bundle` are missing.
+   `rana cases DIR [PREFIX]` runs test cases, `rana fmt-cases FILE...` checks the formatter.
    Exit codes: 1 for failed tests, 2 for errors before evaluation, 3 for runtime failures, n for `Io.exit n`. *)
 
 let usage =
   "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]\n       rana fmt \
-   [--check] [FILE...]\n       rana doc [--prelude] [--with-private] [FILE...]\n       rana cases DIR [PREFIX]\n       rana --version"
+   [--check] [FILE...]\n       rana doc [--prelude] [--with-private] [FILE...]\n       rana repl\n       rana cases DIR [PREFIX]\n       rana --version"
 
 (* a failed write is not an error that a program can handle *)
 let write stream chan s =
@@ -44,33 +44,32 @@ let set_io () =
       if Buffer.length b = 0 then None else Some (Buffer.contents b));
   Rt.read_all := (fun () -> In_channel.input_all stdin)
 
-let run mode sources base args =
-  let warn = List.iter (fun w -> errln (Diag.render_warn w)) in
-  set_io ();
-  Rt.args := args;
+(* f, which gives the exit code; its failures as the end of the process *)
+let finish f =
+  exit
+    (match f () with
+     | code -> code
+     | exception Rt.Exit_code n -> n
+     | exception Rt.Entry_failed msg -> errln ("failed: " ^ msg); 1
+     | exception Diag.Error e -> List.iter (fun w -> errln (Diag.render_warn w)) e.warnings; errln (Diag.render_err e); 2
+     | exception Diag.Runtime (code, msg) -> errln (Diag.render_runtime code msg); 3)
+
+let run mode sources base =
+  let l = Driver.load sources base mode in
   let code =
-    try
-      let l = Driver.load sources base mode in
-      let code =
-        match mode with
-        | Driver.Check -> outln (Driver.format_report l); 0
-        | Test ->
-          let rs = Driver.run_tests l in
-          outln (Driver.format_tests rs);
-          if List.exists (fun (r : Driver.test_result) -> r.crashed) rs then 3
-          else if List.exists (fun (r : Driver.test_result) -> not r.passed) rs then 1
-          else 0
-        | Run -> ( match Driver.run_entry l with Shown s -> outln s; 0 | Ran -> 0)
-      in
-      Driver.phase "run";
-      warn l.warnings;
-      code
-    with
-    | Rt.Exit_code n -> n
-    | Diag.Error e -> warn e.warnings; errln (Diag.render_err e); 2
-    | Diag.Runtime (code, msg) -> errln (Diag.render_runtime code msg); 3
+    match mode with
+    | Driver.Check -> outln (Driver.format_report l); 0
+    | Test ->
+      let rs = Driver.run_tests l in
+      outln (Driver.format_tests rs);
+      if List.exists (fun (r : Driver.test_result) -> r.crashed) rs then 3
+      else if List.exists (fun (r : Driver.test_result) -> not r.passed) rs then 1
+      else 0
+    | Run -> ( match Driver.run_entry l with Shown s -> outln s; 0 | Ran -> 0)
   in
-  exit code
+  Driver.phase "run";
+  List.iter (fun w -> errln (Diag.render_warn w)) l.warnings;
+  code
 
 let read files =
   List.map
@@ -171,12 +170,17 @@ let command args =
     (match memory with Some n -> n | None -> if evaluates then memory_from_env () else default_max_memory);
   let run_target target args =
     let sources, base = sources_of target in
-    run mode sources base args
+    Rt.args := args;
+    finish (fun () -> run mode sources base)
   in
   match rest with
   | "-e" :: src :: args ->
-    (* an expression is evaluated with `check` too *)
-    run (if mode = Check then Run else mode) [ ("<repl>", "project { entry: Main.repl-input, },\nrepl-input: (\n" ^ src ^ "\n),\n") ] "." args
+    (* one input of the REPL; it is evaluated with `check` too *)
+    Rt.args := args;
+    let src = Cp.decode_lossy src in
+    finish (fun () ->
+        if mode = Test then run Test [ ("<repl>", Repl.test_source src) ] "."
+        else try Repl.eval (Repl.session ~once:true) src with Repl.Quit -> 0)
   | "--" :: args -> run_target None args
   | [] -> run_target None []
   | f :: _ when f <> "-" && String.starts_with ~prefix:"-" f ->
@@ -231,6 +235,7 @@ let doc args =
   with Diag.Error e -> errln (Diag.render_err e); exit 2
 
 let main () =
+  set_io ();
   Driver.phases := Sys.getenv_opt "RANA_PHASES" <> None;
   Driver.phase "start";
   Machine.count_live := Sys.getenv_opt "RANA_COUNT_LIVE" <> None || (Sys.backend_type <> Native && !Rt.host_heap = None);
@@ -247,7 +252,10 @@ let main () =
     | "fmt" :: args -> fmt args
     | "doc" :: args -> doc args
     | "fmt-cases" :: files -> Fmt_cases.main files
-    | (("repl" | "lsp" | "serve" | "bundle") as c) :: _ ->
+    | "repl" :: _ ->
+      Rt.max_memory := memory_from_env ();
+      Repl.interactive ()
+    | (("lsp" | "serve" | "bundle") as c) :: _ ->
       cli_error ~usage "E0801" (Printf.sprintf "this version of Rana has no `%s` yet" c)
     | args -> command args
   with Rt.Output_failed (stream, m) ->

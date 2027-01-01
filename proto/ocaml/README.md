@@ -6,8 +6,8 @@ decision to move has been made. The main implementation is the Scala one; this i
 It has the parser, the type checker, the optimizer, the lazy evaluator and the built-ins that the tests need.
 `Regex` runs in plain OCaml (`src/rx.ml`). `extern` runs on wasmi in `dist/rana` (`build-native.sh`), on
 the WebAssembly of Node.js in the Node.js version, and on the reference interpreter of WebAssembly, which is slow, in the
-WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `Http`, `serve`, `bundle`, `repl` and `lsp` are missing, and `-e`
-takes only an expression.
+WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `Http`, `serve`, `bundle`
+and `lsp` are missing.
 
 - `src/`: the implementation, without dependencies. `prelude.rana` is a copy of the one of the Scala version.
 - `bin/main.ml`: the native program, without `extern`. `experiments/extern/capi` and `experiments/extern/js`: the native

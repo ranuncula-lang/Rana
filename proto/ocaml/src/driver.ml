@@ -357,14 +357,18 @@ let annotation_hint sources base_dir (p : pos) =
                as a value, wrap the right side in parentheses: `%s: (%s)`"
               name rhs name rhs ))
 
+(* whether the last error of load has this note *)
+let annotation_hinted = ref false
+
 let load sources base_dir mode =
+  annotation_hinted := false;
   match load_once sources base_dir mode with
   | l -> l
   (* an expression nested too deeply exhausts the host stack in the parser, desugaring or the checker *)
   | exception Stack_overflow -> Diag.fail Diag.Syntax "E0601" nesting_limit None
   | exception (Diag.Error ({ pos = Some p; _ } as e) as ex) when List.mem e.code annotation_codes -> (
     match annotation_hint sources base_dir p with
-    | Some h -> raise (Diag.Error { e with related = e.related @ [ h ] })
+    | Some h -> annotation_hinted := true; raise (Diag.Error { e with related = e.related @ [ h ] })
     | None | (exception Diag.Error _) -> raise ex)
 
 (* ---- running ---- *)

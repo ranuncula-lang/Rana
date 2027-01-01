@@ -66,9 +66,10 @@ let run_sources sources base input args mode =
         | Shown s -> Output s
         | Ran -> Output (written ())
         | exception Diag.Runtime (code, msg) -> Failed (code, Diag.render_runtime code msg)
-        | exception Rt.Exit_code n ->
+        | exception ((Rt.Exit_code _ | Rt.Entry_failed _) as e) ->
+          let code = match e with Rt.Entry_failed m -> !Rt.err ("failed: " ^ m ^ "\n"); 1 | Rt.Exit_code n -> n | _ -> 1 in
           let w = written () in
-          Output ((if w = "" then "" else w ^ "\n") ^ Printf.sprintf "[exit %d]" n))
+          Output ((if w = "" then "" else w ^ "\n") ^ Printf.sprintf "[exit %d]" code))
     with
     | Diag.Error e ->
       warns := render_warnings e.warnings;

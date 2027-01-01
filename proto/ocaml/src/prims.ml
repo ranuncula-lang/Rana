@@ -690,7 +690,7 @@ and call_io op a =
   | Io_read_all -> text (Cp.decode_lossy (!Rt.read_all ()))
   | Io_read_all_bytes -> Bytes (!Rt.read_all ())
   | Io_args -> Rt.texts !Rt.args
-  | Entry_failed -> !Rt.err ("failed: " ^ txt a.(0) ^ "\n"); raise (Rt.Exit_code 1)
+  | Entry_failed -> raise (Rt.Entry_failed (txt a.(0)))
   | Io_exit ->
     (* values outside 0..255 (and non-integers) give 1 *)
     raise (Rt.Exit_code (match force a.(0) with Int c when c >= 0 && c <= 255 -> c | _ -> 1))

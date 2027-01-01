@@ -10,6 +10,7 @@ let guarded f =
   try f () with
   | Diag.Error e -> failwith (Diag.render_err e)
   | Diag.Runtime (code, msg) -> failwith (Diag.render_runtime code msg)
+  | Rt.Entry_failed msg -> failwith ("failed: " ^ msg)
 
 let load source =
   let program = guarded (fun () -> Driver.load [ ("app.rana", Js.to_string source) ] "." Run) in
