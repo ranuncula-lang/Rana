@@ -13,6 +13,10 @@ let sleep_ms : (float -> unit) ref = ref ignore
 let utc_offset_minutes : (unit -> int) ref = ref (fun () -> 0)
 let run_program : (string -> string list -> string -> int * string * string) ref =
   ref (fun p _ _ -> fail (p ^ ": programs cannot be started here"))
+(* the method, the URL, the headers and the body; the status, the headers and the body of the response, or the text of
+   NetworkError *)
+let http_send : (string -> string -> (string * string) list -> string -> (int * (string * string) list * string, string) result) ref =
+  ref (fun _ url _ _ -> Error (url ^ ": this version of rana has no access to the network"))
 let random_bytes : (int -> string) ref =
   ref (fun n ->
       (* the seed comes from the system: random_get of WASI, crypto of JavaScript *)

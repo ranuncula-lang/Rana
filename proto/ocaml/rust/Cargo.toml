@@ -1,0 +1,16 @@
+# The two libraries in Rust that the native program contains, wasmi for `extern` and rustls for https, in one static
+# library: two would each bring Rust's own library.
+[package]
+name = "rana_rust"
+version = "0.0.1"
+edition = "2021"
+publish = false
+[lib]
+crate-type = ["staticlib"]
+[dependencies]
+rustls-ffi = { version = "=0.15.8", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum"] }
+wasmi_c_api_impl = "=2.0.6"
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"

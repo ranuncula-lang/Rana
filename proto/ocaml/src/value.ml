@@ -102,6 +102,7 @@ and op =
   | Make of ctor                     (* a constructor as a function *)
   | Perform of string                (* an operation of an effect *)
   | Act of action
+  | Http_send                       (* Http.send, done by the host when nothing handles it *)
   | Has_get of int                   (* the values of `(has ...)` types *)
   | Has_pack
   | Has_narrow of int list

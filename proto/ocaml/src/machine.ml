@@ -414,6 +414,7 @@ and exec_io io k =
   | Io_op (key, args) -> (
     match find_handler key k with
     | Some (h, j, frames, below) -> enter_arm h j args frames below
+    | None when key = Prims.http.key -> run_act Prims.http args k
     | None -> error k "R0001" ("the operation `" ^ key ^ "` is not handled (no `handle` for it)"))
   | Io_act (act, args) -> (
     match find_handler act.key k with

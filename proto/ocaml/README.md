@@ -6,14 +6,22 @@ decision to move has been made. The main implementation is the Scala one; this i
 It has the parser, the type checker, the optimizer, the lazy evaluator and the built-ins that the tests need.
 `Regex` runs in plain OCaml (`src/rx.ml`). `extern` runs on wasmi in `dist/rana` (`build-native.sh`), on
 the WebAssembly of Node.js in the Node.js version, and on the reference interpreter of WebAssembly, which is slow, in the
-WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `Http`, `serve` and
+WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `serve` and
 `bundle` are missing.
 
+`Http.send` of `dist/rana` is `host/http_client.ml` (HTTP/1.1, a connection for each request, no proxies) with rustls
+(AWS-LC) for https; the certificates are those of the system, or of `SSL_CERT_FILE`. On Node.js it is `fetch`, in a worker
+thread for which the main thread waits (`experiments/extern/js/http_fetch.ml`). It differs in what `fetch` decides: it
+refuses some ports ("bad port"), joins headers of the same name, and words its failures in its own way. The WASI version
+has no network: every request is a `NetworkError`.
+
 - `src/`: the implementation, without dependencies. `prelude.rana` is a copy of the one of the Scala version.
-- `bin/main.ml`: the native program, without `extern`. `experiments/extern/capi` and `experiments/extern/js`: the native
-  one and the one for Node.js, with it. `wasi/main.ml`: the one for WASI.
+- `bin/main.ml`: the native program without `extern` and https. `native/`: the one with them, `dist/rana`; `rust/` is the
+  static library that it links, with wasmi and rustls. `experiments/extern/js`: the one for Node.js. `wasi/main.ml`: the one for WASI.
 - `test/compare.py`: runs all of `tests/` with the Scala version and this one, and compares exit code and output;
   `test/lsp_compare.py` compares the answers of `rana lsp`.
+- `test/http.py`: `Http.send` against servers it starts: forms of responses, the time limit, good and bad certificates.
+- `THIRD-PARTY-NOTICES.txt`: the licenses of what `dist/rana` contains.
 - `test/suites.py`: what CI runs (`.github/workflows/ocaml.yml`, beside the CI of the Scala version; no release depends on
   it): the test scripts of the Scala version and the cases, on the native version, Node.js 24 and wasmtime 52. What is
   not done yet, or differs by decision, is in `test/known-failures.txt`, with the reason; only other failures make it fail.
@@ -27,7 +35,7 @@ Needs OCaml 5.4 and dune 3.17; for WASM also wasm_of_ocaml-compiler and js_of_oc
 dune build
 ```
 
-With `extern` (needs Cargo):
+With `extern` and https (needs Cargo). On Linux `dist/rana` is linked statically, the C library too:
 
 ```bash
 ./build-native.sh
@@ -74,9 +82,7 @@ reach (`src/live.ml`), more often when the limit is near. It could not be much h
 They are built only with `RANA_VENDOR=yes RANA_ROOT=$PWD`, after `experiments/fetch.sh` (but for `snapshot` and `closures`).
 
 - `experiments/extern/`: the program with a wasm engine: `spec` (the reference interpreter, in OCaml), `wasm3`,
-  `wasmtime` (its C API, linked statically), `capi` (any engine with the standard `wasm.h`; here wasmi, built by `cargo
-  build --release` in `experiments/wasmi` and copied to `vendor/wasmi/`, with the `include` folder of the crate
-  wasmi_c_api_impl), and `js` (the WASM version on Node.js, which uses JavaScript's `WebAssembly`).
+  `wasmtime` (its C API, linked statically), and `js` (the WASM version on Node.js, which uses JavaScript's `WebAssembly`).
 - `experiments/regex/`: `fuzz.py` compares `src/rx.ml`, or ocaml-re, with Rust's regex (`oracle/`) on random patterns.
   `experiments/regex-tables.py` makes `src/rx_tables.ml`.
 - `experiments/snapshot/`: the checked prelude stored in the program with `Marshal`: `native/`, and `build-wasm.sh`.

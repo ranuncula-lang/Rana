@@ -3,4 +3,5 @@ dist/
 vendor/
 target/
 Cargo.lock
+!rust/Cargo.lock
 __pycache__/

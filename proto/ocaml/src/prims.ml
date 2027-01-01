@@ -252,6 +252,19 @@ let program prog a =
     (Platform.attempt prog (fun () -> !Platform.run_program prog args input))
     (fun (code, out, err) -> Rt.con "Run" [ Int code; Text (Cp.decode_lossy out); Text (Cp.decode_lossy err) ])
 
+let http_send f =
+  let header t = let p = fields t in let k = txt p.(0) in (k, txt p.(1)) in
+  let meth = txt f.(0) in
+  let url = txt f.(1) in
+  let headers = List.map header (Eval.items f.(2)) in
+  match !Platform.http_send meth url headers (byt f.(3)) with
+  | Ok (status, headers, body) ->
+    let pair (k, v) = Rt.pair (done_ (Text k)) (done_ (Text v)) in
+    Rt.ok (Rt.con "Response" [ Int status; Rt.list (List.map pair headers); Bytes body ])
+  | Error m -> Rt.err_v (Rt.con "NetworkError" [ Text m ])
+
+let http = { key = "Http.send"; fails = false; stdio = false; run = Http_send }
+
 let random_seed () =
   let s = Xoshiro.of_bytes (!Platform.random_bytes 32) in
   Seed (if Array.for_all (( = ) 0L) s then Xoshiro.seed_of 0L else s)
@@ -694,6 +707,7 @@ and call_io op a =
   | Io_exit ->
     (* values outside 0..255 (and non-integers) give 1 *)
     raise (Rt.Exit_code (match force a.(0) with Int c when c >= 0 && c <= 255 -> c | _ -> 1))
+  | Http_send -> http_send (fields a.(0))
   | Io_sleep -> !Platform.sleep_ms (Float.max 0. (Big.to_float (int a.(0)))); !Rt.unit
   | Io_now -> Num.of_int64 (Int64.of_float (Float.floor (!Platform.now_ms ())))
   | Io_monotonic -> Num.make (Big.of_int64 (!Platform.monotonic_ns ())) (Big.of_int 1000000)

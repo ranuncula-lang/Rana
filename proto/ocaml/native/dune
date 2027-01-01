@@ -1,0 +1,13 @@
+; dist/rana (../build-native.sh): vendor/rust has the static library made of ../rust and the headers of the two crates.
+; RANA_LINK=-static also links the C library statically
+(executable
+ (name main)
+ (enabled_if (= %{env:RANA_VENDOR=no} yes))
+ (libraries rana rana_host unix)
+ (foreign_stubs
+  (language c)
+  (names wasm_stubs tls_stubs)
+  (include_dirs %{env:RANA_ROOT=.}/vendor/rust)
+  (flags (:standard -O2)))
+ (link_flags
+  (-ccopt -L%{env:RANA_ROOT=.}/vendor/rust -cclib -lrana_rust -ccopt %{env:RANA_LINK=-static-libgcc} -cclib "-lpthread -ldl -lm")))

@@ -64,6 +64,7 @@ let engine bytes =
 let () =
   Rana.Wasm_host.engine := Some engine;
   Rana_host.Host.set ();
+  Rana.Platform.http_send := Http_fetch.send;
   Rana.Platform.environment :=
     (fun () ->
       let e = U.meth_call (global "Object") "entries" [| U.get (global "process") (Js.string "env") |] in

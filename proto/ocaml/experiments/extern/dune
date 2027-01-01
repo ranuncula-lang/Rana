@@ -32,20 +32,6 @@
   (link_flags
    (-ccopt -L%{env:RANA_ROOT=.}/vendor/wasmtime/lib -cclib -l:libwasmtime.a -ccopt -static-libgcc -cclib "-lpthread -ldl -lm"))))
 
-; vendor/wasmi/libwasmi_static.a comes from ../wasmi (cargo build --release)
-(subdir capi
- (executable
-  (name main)
-  (enabled_if (= %{env:RANA_VENDOR=no} yes))
-  (libraries rana rana_host)
-  (foreign_stubs
-   (language c)
-   (names capi_stubs)
-   (include_dirs %{env:RANA_ROOT=.}/vendor/wasmi/include)
-   (flags (:standard -O2)))
-  (link_flags
-   (-ccopt -L%{env:RANA_ROOT=.}/vendor/wasmi -cclib -l:libwasmi_static.a -ccopt -static-libgcc -cclib "-lpthread -ldl -lm"))))
-
 ; the WASM version on Node.js (see build-wasm.sh for how the bytecode is translated)
 (subdir js
  (executable
