@@ -14,7 +14,7 @@ let recursion_limit = "the call stack overflowed (recursion is too deep)"
 let sf = Printf.sprintf
 let err ?related p code msg = Diag.fail ?related Diag.Syntax code msg (Some p)
 
-type mode = Run | Check | Test
+type mode = Run | Check | Test | Serve
 
 type loaded = {
   program : Core.program;
@@ -290,7 +290,7 @@ let load_once sources base_dir mode =
   let program =
     try
       let xns = Desugar.lower_program ds all in
-      Checker.check_after_prelude c xns entry (mode = Run)
+      Checker.check_after_prelude c xns entry (mode = Run || mode = Serve)
     with Diag.Error e as ex ->
       e.warnings <- warnings () @ e.warnings;
       raise ex
@@ -305,6 +305,11 @@ let load_once sources base_dir mode =
       (sf
          "the entry `%s` is the handler of a server (`Request -> Eff {..} Response`); start it with `rana serve`, or \
           make a Worker with `rana bundle --target workers`"
+         name)
+  | Some (name, p) when mode = Serve && not program.server ->
+    fail p "E0574"
+      (sf
+         "the entry `%s` is not the handler of a server; a server's entry has the type `Request -> Eff {..} Response`"
          name)
   | _ -> ());
   phase "check program";

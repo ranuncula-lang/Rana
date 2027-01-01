@@ -6,7 +6,7 @@ usage: suites.py --host HOST --rana COMMAND [--reference COMMAND] SUITE...
 
 HOST names the part of known-failures.txt that applies. COMMAND is one shell-quoted argument, such as
 "node dist/rana-node.js". Suites that the Scala version has too run its scripts in tools/, which take the path of one
-executable: cli (with the tests of `rana lsp` and Http.send) adversarial programs wasi platform json. The others:
+executable: cli (with the tests of `rana lsp`, `rana serve` and Http.send) adversarial programs wasi platform json. The others:
   cases    `rana cases` on tests/cases and tests/scala-cases, and `rana fmt-cases` on every source of the tests
   lazy     `rana cases` on proto/ocaml/test/lazy
   compare  every case and program as a process of its own, and `rana fmt` and `doc` on some sources, with the same results as the
@@ -107,7 +107,9 @@ def run(suite, a):
         return int(bool(diffs)), "\n".join(log)
     if suite == "cli":
         code, log = tool("ocaml-tools", "cli", "lsp")
-        for name, (c, l) in (("tools/test-http.sh", tool("http")), ("test/http.py", execute([f"{HERE}/http.py", *a.rana]))):
+        own = lambda name: execute([f"{HERE}/{name}", *a.rana])
+        for name, (c, l) in (("tools/test-http.sh", tool("http")), ("test/http.py", own("http.py")),
+                             ("tools/test-serve.sh", tool("serve")), ("test/serve.py", own("serve.py"))):
             code |= c
             log += l + (f"FAIL {name}: exit code {c}\n" if c else "")
         return code, log

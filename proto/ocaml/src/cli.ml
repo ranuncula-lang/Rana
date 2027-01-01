@@ -1,10 +1,10 @@
-(* The command line, as in rana.Main of the Scala implementation; `serve` and `bundle` are missing.
+(* The command line, as in rana.Main of the Scala implementation; `bundle` is missing.
    `rana cases DIR [PREFIX]` runs test cases, `rana fmt-cases FILE...` checks the formatter.
    Exit codes: 1 for failed tests, 2 for errors before evaluation, 3 for runtime failures, n for `Io.exit n`. *)
 
 let usage =
   "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]\n       rana fmt \
-   [--check] [FILE...]\n       rana doc [--prelude] [--with-private] [FILE...]\n       rana repl\n       rana lsp\n       rana cases DIR [PREFIX]\n       rana --version"
+   [--check] [FILE...]\n       rana doc [--prelude] [--with-private] [FILE...]\n       rana serve [OPTION...] [FILE | DIR]\n       rana repl\n       rana lsp\n       rana cases DIR [PREFIX]\n       rana --version"
 
 (* a failed write is not an error that a program can handle *)
 let write stream chan s =
@@ -65,7 +65,7 @@ let run mode sources base =
       if List.exists (fun (r : Driver.test_result) -> r.crashed) rs then 3
       else if List.exists (fun (r : Driver.test_result) -> not r.passed) rs then 1
       else 0
-    | Run -> ( match Driver.run_entry l with Shown s -> outln s; 0 | Ran -> 0)
+    | Run | Serve -> ( match Driver.run_entry l with Shown s -> outln s; 0 | Ran -> 0)
   in
   Driver.phase "run";
   List.iter (fun w -> errln (Diag.render_warn w)) l.warnings;
@@ -85,7 +85,7 @@ let default_max_memory = 1e9
 
 (* a whole number of bytes, at least 1024, optionally with K, M or G; `none` is no limit. The largest is the one of the
    Scala version, 2^62 - 1 *)
-let parse_size s =
+let parse_size ?(least = 1024L) s =
   let n = String.length s in
   let unit_, digits =
     match if n = 0 then ' ' else s.[n - 1] with
@@ -104,7 +104,7 @@ let parse_size s =
           if v > Int64.div (Int64.sub limit d) 10L then None else Some (Int64.add (Int64.mul v 10L) d))
     in
     match Option.map (Int64.mul unit_) (String.fold_left add (Some 0L) digits) with
-    | Some v when v >= 1024L -> Some (Int64.to_float v)
+    | Some v when v >= least -> Some (Int64.to_float v)
     | _ -> None
 
 let invalid_size what v =
@@ -129,7 +129,7 @@ let folder dir =
   Platform.source_files dir
 
 (* the sources, and the folder that the paths in them start from *)
-let sources_of target =
+let sources_of ?(usage = usage) target =
   let files, base =
     match target with
     | None -> (folder ".", ".")
@@ -234,6 +234,10 @@ let doc args =
          Doc.sources ~with_private (read files) base)
   with Diag.Error e -> errln (Diag.render_err e); exit 2
 
+(* set by the native program: a server needs sockets and processes *)
+let serve : (string list -> unit) ref =
+  ref (fun _ -> cli_error ~usage "E0801" "this version of Rana has no `serve`: it needs the native one")
+
 let main () =
   set_io ();
   Driver.phases := Sys.getenv_opt "RANA_PHASES" <> None;
@@ -256,8 +260,8 @@ let main () =
       Rt.max_memory := memory_from_env ();
       Repl.interactive ()
     | "lsp" :: args -> exit (Lsp.main ~write:print args)
-    | (("serve" | "bundle") as c) :: _ ->
-      cli_error ~usage "E0801" (Printf.sprintf "this version of Rana has no `%s` yet" c)
+    | "serve" :: args -> !serve args
+    | "bundle" :: _ -> cli_error ~usage "E0801" "this version of Rana has no `bundle` yet"
     | args -> command args
   with Rt.Output_failed (stream, m) ->
     (* the reader of a pipe may leave; that is not worth a message *)

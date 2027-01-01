@@ -252,16 +252,23 @@ let program prog a =
     (Platform.attempt prog (fun () -> !Platform.run_program prog args input))
     (fun (code, out, err) -> Rt.con "Run" [ Int code; Text (Cp.decode_lossy out); Text (Cp.decode_lossy err) ])
 
-let http_send f =
+(* the arguments of Platform.http_send from the fields of a Request, and the value of its result *)
+let http_request f =
   let header t = let p = fields t in let k = txt p.(0) in (k, txt p.(1)) in
   let meth = txt f.(0) in
   let url = txt f.(1) in
   let headers = List.map header (Eval.items f.(2)) in
-  match !Platform.http_send meth url headers (byt f.(3)) with
+  (meth, url, headers, byt f.(3))
+
+let http_result = function
   | Ok (status, headers, body) ->
     let pair (k, v) = Rt.pair (done_ (Text k)) (done_ (Text v)) in
     Rt.ok (Rt.con "Response" [ Int status; Rt.list (List.map pair headers); Bytes body ])
   | Error m -> Rt.err_v (Rt.con "NetworkError" [ Text m ])
+
+let http_send f =
+  let meth, url, headers, body = http_request f in
+  http_result (!Platform.http_send meth url headers body)
 
 let http = { key = "Http.send"; fails = false; stdio = false; run = Http_send }
 

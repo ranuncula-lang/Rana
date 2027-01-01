@@ -61,7 +61,7 @@ let run_sources sources base input args mode =
       match mode with
       | Driver.Check -> Output (Driver.format_report l)
       | Test -> Output (Driver.format_tests (Driver.run_tests l))
-      | Run -> (
+      | Run | Serve -> (
         match Driver.run_entry l with
         | Shown s -> Output s
         | Ran -> Output (written ())

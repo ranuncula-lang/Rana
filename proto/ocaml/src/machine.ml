@@ -134,6 +134,12 @@ let resume_prim = { name = "resume"; parity = 2; strict_args = 0; op = Resume }
 (* ---- the memory limit without the help of the host: see Live. A count is made when the program has done as many
    steps since the last one as there were thunks, so that counting takes a bounded part of the time ---- *)
 let count_live = ref false
+(* For a host that cannot wait, such as JavaScript without a thread to spare: Http.send leaves the machine with what is
+   left to do, and the host calls `resume` when it has the response. Nothing of the host's stack is lost, as this
+   operation runs only where no built-in is under way, and no thunk is being evaluated *)
+exception Waiting of thunk array * kont
+let waits = ref false
+
 let globals : thunk list ref = ref []
 let next_count = ref 0
 let counts = ref 0
@@ -442,6 +448,7 @@ and run_act act args k =
   | Some Stdio_base when not act.stdio ->
     error k "R0010"
       ("Test.run-io: the operation `" ^ act.key ^ "` is not standard input or output (handle it with `handle`)")
+  | _ when !waits && act.key = Prims.http.key -> raise (Waiting (args, k))
   | _ -> (
     replay := [];
     match Prims.call act.run args with
@@ -474,6 +481,9 @@ and eff_ret t k =
   | K_all (todo, acc, k) -> next_all todo (t :: acc) k
   | K_eff_base (_, k) -> force_k t k
   | _ -> internal k "a computation finished at a frame of a value"
+
+(* go on after Waiting: v is what the operation gives *)
+let resume k v = nested := 0; calls := []; replay := []; eff_ret { v; m = 0 } k
 
 let () =
   run_thunk := force_k;

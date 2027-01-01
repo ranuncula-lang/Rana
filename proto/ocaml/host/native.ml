@@ -20,4 +20,5 @@ let main () =
     (fun n -> In_channel.with_open_bin "/dev/urandom" (fun c -> Option.get (In_channel.really_input_string c n)));
   Platform.run_program := Process.run;
   Platform.http_send := Http_client.send;
+  Cli.serve := Serve.main;
   Cli.main ()

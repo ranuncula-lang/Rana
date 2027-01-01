@@ -6,8 +6,8 @@ decision to move has been made. The main implementation is the Scala one; this i
 It has the parser, the type checker, the optimizer, the lazy evaluator and the built-ins that the tests need.
 `Regex` runs in plain OCaml (`src/rx.ml`). `extern` runs on wasmi in `dist/rana` (`build-native.sh`), on
 the WebAssembly of Node.js in the Node.js version, and on the reference interpreter of WebAssembly, which is slow, in the
-WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `serve` and
-`bundle` are missing.
+WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `bundle` is
+missing; `serve` needs sockets and processes, so the WASM versions do not have it.
 
 `Http.send` of `dist/rana` is `host/http_client.ml` (HTTP/1.1, a connection for each request) with rustls
 (AWS-LC) for https; the certificates are those of the system, or of `SSL_CERT_FILE`. On Node.js it is `fetch`, in a worker
@@ -25,6 +25,16 @@ Requests go through the proxy that the environment names, which the Scala versio
 - On Node.js `fetch` does it (`NODE_USE_ENV_PROXY`, which needs Node.js 24), by its own rules: no networks in `NO_PROXY`,
   and a failure is `fetch`'s.
 
+`rana serve` (`host/serve.ml`) takes the options of the Scala version and gives the same answers. One process does the
+network; each request is evaluated in a child process, forked after the program was compiled.
+
+- At most 32 requests are evaluated at once, or 8 for each processor (256 at the most); others wait, up to `--timeout`.
+  A child that answered is used again with the top-level values it has computed; one that failed or took too long ends.
+- `--max-memory` is the limit of each child, not of all of them together.
+- A request that is not proper HTTP/1.1 gets 400 (a line that ends with LF alone, no `Host`, two lengths), or 431 when its
+  headers are over 256 kB. At most 600 connections are open at once. A client that takes nothing of its response for 30
+  seconds loses the connection.
+
 - `src/`: the implementation, without dependencies. `prelude.rana` is a copy of the one of the Scala version.
 - `bin/main.ml`: the native program without `extern` and https. `native/`: the one with them, `dist/rana`; `rust/` is the
   static library that it links, with wasmi and rustls. `native/mem.c` is a `memcpy` for musl on x86-64, whose own made
@@ -32,6 +42,7 @@ Requests go through the proxy that the environment names, which the Scala versio
 - `test/compare.py`: runs all of `tests/` with the Scala version and this one, and compares exit code and output;
   `test/lsp_compare.py` compares the answers of `rana lsp`.
 - `test/http.py`: `Http.send` against servers it starts: forms of responses, the time limit, good and bad certificates, proxies.
+- `test/serve.py`: `rana serve`: the forms of HTTP/1.1, and its processes.
 - `THIRD-PARTY-NOTICES.txt`: the licenses of what `dist/rana` contains.
 - `test/suites.py`: what CI runs (`.github/workflows/ocaml.yml`, beside the CI of the Scala version; no release depends on
   it): the test scripts of the Scala version and the cases, on the native version, Node.js 24 and wasmtime 52. What is
