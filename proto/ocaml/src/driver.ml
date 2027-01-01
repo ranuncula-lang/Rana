@@ -129,7 +129,13 @@ let parse ?(internal = false) ?(exprs = false) src =
   Parser.Type_names.collect types toks;
   Parser.parse_source ~internal ~exprs toks types
 
+(* for `rana lsp`: the text of a file of a library that is open in the editor, and the files of the folders of `libs` that
+   the last load read (after an error too) *)
+let open_text : (string -> string option) ref = ref (fun _ -> None)
+let last_lib_files = ref []
+
 let load_once sources base_dir mode =
+  last_lib_files := [];
   Extern.base_dir := base_dir;
   Hashtbl.reset Extern.modules;
   Hashtbl.reset Extern.specs;
@@ -166,15 +172,19 @@ let load_once sources base_dir mode =
         let old = Platform.old_source_files dir in
         if old <> [] then warns := Diag.warn pos "W0017" (old_extension_msg path old) :: !warns;
         let read f =
-          match Platform.read_bytes f with
-          | b -> Lexer.tokenize (Source.make f (decode f b))
-          | exception Sys_error m -> err pos "E0803" ("cannot read the file: " ^ m)
+          match !open_text f with
+          | Some t -> Lexer.tokenize (Source.make f t)
+          | None -> (
+            match Platform.read_bytes f with
+            | b -> Lexer.tokenize (Source.make f (decode f b))
+            | exception Sys_error m -> err pos "E0803" ("cannot read the file: " ^ m))
         in
         let files = Platform.source_files dir in
         lib_files := !lib_files @ files;
         (path, List.map read files))
       libs
   in
+  last_lib_files := !lib_files;
   List.iter (fun (_, ts) -> List.iter (Parser.Type_names.collect types) ts) lib_sources;
   let parsed = if lib_sources <> [] then parse_all () else parsed in
   let lib_nss =
@@ -343,7 +353,14 @@ let annotation_hint sources base_dir (p : pos) =
       let rhs = Source.slice src a z in
       let fixed = Source.slice src 0 a ^ "(" ^ rhs ^ ")" ^ Source.slice src z (Array.length src.cps) in
       let sources = List.map (fun (n, t) -> (n, if n = p.src.name then fixed else t)) sources in
-      match load_once sources base_dir Check with
+      (* the names of this check would be those of another text *)
+      let recording = !Base.Record.on and libs = !last_lib_files in
+      Base.Record.on := false;
+      let checked () =
+        Fun.protect ~finally:(fun () -> Base.Record.on := recording; last_lib_files := libs)
+          (fun () -> load_once sources base_dir Check)
+      in
+      match checked () with
       | exception (Diag.Error _ | Diag.Runtime _ | Stack_overflow) -> None
       | _ ->
         let name = match tok !best with Name v -> v | _ -> "" in

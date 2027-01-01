@@ -2,6 +2,12 @@
 open Rana
 
 let set () =
+  Platform.wait_input :=
+    (fun s ->
+      match Unix.select [ Unix.stdin ] [] [] s with
+      | r, _, _ -> r <> []
+      | exception Unix.Unix_error (EINTR, _, _) -> true
+      | exception _ -> false);
   Platform.now_ms := (fun () -> Unix.gettimeofday () *. 1000.);
   Platform.monotonic_ns := (fun () -> Int64.of_float (Unix.gettimeofday () *. 1e9));
   Platform.lstat_link := (fun p -> try (Unix.lstat p).st_kind = S_LNK with Unix.Unix_error _ -> false);

@@ -6,11 +6,22 @@ native	cases	x_recursion_limit.rana	decided: R0001; the evaluator has no limit b
 native	wasi	clocks	wasmi has no clocks, poll and random of WASI
 native	wasi	files	wasmi has no files of WASI
 native	platform	a line through a pipe	the line comes at once, but the whole program ends within the 200 ms that the test wants to see after it
-native	cli	N123: lsp ignores RANA_MAX_MEMORY	no lsp yet
-native	adversarial	B3: LSP answers malformed messages with -32700 and goes on	no lsp yet
 scala	compare	cases/v14_extern_trap.rana	the text of a trap is the engine's
 scala	compare	scala-cases/x_http_send_fail_text.rana	no Http.send yet
 scala	compare	scala-cases/x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory
+scala	compare	repl cases/f05_lone_cr.rana	decided: a lone CR is not the end of a line, as in a source
+scala	compare	repl cases/v32_s1_string_lone_cr.rana	decided: a lone CR is not the end of a line, as in a source
+scala	compare	repl cases/s2_do.rana	decided: Io.read-line takes the next line of the input; the Scala version has read ahead and gives None
+scala	compare	repl cases/s2_do_eof.rana	decided: Io.read-line takes the next line of the input; the Scala version has read ahead and gives None
+scala	compare	repl: Io.read-line	decided: Io.read-line takes the next line of the input; the Scala version has read ahead and gives None
+scala	compare	repl cases/v18_n43_invalid_surrogate.rana	decided: one U+FFFD for each maximal invalid part of UTF-8; Java makes another number of them
+scala	compare	repl scala-cases/x_http_send_fail_text.rana	no Http.send yet
+scala	compare	repl scala-cases/x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory
+scala	compare	doc --prelude	decided: Io.utc-offset and Text.from-code-points are listed too
+scala	compare	lsp scala-cases/x_text_from_code_points.rana	decided: the type of Text.from-code-points is known here
+scala	compare	lsp cases/s2_rhs_ctor_annotation.rana	the Scala version also offers names of the text that it checks again for the hint of S4
+scala	compare	lsp cases/v32_s4_no_hint.rana	the Scala version also offers names of the text that it checks again for the hint of S4
+scala	compare	lsp cases/v32_s4_rect_hint.rana	the Scala version also offers names of the text that it checks again for the hint of S4
 node	compare	cases/v13_io_run.rana	a WASM host cannot start programs
 node	compare	cases/v14_extern_trap.rana	the text of a trap is the engine's
 node	compare	cases/v17_n40_env_invalid_utf8.rana	Node.js replaces bytes that are not UTF-8

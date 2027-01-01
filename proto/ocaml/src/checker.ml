@@ -144,6 +144,11 @@ let build_namespaces c nss =
 (* ---- type definitions: all registered first so they can refer to each other ---- *)
 let register_types c ns_list =
   let sums = ref [] in
+  let record ns n p = Record.def c (full_name ns.npath n) p in
+  List.iter
+    (fun (ns, (x : xns)) ->
+      List.iter (function (XDef (n, _, p) | XDecl (n, _, p)) when n.[0] <> '#' -> record ns n p | _ -> ()) x.items)
+    ns_list;
   List.iter
     (fun (ns, (x : xns)) ->
       let twice n p =
@@ -158,6 +163,7 @@ let register_types c ns_list =
                 (sf "the type `%s` hides the type `%s` of the initial environment (the name refers to this definition)"
                    n n);
             twice n p;
+            record ns n p;
             let k, body, is_sum = split_type_def rhs in
             if is_sum then begin
               let full = full_name ns.npath n in
@@ -170,6 +176,7 @@ let register_types c ns_list =
           | XEffect (n, k, p) ->
             check_reserved n p;
             twice n p;
+            record ns n p;
             let d = new_decl ~dns:ns.npath (full_name ns.npath n) k false in
             c.effect_decls <- d :: c.effect_decls;
             Hashtbl.replace ns.ntypes n (T_done (D d))
@@ -676,6 +683,7 @@ let warnings c = List.rev c.warnings
 
 (* check the program's namespaces with a checker that has checked the prelude *)
 let check_after_prelude c nss entry need_main =
+  if !Record.on then Record.checker := Some c;
   try program c (check_sources c nss entry need_main)
   with Diag.Error e as ex ->
     e.warnings <- warnings c;

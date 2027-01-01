@@ -75,6 +75,8 @@ let real_path_of path =
       let r = !real_path path in
       if valid r then r else fail (path ^ ": contains a name that is not valid UTF-8"))
 
+(* whether standard input has something to read, or ends, within a number of seconds *)
+let wait_input : (float -> bool) ref = ref (fun _ -> false)
 let environment : (unit -> string array) ref = ref (fun () -> [||])
 let getenv n = match Sys.getenv_opt n with Some v when valid v -> Some v | _ -> None
 let dir_of path = Filename.dirname path

@@ -315,14 +315,19 @@ and infer_var c name p : ty * Core.t =
             c.scope
       in
       match local with
-      | Some b -> (b.mono, Local (b.bid, p))
+      | Some b -> Record.reference c p name (To_local b.bpos) b.mono; (b.mono, Local (b.bid, p))
       | None -> (
         match resolve_value_full ~pos:p c name with
         | Some (_, Some (f, q))
           when q && starts_us (last_part name)
                && match c.cur_ns with Some cur -> not (is_prefix f.npath cur.npath) | None -> false ->
           private_error name f p
-        | r -> infer_entry ~user:true c (Option.map fst r) name p))
+        | r ->
+          let t, code = infer_entry ~user:true c (Option.map fst r) name p in
+          Record.reference c p name
+            (match r with Some (_, Some (f, _)) -> To_global (full_name f.npath (last_part name)) | _ -> To_prelude)
+            t;
+          (t, code)))
   end
 
 and infer_entry ?(user = false) c entry name p : ty * Core.t =
@@ -541,11 +546,12 @@ and infer_letrec c entries body : ty * Core.t =
   c.level <- outer + 1;
   let frs =
     List.map
-      (fun (n, _, ann, _) ->
+      (fun (n, np, ann, _) ->
         let mono =
           match ann with Some a -> conv_type c (Some c.def_vm) a | None -> fresh_var c.level
         in
-        { bname = n; mono; bid = fresh_id c })
+        Record.local c np n mono;
+        { bname = n; bpos = np; mono; bid = fresh_id c })
       entries
   in
   push_bind_frame c (F_group frs);
@@ -584,8 +590,9 @@ and local_def c name rhs body p : ty * Core.t =
   if not (locally_bound c name) then warn_hides c name p;
   let outer = c.level in
   c.level <- outer + 1;
-  let fr = { bname = name; mono = fresh_var c.level; bid = fresh_id c } in
+  let fr = { bname = name; bpos = p; mono = fresh_var c.level; bid = fresh_id c } in
   push_bind_frame c (F_bind fr);
+  Record.local c p name fr.mono;
   let t, crhs = infer c rhs in
   c.level <- outer;
   unify_at fr.mono t (E.pos rhs) (sf "the types of the uses of `%s` do not match" name);

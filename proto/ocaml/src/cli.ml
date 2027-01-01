@@ -1,10 +1,10 @@
-(* The command line, as in rana.Main of the Scala implementation; `lsp`, `serve` and `bundle` are missing.
+(* The command line, as in rana.Main of the Scala implementation; `serve` and `bundle` are missing.
    `rana cases DIR [PREFIX]` runs test cases, `rana fmt-cases FILE...` checks the formatter.
    Exit codes: 1 for failed tests, 2 for errors before evaluation, 3 for runtime failures, n for `Io.exit n`. *)
 
 let usage =
   "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]\n       rana fmt \
-   [--check] [FILE...]\n       rana doc [--prelude] [--with-private] [FILE...]\n       rana repl\n       rana cases DIR [PREFIX]\n       rana --version"
+   [--check] [FILE...]\n       rana doc [--prelude] [--with-private] [FILE...]\n       rana repl\n       rana lsp\n       rana cases DIR [PREFIX]\n       rana --version"
 
 (* a failed write is not an error that a program can handle *)
 let write stream chan s =
@@ -255,7 +255,8 @@ let main () =
     | "repl" :: _ ->
       Rt.max_memory := memory_from_env ();
       Repl.interactive ()
-    | (("lsp" | "serve" | "bundle") as c) :: _ ->
+    | "lsp" :: args -> exit (Lsp.main ~write:print args)
+    | (("serve" | "bundle") as c) :: _ ->
       cli_error ~usage "E0801" (Printf.sprintf "this version of Rana has no `%s` yet" c)
     | args -> command args
   with Rt.Output_failed (stream, m) ->

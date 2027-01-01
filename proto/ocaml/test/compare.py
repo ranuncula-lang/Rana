@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Runs every case of tests/cases, tests/scala-cases and tests/programs, and `rana fmt` and `rana doc` on some
-sources, with two implementations of the rana command and compares the exit code, standard output and standard error
+"""Runs every case of tests/cases, tests/scala-cases and tests/programs, `rana fmt` and `rana doc` on some
+sources, and with --repl every case as the input of `rana repl`, with two implementations of the rana command and compares the exit code, standard output and standard error
 byte for byte.
 
-usage: compare.py [--jobs N] [--report FILE] SCALA_COMMAND OCAML_COMMAND
+usage: compare.py [--jobs N] [--repl] [--report FILE] SCALA_COMMAND OCAML_COMMAND
 
 Each command is one shell-quoted argument, such as "node dist/rana-node.js". Works on a copy of tests/ in a temporary
 folder, one copy for each command."""
@@ -74,6 +74,31 @@ def cases(tests):
             yield "doc " + path, [b"doc", path.encode()], b"", False
 
 
+# inputs that no case has; `\xff` is not UTF-8
+REPL_INPUTS = {
+    "commands": b":help\n:type\n:type 1 2\n:type x: 1\n:foo\n:q\n1\n",
+    "lines ending with CR LF": b"1 2\r\n\"a\"\r\n",
+    "the exit code": b"Io.exit 300\nIo.exit 4\n1\n",
+    "failures": b"/ 1 0\nundefined\nList.head []\n)\n(1\n",
+    "a byte that is not UTF-8": b"\"\xff\"\n",
+    "Io.read-line": b"Io.read-line\nabc\n1\n",
+    "comments and commas": b";; c\n1 ;; c\n1,\nx: 1 ;; c\nx\n",
+    "definitions again": b"type T: | A\nx: A\ntype T: | B\nx\n:defs\neffect E {op: Unit -> Num,}\n:defs\n",
+}
+
+
+def repl_cases(tests):
+    for path, _, _, _ in cases(tests):
+        f = os.path.join(tests, path)
+        if path.endswith(".rana") and " " not in path:
+            text = re.sub(rb"project \{[^}]*\},?\n?", b"", open(f, "rb").read())
+            if len(text) < 100000:
+                yield "repl " + path, [b"repl"], text + b"\nmain\n:type main\n:defs\nx: 1, y: 2\n+ x y\n:reset\nx\n", False
+    for name, text in REPL_INPUTS.items():
+        yield "repl: " + name, [b"repl"], text, False
+    yield "doc --prelude", [b"doc", b"--prelude"], b"", False
+
+
 def run(command, tests, case):
     _, args, stdin, bad_utf8 = case
     env = {**os.environb, b"LC_ALL": b"C.UTF-8"}
@@ -87,11 +112,11 @@ def run(command, tests, case):
         return "timeout", b"", b""
 
 
-def differences(first, second, jobs):
+def differences(first, second, jobs, repl=False):
     """How many cases there are, and (path, first's result, second's) of those whose results are not the same"""
     with tempfile.TemporaryDirectory() as t1, tempfile.TemporaryDirectory() as t2, ThreadPoolExecutor(jobs) as pool:
         folders = [prepare(t1), prepare(t2)]
-        todo = list(cases(folders[0]))
+        todo = list(cases(folders[0])) + (list(repl_cases(folders[0])) if repl else [])
         results = pool.map(lambda c: (c[0], *(run(x, f, c) for x, f in zip((first, second), folders))), todo)
         return len(todo), [r for r in results if r[1] != r[2]]
 
@@ -100,12 +125,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
     ap.add_argument("--report", help="write both results of each difference here")
+    ap.add_argument("--repl", action="store_true")
     ap.add_argument("scala")
     ap.add_argument("ocaml")
     a = ap.parse_args()
     commands = [[os.path.abspath(w) if os.path.exists(w) and "/" in w else w for w in shlex.split(c)]
                 for c in (a.scala, a.ocaml)]
-    total, diffs = differences(*commands, a.jobs)
+    total, diffs = differences(*commands, a.jobs, a.repl)
     outside = [r for r in diffs if b"[E0999]" in r[2][2] or b"[R0998]" in r[2][2]]
     print(f"{total - len(diffs)}/{total} the same")
     print(f"{len(outside)} use `extern` or Regex, which the prototype does not have")

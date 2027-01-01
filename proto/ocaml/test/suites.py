@@ -6,12 +6,13 @@ usage: suites.py --host HOST --rana COMMAND [--reference COMMAND] SUITE...
 
 HOST names the part of known-failures.txt that applies. COMMAND is one shell-quoted argument, such as
 "node dist/rana-node.js". Suites that the Scala version has too run its scripts in tools/, which take the path of one
-executable: cli adversarial programs wasi platform json. The others:
+executable: cli (with the tests of `rana lsp`) adversarial programs wasi platform json. The others:
   cases    `rana cases` on tests/cases and tests/scala-cases, and `rana fmt-cases` on every source of the tests
   lazy     `rana cases` on proto/ocaml/test/lazy
   compare  every case and program as a process of its own, and `rana fmt` and `doc` on some sources, with the same results as the
-           --reference command"""
+           --reference command; with the Scala version as the reference, `rana repl` and `rana lsp` too"""
 import argparse, glob, os, re, shlex, subprocess, sys, tempfile
+import lsp_compare
 from compare import ROOT, differences, prepare
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -87,13 +88,21 @@ def run(suite, a):
     if suite == "lazy":
         return rana_cases(a.rana, HERE, "lazy")
     if suite == "compare":
-        total, diffs = differences(a.reference, a.rana, os.cpu_count())
+        total, diffs = differences(a.reference, a.rana, os.cpu_count(), repl=a.host == "scala")
         log = [f"{total - len(diffs)}/{total} passed"]
         for path, (c1, o1, e1), (c2, o2, e2) in diffs:
             log += [f"FAIL {path}", *(f"  {w} {c} {(o + e)[:300]!r}" for w, c, o, e in
                                      (("reference", c1, o1, e1), ("this", c2, o2, e2)))]
+        if a.host == "scala":
+            total, bad = lsp_compare.compare(a.reference, a.rana)
+            log += [f"{total - len(bad)}/{total} passed"]
+            for name, (x, y) in bad.items():
+                log += [f"FAIL lsp {name}", f"  reference {x}", f"  this {y}"]
+            diffs += list(bad)
         return int(bool(diffs)), "\n".join(log)
-    if suite in ("cli", "adversarial"):
+    if suite == "cli":
+        return tool("ocaml-tools", "cli", "lsp")
+    if suite == "adversarial":
         return tool("ocaml-tools", suite)
     return tool({"json": "json-suite"}.get(suite, suite))
 

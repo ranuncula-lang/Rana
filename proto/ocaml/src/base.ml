@@ -38,7 +38,7 @@ and ph = {
   mutable packing : (string * ty) option;
 }
 
-type bind_frame = { bname : string; mono : ty; bid : int }
+type bind_frame = { bname : string; bpos : pos; mono : ty; bid : int }
 
 type frame =
   | F_dicts
@@ -138,6 +138,25 @@ type t = {
   mutable report : (string * string) list;
   mutable tests : (string * string) list;
 }
+
+(* what a reference refers to: a binding inside an expression (its place), a name of a namespace, a name of the prelude *)
+type target = To_local of pos | To_global of string | To_prelude
+
+(* What `rana lsp` reads: the names in the user's sources and their types, collected while `on` is set. They are there
+   after an error too, as far as the check got. The lists are reversed. *)
+module Record = struct
+  let on = ref false
+  let refs : (pos * string * target * ty) list ref = ref []
+  let locals : (pos * string * ty) list ref = ref []
+  let defs : (string * pos) list ref = ref []
+  let checker : t option ref = ref None
+
+  let clear () = refs := []; locals := []; defs := []; checker := None
+  let active c = !on && not c.in_prelude
+  let reference c p name target t = if active c then refs := (p, name, target, t) :: !refs
+  let local c p name t = if active c && name <> "" && name.[0] <> '#' then locals := (p, name, t) :: !locals
+  let def c full p = if active c then defs := (full, p) :: !defs
+end
 
 let sf = Printf.sprintf
 let max_depth = 64

@@ -6,16 +6,17 @@ decision to move has been made. The main implementation is the Scala one; this i
 It has the parser, the type checker, the optimizer, the lazy evaluator and the built-ins that the tests need.
 `Regex` runs in plain OCaml (`src/rx.ml`). `extern` runs on wasmi in `dist/rana` (`build-native.sh`), on
 the WebAssembly of Node.js in the Node.js version, and on the reference interpreter of WebAssembly, which is slow, in the
-WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `Http`, `serve`, `bundle`
-and `lsp` are missing.
+WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `Http`, `serve` and
+`bundle` are missing.
 
 - `src/`: the implementation, without dependencies. `prelude.rana` is a copy of the one of the Scala version.
 - `bin/main.ml`: the native program, without `extern`. `experiments/extern/capi` and `experiments/extern/js`: the native
   one and the one for Node.js, with it. `wasi/main.ml`: the one for WASI.
-- `test/compare.py`: runs all of `tests/` with the Scala version and this one, and compares exit code and output.
+- `test/compare.py`: runs all of `tests/` with the Scala version and this one, and compares exit code and output;
+  `test/lsp_compare.py` compares the answers of `rana lsp`.
 - `test/suites.py`: what CI runs (`.github/workflows/ocaml.yml`, beside the CI of the Scala version; no release depends on
   it): the test scripts of the Scala version and the cases, on the native version, Node.js 24 and wasmtime 52. What is
-  not done yet is in `test/known-failures.txt`; only other failures make it fail.
+  not done yet, or differs by decision, is in `test/known-failures.txt`, with the reason; only other failures make it fail.
 
 ## Build
 
