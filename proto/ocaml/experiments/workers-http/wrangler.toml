@@ -1,0 +1,9 @@
+name = "rana-ocaml-http"
+main = "worker.mjs"
+compatibility_date = "2026-10-01"
+no_bundle = true
+rules = [
+  { type = "ESModule", globs = ["**/*.js", "**/*.mjs"] },
+  { type = "CompiledWasm", globs = ["**/*.wasm"] },
+  { type = "Text", globs = ["**/*.txt"] },
+]

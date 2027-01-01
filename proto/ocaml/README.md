@@ -114,6 +114,9 @@ They are built only with `RANA_VENDOR=yes RANA_ROOT=$PWD`, after `experiments/fe
 - `experiments/workers/`: a Cloudflare Worker that answers each request with the output of `app.rana` (`build.sh`, then
   `npx wrangler@4 dev` in `dist/workers`). `host.mjs` says how the loader of wasm_of_ocaml is made to take the module
   that the host compiled. Tried with `wrangler dev` only.
+- `experiments/workers-http/`: a Worker whose handler calls `Http.send`, with two ways to wait for `fetch` where nothing may
+  block: JSPI (the engine suspends the stack of wasm), and `Machine.Waiting` (the evaluator gives its continuation, and
+  `Machine.resume` goes on with it). `build.sh`, then `test.sh`, which runs both in `wrangler dev`.
 - `experiments/tls/`: an HTTPS request with ocaml-tls 2.1.5, linked statically (`build.sh`). It needs GMP (through Zarith).
   `no-gmp/build.sh` builds the same client without GMP: `no-gmp/z.ml` gives mirage-crypto-pk, which is not changed, what it
   uses of Zarith, with `src/big.ml`. Its `powm` is not constant-time, so it is for a client only: one that verifies

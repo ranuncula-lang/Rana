@@ -1,0 +1,36 @@
+; /jspi/PATH and /resume/PATH (worker.mjs) give PATH to this handler, in one of the two ways to wait
+project { entry: Main.handler, },
+
+origin: "http://127.0.0.1:18788",
+
+; a top-level value, computed once
+squares: List Num,
+squares: map (\n. * n n) [1 .. 100],
+
+get: Text -> Eff {Http (Fail Error)} Text,
+get: \p. Http.get-text (cat origin p),
+
+handler: Request -> Eff {Http Io (Fail Error)} Response,
+handler: \req. do {
+  Io.println "start \(Request.url req)",
+  t <- case Request.url req
+    | "/one" -> get "/data.txt"
+    | "/slow" -> get "/slow?ms=500"
+    | "/three" -> do {
+      a <- get "/slow?ms=100",
+      b <- get "/data.txt",
+      c <- get "/echo?sum=\(fold + 0 squares)",
+      pure (cat a (cat b c)),
+    }
+    | "/caught" -> do {
+      r <- Fail.to-result (get "/status/404"),
+      pure "\(inspect r)\n",
+    }
+    | "/refused" -> do {
+      r <- Http.send (Request "GET" "http://127.0.0.1:9/" [] (Bytes.of-text "")),
+      pure (case r | Ok _ -> "a response\n" | Err _ -> "refused\n"),
+    }
+    | _ -> get "/status/404",
+  Io.println "end \(Request.url req)",
+  pure (Response 200 [] (Bytes.of-text t)),
+},
