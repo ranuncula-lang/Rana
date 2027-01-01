@@ -4,21 +4,32 @@ An experiment: can one OCaml code base give both a native binary and a WASM one?
 decision to move has been made. The main implementation is the Scala one; this is a port of its core (0.16.3).
 
 It has the parser, the type checker, the optimizer, the lazy evaluator and the built-ins that the tests need.
-`Regex` runs in plain OCaml (`src/rx.ml`). `extern` works in the WASI version, which contains the
-reference interpreter of WebAssembly (slow), and in the programs of `experiments/extern`, which add another wasm engine;
-`bin/main.ml` and the Node.js version have none (E0705). `Http`, `serve`, `bundle`, `fmt`, `doc`, `repl` and `lsp` are missing.
+`Regex` runs in plain OCaml (`src/rx.ml`). `extern` runs on wasmi in `dist/rana` (`build-native.sh`), on
+the WebAssembly of Node.js in the Node.js version, and on the reference interpreter of WebAssembly, which is slow, in the
+WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705). `Http`, `serve`, `bundle`, `fmt`, `doc`, `repl` and `lsp` are missing, and `-e`
+takes only an expression.
 
 - `src/`: the implementation, without dependencies. `prelude.rana` is a copy of the one of the Scala version.
-- `bin/main.ml`: the native program. `bin/wasm.ml`: the one for Node.js. `wasi/main.ml`: the one for WASI.
+- `bin/main.ml`: the native program, without `extern`. `experiments/extern/capi` and `experiments/extern/js`: the native
+  one and the one for Node.js, with it. `wasi/main.ml`: the one for WASI.
 - `test/compare.py`: runs all of `tests/` with the Scala version and this one, and compares exit code and output.
+- `test/suites.py`: what CI runs (`.github/workflows/ocaml.yml`, beside the CI of the Scala version; no release depends on
+  it): the test scripts of the Scala version and the cases, on the native version, Node.js 24 and wasmtime 52. What is
+  not done yet is in `test/known-failures.txt`; only other failures make it fail.
 
 ## Build
 
-Needs OCaml 5.4 and dune 3.17; for WASM also wasm_of_ocaml-compiler 6.5, Binaryen and Menhir.
+Needs OCaml 5.4 and dune 3.17; for WASM also wasm_of_ocaml-compiler and js_of_ocaml 6.5, Binaryen and Menhir.
 `build-wasm.sh` downloads the reference interpreter from GitHub (`experiments/fetch.sh spec`).
 
 ```bash
 dune build
+```
+
+With `extern` (needs Cargo):
+
+```bash
+./build-native.sh
 ```
 
 ```bash
@@ -53,7 +64,7 @@ the way back into the machine from a built-in (`Eval`), in built-ins that are ra
 `test/lazy` checks that this changes no meaning (`rana cases test/lazy`): the tests of the Scala version do not notice
 if every operation on numbers in an argument is evaluated early.
 
-The memory limit (`RANA_MAX_MEMORY`) is 1 GB by default on every host; an endless recursion ends there with R0001.
+The memory limit (`--max-memory`, `RANA_MAX_MEMORY`) is 1 GB by default on every host; an endless recursion ends there with R0001.
 The WASM runtime does not report the size of the heap. For the limit the WASI version counts what the evaluator can
 reach (`src/live.ml`), more often when the limit is near. It could not be much higher there: the heap of wasmtime ends at 4 GiB and its collector copies.
 

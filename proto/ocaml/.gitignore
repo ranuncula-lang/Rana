@@ -3,3 +3,4 @@ dist/
 vendor/
 target/
 Cargo.lock
+__pycache__/

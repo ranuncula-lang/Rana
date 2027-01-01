@@ -703,7 +703,7 @@ and call_io op a =
   | Io_exists_is -> bool (Platform.exists (txt a.(0)))
   | Io_file_is -> bool (Platform.is_file (txt a.(0)))
   | Io_dir_is -> bool (Platform.is_dir (txt a.(0)))
-  | Io_current_dir -> text (Sys.getcwd ())
+  | Io_current_dir -> text (Cp.decode_lossy (Sys.getcwd ()))
   | Test_run_io -> run_io a.(0) a.(1)
   | _ -> call_file op (txt a.(0)) a
 

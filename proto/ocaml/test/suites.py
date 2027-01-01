@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Runs test suites with the OCaml version. The failures listed in known-failures.txt are expected; any other failure
+makes the exit code 1.
+
+usage: suites.py --host HOST --rana COMMAND [--reference COMMAND] SUITE...
+
+HOST names the part of known-failures.txt that applies. COMMAND is one shell-quoted argument, such as
+"node dist/rana-node.js". Suites that the Scala version has too run its scripts in tools/, which take the path of one
+executable: cli adversarial programs wasi platform json. The others:
+  cases    `rana cases` on tests/cases and tests/scala-cases
+  lazy     `rana cases` on proto/ocaml/test/lazy
+  compare  every case and program as a process of its own, with the same results as the --reference command"""
+import argparse, os, re, shlex, subprocess, sys, tempfile
+from compare import ROOT, differences, prepare
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def known(host, suite):
+    """name -> reason"""
+    found = {}
+    for line in open(os.path.join(HERE, "known-failures.txt")):
+        if line.strip() and not line.startswith("#"):
+            h, s, name, reason = line.rstrip("\n").split("\t")
+            if (h, s) == (host, suite):
+                found[name] = reason
+    return found
+
+
+def results(log):
+    """The names after `ok` and `FAIL`, without what the scripts add: (exit ...), (rc=...), the output"""
+    ok, bad = [], []
+    for line in log.splitlines():
+        m = re.match(r"(ok|FAIL) +(.*)", line)
+        if m:
+            name = re.sub(r" \((exit |exit code |rc=)\d+\b.*| came -?\d+ ms before the end.*", "", m[2])
+            (ok if m[1] == "ok" else bad).append((name, line))
+    counts = [(int(a), int(b)) for a, b in re.findall(r"^(\d+)/(\d+) passed$", log, re.M)]
+    if counts:  # these suites print what the programs write, which may look like a result (rana test)
+        missing = sum(b - a for a, b in counts)
+        if len(bad) != missing:
+            bad = [(n, l) for n, l in bad if "(exit code " in l]
+        if len(bad) != missing:
+            bad.append(("the count", f"{missing} failures counted, {len(bad)} found in the log"))
+    return ok, bad
+
+
+def execute(command, cwd=ROOT, env={}):
+    r = subprocess.run(command, cwd=cwd, env={**os.environ, **env}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return r.returncode, r.stdout.decode(errors="replace")
+
+
+def rana_cases(rana, folder, *dirs):
+    code, log = 0, ""
+    for d in dirs:
+        c, text = execute([*rana, "cases", d], folder, {"LC_ALL": "C.UTF-8"})
+        code |= c
+        log += text
+        if not re.search(r"^\d+/\d+ passed$", text, re.M):
+            log += f"FAIL {d} stopped before its end (exit {c})\n"
+    return code, log
+
+
+def run(suite, a):
+    script = {"RANA": a.rana[0], "RANA_JVM": a.rana[0], "RANA_TARGETS": "jvm"}
+    tool = lambda name, *args: execute([f"{ROOT}/tools/test-{name}.sh", *args], env=script)
+    if suite == "cases":
+        with tempfile.TemporaryDirectory() as t:
+            os.environb[b"RANA_TEST_BAD_UTF8"] = b"a\xffb"
+            tests = prepare(t)
+            code, log = rana_cases(a.rana, tests, "cases", "scala-cases")
+            del os.environb[b"RANA_TEST_BAD_UTF8"]
+            return code, log
+    if suite == "lazy":
+        return rana_cases(a.rana, HERE, "lazy")
+    if suite == "compare":
+        total, diffs = differences(a.reference, a.rana, os.cpu_count())
+        log = [f"{total - len(diffs)}/{total} passed"]
+        for path, (c1, o1, e1), (c2, o2, e2) in diffs:
+            log += [f"FAIL {path}", *(f"  {w} {c} {(o + e)[:300]!r}" for w, c, o, e in
+                                     (("reference", c1, o1, e1), ("this", c2, o2, e2)))]
+        return int(bool(diffs)), "\n".join(log)
+    if suite in ("cli", "adversarial"):
+        return tool("ocaml-tools", suite)
+    return tool({"json": "json-suite"}.get(suite, suite))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", required=True)
+    ap.add_argument("--rana", required=True)
+    ap.add_argument("--reference")
+    ap.add_argument("suites", nargs="+")
+    a = ap.parse_args()
+    command = lambda c: [os.path.abspath(w) if "/" in w and os.path.exists(w) else w for w in shlex.split(c)]
+    a.rana = command(a.rana)
+    a.reference = a.reference and command(a.reference)
+    failed = False
+    for suite in a.suites:
+        code, log = run(suite, a)
+        ok, bad = results(log)
+        expected = known(a.host, suite)
+        new = [l for n, l in bad if n not in expected]
+        if code != 0 and not bad or not (ok or re.search(r"passed$", log, re.M)):
+            new.append(f"the suite ended with exit code {code} and no list of failures")
+        if new:
+            print(log)
+            failed = True
+        print(f"== {a.host} {suite}: {len(new)} new failures, {len(bad) - sum(n not in expected for n, _ in bad)} known")
+        for line in new:
+            print("  " + line[:300])
+        names = {n for n, _ in bad}
+        for n in expected:
+            if n not in names:
+                print(f"  passes now, or is gone; take it out of known-failures.txt: {n}")
+        sys.stdout.flush()
+    sys.exit(failed)
+
+
+main()

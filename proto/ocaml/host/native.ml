@@ -3,6 +3,9 @@ open Rana
 
 let main () =
   Host.set ();
+  (* a write to a closed pipe fails instead of ending the program. A handler, unlike Signal_ignore, is not passed on to
+     the programs that Io.run starts *)
+  Sys.set_signal Sys.sigpipe (Signal_handle ignore);
   Platform.environment := Unix.environment;
   Platform.sleep_ms := (fun ms -> Unix.sleepf (ms /. 1000.));
   Platform.real_path :=

@@ -1,22 +1,33 @@
-(* The command line: rana [run|check|test] [FILE|DIR [ARG...] | -e SOURCE], rana cases DIR [PREFIX], rana --version.
+(* The command line, as in rana.Main of the Scala implementation; `fmt`, `repl`, `doc`, `lsp`, `serve` and `bundle` are
+   missing, and `-e` takes only an expression. `rana cases DIR [PREFIX]` runs test cases.
    Exit codes: 1 for failed tests, 2 for errors before evaluation, 3 for runtime failures, n for `Io.exit n`. *)
 
 let usage =
-  "usage: rana [run|check|test] [FILE | DIR [ARG...] | -e SOURCE]\n       rana cases DIR [PREFIX]\n       rana --version"
+  "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]\n       rana cases DIR \
+   [PREFIX]\n       rana --version"
 
-let errln s = flush stdout; prerr_endline s
+(* a failed write is not an error that a program can handle *)
+let write stream chan s =
+  try output_string chan s; flush chan
+  with Sys_error m -> raise (Rt.Output_failed (stream, m))
 
-let cli_error code msg =
-  errln (Printf.sprintf "error [%s]: %s" code (Diag.escape msg));
+(* each write goes out at once: a line printed before a long computation is seen before its end *)
+let print = write "standard output" stdout
+let print_err = write "standard error" stderr
+let outln s = print (s ^ "\n")
+let errln s = print_err (s ^ "\n")
+
+let cli_error ?(head = "error") ?(show_usage = false) code msg =
+  errln (Printf.sprintf "%s [%s]: %s" head code (Diag.escape msg));
+  if show_usage then errln usage;
   exit 2
 
 let set_io () =
-  Rt.out := print_string;
-  Rt.err := (fun s -> flush stdout; prerr_string s; flush stderr);
+  Rt.out := print;
+  Rt.err := print_err;
   (* a last line without a line feed is given without one *)
   Rt.read_line :=
     (fun () ->
-      flush stdout;
       let b = Buffer.create 80 in
       let rec go () =
         match In_channel.input_char stdin with
@@ -26,7 +37,7 @@ let set_io () =
       in
       go ();
       if Buffer.length b = 0 then None else Some (Buffer.contents b));
-  Rt.read_all := (fun () -> flush stdout; In_channel.input_all stdin)
+  Rt.read_all := (fun () -> In_channel.input_all stdin)
 
 let run mode sources base args =
   let warn = List.iter (fun w -> errln (Diag.render_warn w)) in
@@ -37,14 +48,14 @@ let run mode sources base args =
       let l = Driver.load sources base mode in
       let code =
         match mode with
-        | Driver.Check -> print_endline (Driver.format_report l); 0
+        | Driver.Check -> outln (Driver.format_report l); 0
         | Test ->
           let rs = Driver.run_tests l in
-          print_endline (Driver.format_tests rs);
+          outln (Driver.format_tests rs);
           if List.exists (fun (r : Driver.test_result) -> r.crashed) rs then 3
           else if List.exists (fun (r : Driver.test_result) -> not r.passed) rs then 1
           else 0
-        | Run -> ( match Driver.run_entry l with Shown s -> print_endline s; 0 | Ran -> 0)
+        | Run -> ( match Driver.run_entry l with Shown s -> outln s; 0 | Ran -> 0)
       in
       Driver.phase "run";
       warn l.warnings;
@@ -54,7 +65,6 @@ let run mode sources base args =
     | Diag.Error e -> warn e.warnings; errln (Diag.render_err e); 2
     | Diag.Runtime (code, msg) -> errln (Diag.render_runtime code msg); 3
   in
-  flush stdout;
   exit code
 
 let read files =
@@ -69,21 +79,70 @@ let read files =
    collector copies, so the WASI version could not go much higher *)
 let default_max_memory = 1e9
 
-(* a number of bytes, optionally with K, M or G; `none` is no limit *)
+(* a whole number of bytes, at least 1024, optionally with K, M or G; `none` is no limit. The largest is the one of the
+   Scala version, 2^62 - 1 *)
 let parse_size s =
   let n = String.length s in
-  let unit_ =
-    if n = 0 then 1. else match s.[n - 1] with 'K' -> 1024. | 'M' -> 1048576. | 'G' -> 1073741824. | _ -> 1.
+  let unit_, digits =
+    match if n = 0 then ' ' else s.[n - 1] with
+    | 'K' -> (1024L, String.sub s 0 (n - 1))
+    | 'M' -> (1048576L, String.sub s 0 (n - 1))
+    | 'G' -> (1073741824L, String.sub s 0 (n - 1))
+    | _ -> (1L, s)
   in
-  let digits = if unit_ = 1. then s else String.sub s 0 (n - 1) in
   if s = "none" then Some 0.
-  else if digits <> "" && String.for_all (fun c -> c >= '0' && c <= '9') digits then Some (float_of_string digits *. unit_)
-  else None
+  else if digits = "" || not (String.for_all (fun c -> c >= '0' && c <= '9') digits) then None
+  else
+    let limit = Int64.div 0x3fffffffffffffffL unit_ in
+    let add v c =
+      let d = Int64.of_int (Char.code c - 48) in
+      Option.bind v (fun v ->
+          if v > Int64.div (Int64.sub limit d) 10L then None else Some (Int64.add (Int64.mul v 10L) d))
+    in
+    match Option.map (Int64.mul unit_) (String.fold_left add (Some 0L) digits) with
+    | Some v when v >= 1024L -> Some (Int64.to_float v)
+    | _ -> None
 
-let main () =
-  Driver.phases := Sys.getenv_opt "RANA_PHASES" <> None;
-  Driver.phase "start";
-  let args = List.tl (Array.to_list Sys.argv) in
+let invalid_size what v =
+  Printf.sprintf
+    "invalid value for %s: %s (write a whole number of at least 1K with the unit K, M or G, such as 512M, or `none` for \
+     no limit)"
+    what (Diag.escape v)
+
+let memory_from_env () =
+  match Sys.getenv_opt "RANA_MAX_MEMORY" with
+  | None -> default_max_memory
+  | Some s -> (
+    match parse_size s with
+    | Some n -> n
+    | None -> cli_error ~head:"syntax error" "E0802" (invalid_size "RANA_MAX_MEMORY" s))
+
+let warn code msg = errln (Diag.render Warning code msg None [])
+
+(* the sources, and the folder that the paths in them start from *)
+let sources_of target =
+  let folder dir =
+    let old = Platform.old_source_files dir in
+    if old <> [] then warn "W0017" (Driver.old_extension_msg dir old);
+    (Platform.source_files dir, dir)
+  in
+  let files, base =
+    match target with
+    | None -> folder "."
+    | Some f when Platform.is_dir f -> folder f
+    | Some f ->
+      if Filename.check_suffix f ".rncl" then
+        warn "W0018"
+          (Printf.sprintf
+             "`%s`: sources end with `.rana` since Rana 0.15 (rename the file); it is read because it is named" f);
+      ([ f ], Platform.dir_of f)
+  in
+  if files = [] then cli_error ~show_usage:true "E0804" "no .rana files to load";
+  match read files with
+  | sources -> (sources, base)
+  | exception Diag.Error e -> errln (Diag.render_err e); exit 2
+
+let command args =
   let mode, rest =
     match args with
     | "run" :: r -> (Driver.Run, r)
@@ -91,24 +150,55 @@ let main () =
     | "test" :: r -> (Test, r)
     | r -> (Run, r)
   in
+  (* options for rana itself, before FILE and -e *)
+  let rec options memory = function
+    | ("-h" | "--help") :: _ -> outln usage; exit 0
+    | "--max-memory" :: v :: r -> (
+      match parse_size v with
+      | Some n -> options (Some n) r
+      | None -> cli_error "E0802" (invalid_size "--max-memory" v))
+    | r -> (memory, r)
+  in
+  let memory, rest = options None rest in
+  (* RANA_MAX_MEMORY is read, and so checked, only where the limit applies and no option replaces it *)
+  let evaluates = mode <> Check || match rest with "-e" :: _ -> true | _ -> false in
   Rt.max_memory :=
-    (match Sys.getenv_opt "RANA_MAX_MEMORY" with
-     | None -> default_max_memory
-     | Some s -> (
-       match parse_size s with Some n -> n | None -> cli_error "E0802" ("invalid size in RANA_MAX_MEMORY: " ^ s)));
+    (match memory with Some n -> n | None -> if evaluates then memory_from_env () else default_max_memory);
+  let run_target target args =
+    let sources, base = sources_of target in
+    run mode sources base args
+  in
+  match rest with
+  | "-e" :: src :: args ->
+    (* an expression is evaluated with `check` too *)
+    run (if mode = Check then Run else mode) [ ("<repl>", "project { entry: Main.repl-input, },\nrepl-input: (\n" ^ src ^ "\n),\n") ] "." args
+  | "--" :: args -> run_target None args
+  | [] -> run_target None []
+  | f :: _ when f <> "-" && String.starts_with ~prefix:"-" f ->
+    cli_error ~show_usage:true "E0801" ("unknown option: " ^ f)
+  | f :: args -> run_target (Some f) args
+
+let main () =
+  Driver.phases := Sys.getenv_opt "RANA_PHASES" <> None;
+  Driver.phase "start";
   Machine.count_live := Sys.getenv_opt "RANA_COUNT_LIVE" <> None || (Sys.backend_type <> Native && !Rt.host_heap = None);
   (* Built-ins that evaluate their arguments (Text.join, inspect, ...) use the host stack, as do the parser and the
      checker. 64 MiB is also what the tests of the Scala implementation run with; the default, 1 GiB, is reached very
      slowly since every minor collection scans the stack *)
   Gc.set { (Gc.get ()) with stack_limit = 64 * 1024 * 1024 / (Sys.word_size / 8) };
-  let load f = try f () with Diag.Error e -> errln (Diag.render_err e); exit 2 in
-  match rest with
-  | [ "--version" ] -> print_endline (Printf.sprintf "rana %s (%s)" Driver.version Driver.language_label)
-  | "cases" :: dir :: r -> Case_runner.main dir (match r with p :: _ -> p | [] -> "")
-  | "-e" :: src :: args ->
-    run mode [ ("<repl>", "project { entry: Main.repl-input, },\nrepl-input: (\n" ^ src ^ "\n),\n") ] "." args
-  | f :: args when f <> "" && f.[0] <> '-' ->
-    let files, base = if Platform.is_dir f then (Platform.source_files f, f) else ([ f ], Platform.dir_of f) in
-    if files = [] then cli_error "E0804" "no .rana files to load";
-    run mode (load (fun () -> read files)) base args
-  | _ -> errln usage; exit 2
+  try
+    match List.tl (Array.to_list Sys.argv) with
+    | [ "--version" ] -> outln (Printf.sprintf "rana %s (%s)" Driver.version Driver.language_label)
+    | "cases" :: dir :: r ->
+      Rt.max_memory := memory_from_env ();
+      Case_runner.main dir (match r with p :: _ -> p | [] -> "")
+    | (("fmt" | "repl" | "doc" | "lsp" | "serve" | "bundle") as c) :: _ ->
+      cli_error ~show_usage:true "E0801" (Printf.sprintf "this version of Rana has no `%s` yet" c)
+    | args -> command args
+  with Rt.Output_failed (stream, m) ->
+    (* the reader of a pipe may leave; that is not worth a message *)
+    if Text_fns.find "broken pipe" (String.lowercase_ascii m) 0 < 0 then begin
+      try prerr_endline (Diag.render Run "R0017" (Printf.sprintf "cannot write to %s: %s" stream m) None [])
+      with Sys_error _ -> ()
+    end;
+    exit 3

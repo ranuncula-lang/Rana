@@ -81,6 +81,15 @@ def run(command, tests, case):
         return "timeout", b"", b""
 
 
+def differences(first, second, jobs):
+    """How many cases there are, and (path, first's result, second's) of those whose results are not the same"""
+    with tempfile.TemporaryDirectory() as t1, tempfile.TemporaryDirectory() as t2, ThreadPoolExecutor(jobs) as pool:
+        folders = [prepare(t1), prepare(t2)]
+        todo = list(cases(folders[0]))
+        results = pool.map(lambda c: (c[0], *(run(x, f, c) for x, f in zip((first, second), folders))), todo)
+        return len(todo), [r for r in results if r[1] != r[2]]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--jobs", type=int, default=os.cpu_count())
@@ -90,13 +99,9 @@ def main():
     a = ap.parse_args()
     commands = [[os.path.abspath(w) if os.path.exists(w) and "/" in w else w for w in shlex.split(c)]
                 for c in (a.scala, a.ocaml)]
-    with tempfile.TemporaryDirectory() as t1, tempfile.TemporaryDirectory() as t2, ThreadPoolExecutor(a.jobs) as pool:
-        folders = [prepare(t1), prepare(t2)]
-        todo = list(cases(folders[0]))
-        results = pool.map(lambda c: (c[0], *(run(x, f, c) for x, f in zip(commands, folders))), todo)
-        diffs = [r for r in results if r[1] != r[2]]
+    total, diffs = differences(*commands, a.jobs)
     outside = [r for r in diffs if b"[E0999]" in r[2][2] or b"[R0998]" in r[2][2]]
-    print(f"{len(todo) - len(diffs)}/{len(todo)} the same")
+    print(f"{total - len(diffs)}/{total} the same")
     print(f"{len(outside)} use `extern` or Regex, which the prototype does not have")
     others = [r[0] for r in diffs if r not in outside]
     print(f"{len(others)} other differences", *others, sep="\n  ")
@@ -108,4 +113,5 @@ def main():
                     o.write(f"-- {who} {code}\n{out.decode(errors='replace')}{err.decode(errors='replace')}\n")
 
 
-main()
+if __name__ == "__main__":
+    main()

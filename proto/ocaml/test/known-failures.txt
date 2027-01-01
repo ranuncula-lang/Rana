@@ -1,0 +1,71 @@
+# What the OCaml version is known to fail, for suites.py. Only failures that are not here make CI fail. When a part is
+# ported, take its lines out: suites.py names those that pass.
+# HOST<tab>SUITE<tab>NAME<tab>REASON
+native	cases	x_http_send_fail_text.rana	no Http.send yet
+native	cases	x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory
+native	wasi	clocks	wasmi has no clocks, poll and random of WASI
+native	wasi	files	wasmi has no files of WASI
+native	platform	rana fmt invalid UTF-8	no fmt yet
+native	platform	rana doc S5	no doc yet
+native	platform	a line through a pipe	the line comes at once, but the whole program ends within the 200 ms that the test wants to see after it
+native	cli	bindings with -e are defined	-e does not read its source as an input of the REPL yet
+native	cli	bindings and a namespace in one -e	-e does not read its source as an input of the REPL yet
+native	cli	REPL: loose bindings	no repl yet
+native	cli	libs: rana doc documents the libraries	no doc yet
+native	cli	fmt: --check is 0 when already formatted	no fmt yet
+native	cli	fmt: --check is 1 when formatting is needed	no fmt yet
+native	cli	fmt: formats standard input	no fmt yet
+native	cli	fmt: --no-break is an unknown option	no fmt yet
+native	cli	D65: syntax error in fmt	no fmt yet
+native	cli	N106: test -e runs the tests of the input	-e does not read its source as an input of the REPL yet
+native	cli	N106: test -e with a failed test is 1	-e does not read its source as an input of the REPL yet
+native	cli	N111: test -e with an expression does not evaluate it	-e does not read its source as an input of the REPL yet
+native	cli	N111: test -e leaves out the expression and runs the tests	-e does not read its source as an input of the REPL yet
+native	cli	N111: test -e with definitions only	-e does not read its source as an input of the REPL yet
+native	cli	D2: a parenthesis in a string in an interpolation	no repl yet
+native	cli	S2: an open bracket continues	no repl yet
+native	cli	A3: the input cannot close the wrapping	-e does not read its source as an input of the REPL yet
+native	cli	A3: an open bracket in -e	-e does not read its source as an input of the REPL yet
+native	cli	A3: a missing value points at the end of the input	-e does not read its source as an input of the REPL yet
+native	cli	A3: a type error points into the input	-e does not read its source as an input of the REPL yet
+native	cli	A3: an entry error points at the input	-e does not read its source as an input of the REPL yet
+native	cli	A3: definitions and expressions mixed	-e does not read its source as an input of the REPL yet
+native	cli	N121: the S4 hint in the REPL is a note of E0296	no repl yet
+native	cli	N123: fmt ignores RANA_MAX_MEMORY	no fmt yet
+native	cli	N123: doc ignores RANA_MAX_MEMORY	no doc yet
+native	cli	N123: lsp ignores RANA_MAX_MEMORY	no lsp yet
+native	cli	N123: repl checks RANA_MAX_MEMORY	no repl yet
+native	cli	repl: Num and Bytes	no repl yet
+native	cli	repl	no repl yet
+native	cli	repl: a Fail left in an input is shown and the REPL goes on	no repl yet
+native	cli	repl: an indented line does not continue the previous input	no repl yet
+native	cli	doc	no doc yet
+native	cli	doc --prelude	no doc yet
+native	cli	doc --prelude types	no doc yet
+native	adversarial	B2: fmt of 100,000 nested parentheses	no fmt yet
+native	adversarial	B2: fmt of 100,000 nested brackets	no fmt yet
+native	adversarial	B3: LSP answers malformed messages with -32700 and goes on	no lsp yet
+scala	compare	cases/v14_extern_trap.rana	the text of a trap is the engine's
+scala	compare	scala-cases/x_http_send_fail_text.rana	no Http.send yet
+scala	compare	scala-cases/x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory
+node	compare	cases/v13_io_run.rana	a WASM host cannot start programs
+node	compare	cases/v14_extern_trap.rana	the text of a trap is the engine's
+node	compare	cases/v17_n40_env_invalid_utf8.rana	Node.js replaces bytes that are not UTF-8
+node	compare	cases/v17_n40_list_dir_invalid_utf8.rana	Node.js replaces bytes that are not UTF-8
+node	compare	cases/v17_n41_wasi_env.rana	Node.js replaces bytes that are not UTF-8
+node	compare	cases/v21_d51_real_path.rana	the WASM runtime has no realpath
+node	compare	cases/v22_d51_current_dir.rana	follows from real_path: no realpath
+node	compare	cases/v22_n60_real_path_invalid_utf8.rana	the WASM runtime has no realpath
+node	compare	cases/v26_d2_run_signal.rana	a WASM host cannot start programs
+wasmtime	compare	cases/n36_proc_exit.rana	wasmtime accepts exit codes up to 125 only
+wasmtime	compare	cases/v13_io_run.rana	a WASM host cannot start programs
+wasmtime	compare	cases/v14_extern_trap.rana	the text of a trap is the engine's
+wasmtime	compare	cases/v17_n40_env_invalid_utf8.rana	wasmtime refuses arguments and variables that are not UTF-8
+wasmtime	compare	cases/v17_n41_args_replacement.rana	wasmtime refuses arguments and variables that are not UTF-8
+wasmtime	compare	cases/v17_n41_wasi_argv.rana	wasmtime refuses arguments and variables that are not UTF-8
+wasmtime	compare	cases/v17_n41_wasi_env.rana	wasmtime refuses arguments and variables that are not UTF-8
+wasmtime	compare	cases/v21_d51_real_path.rana	the WASM runtime has no realpath
+wasmtime	compare	cases/v22_d51_current_dir.rana	the current folder is a virtual one
+wasmtime	compare	cases/v22_n57_device.rana	the host does not tell devices from files
+wasmtime	compare	cases/v22_n60_real_path_invalid_utf8.rana	the WASM runtime has no realpath
+wasmtime	compare	cases/v26_d2_run_signal.rana	a WASM host cannot start programs

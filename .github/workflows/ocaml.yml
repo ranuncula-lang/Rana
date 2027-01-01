@@ -1,0 +1,139 @@
+# Tests of the OCaml version (proto/ocaml), beside those of the Scala version (ci.yml). No release depends on them.
+# What the OCaml version cannot do yet is listed in proto/ocaml/test/known-failures.txt; only other failures count.
+name: ocaml
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  schedule:
+    - cron: "23 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      OPAMYES: "true"
+      OPAMNODEPEXTS: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: 5.4.1
+      # the packages below; setup-ocaml keeps only the compiler
+      - uses: actions/cache@v4
+        with:
+          path: _opam
+          key: ocaml-5.4.1-packages-1-${{ runner.arch }}
+      - uses: actions/cache@v4
+        with:
+          path: proto/ocaml/vendor
+          key: ocaml-vendor-${{ runner.arch }}-${{ hashFiles('proto/ocaml/experiments/fetch.sh', 'proto/ocaml/experiments/wasmi/Cargo.toml', 'proto/ocaml/build-native.sh') }}
+      - name: Install Binaryen
+        run: |
+          curl -fsSLO https://github.com/WebAssembly/binaryen/releases/download/version_133/binaryen-version_133-x86_64-linux.tar.gz
+          echo "2dc9c7813f5375db93d96ead4b78222fcc3e2677bbb832297af4797782a37489  binaryen-version_133-x86_64-linux.tar.gz" | sha256sum -c -
+          tar xf binaryen-version_133-x86_64-linux.tar.gz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/binaryen-version_133/bin" >> "$GITHUB_PATH"
+      - name: Install OCaml packages
+        run: opam install dune.3.25.0 menhir.20231231 js_of_ocaml.6.5.0 wasm_of_ocaml-compiler.6.5.0
+      - name: Native version
+        run: opam exec -- proto/ocaml/build-native.sh
+      - name: WASM versions
+        run: opam exec -- proto/ocaml/build-wasm.sh
+      # the mode of a file is lost in an artifact
+      - run: tar cf ocaml-rana.tar -C proto/ocaml dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ocaml-rana
+          path: ocaml-rana.tar
+
+  native:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ocaml-rana
+      - run: tar xf ocaml-rana.tar -C proto/ocaml
+      # the harnesses tests/cli_test.ml and tests/adversarial_test.ml are compiled
+      - name: Install OCaml
+        run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib
+      - name: Cases, programs, WASI, platform, JSON
+        run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cases lazy programs wasi platform json
+      - name: Command line, adversarial
+        if: success() || failure()
+        run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cli adversarial
+
+  # every case gives the same as with the native version, which the job above compares with the expected results
+  wasm:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ocaml-rana
+      - run: tar xf ocaml-rana.tar -C proto/ocaml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Node.js
+        run: >
+          proto/ocaml/test/suites.py --host node --rana "node proto/ocaml/dist/rana-node.js"
+          --reference proto/ocaml/dist/rana compare lazy
+      - name: Install wasmtime
+        if: success() || failure()
+        run: |
+          curl -fsSLO https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-linux.tar.xz
+          echo "d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b  wasmtime-v52.0.1-x86_64-linux.tar.xz" | sha256sum -c -
+          tar xf wasmtime-v52.0.1-x86_64-linux.tar.xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/wasmtime-v52.0.1-x86_64-linux" >> "$GITHUB_PATH"
+      - name: wasmtime
+        if: success() || failure()
+        run: |
+          wasmtime compile -o "$RUNNER_TEMP/rana.cwasm" proto/ocaml/dist/rana-wasi.assets/code.wasm
+          proto/ocaml/test/suites.py --host wasmtime --reference proto/ocaml/dist/rana \
+            --rana "wasmtime run --allow-precompiled -S inherit-env=y --dir=/ --dir=. $RUNNER_TEMP/rana.cwasm" compare lazy
+
+  # Exit code and output byte for byte as with the Scala version: daily, and on the branches that change the two
+  scala:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/proto/ocaml'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ocaml-rana
+      - run: tar xf ocaml-rana.tar -C proto/ocaml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/coursier
+            ~/.ivy2/cache
+            ~/.sbt
+          key: sbt-deps-ocaml-${{ hashFiles('build.sbt', 'project/*.sbt', 'project/build.properties', 'project/*.scala') }}
+      - uses: sbt/setup-sbt@v1
+        with:
+          disk-cache: false
+      - name: Build the Scala version
+        run: |
+          sbt -batch -no-colors "export ranaJVM/Runtime/fullClasspath" | tee "$RUNNER_TEMP/sbt.log"
+          grep -v '^\[' "$RUNNER_TEMP/sbt.log" | grep '\.jar' | tail -1 > rana/jvm/target/classpath.txt
+          test -s rana/jvm/target/classpath.txt
+      - name: Compare
+        run: proto/ocaml/test/suites.py --host scala --rana proto/ocaml/dist/rana --reference tools/rana-jvm compare
