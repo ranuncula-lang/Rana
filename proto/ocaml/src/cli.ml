@@ -1,10 +1,10 @@
-(* The command line, as in rana.Main of the Scala implementation; `fmt`, `repl`, `doc`, `lsp`, `serve` and `bundle` are
+(* The command line, as in rana.Main of the Scala implementation; `repl`, `doc`, `lsp`, `serve` and `bundle` are
    missing, and `-e` takes only an expression. `rana cases DIR [PREFIX]` runs test cases.
    Exit codes: 1 for failed tests, 2 for errors before evaluation, 3 for runtime failures, n for `Io.exit n`. *)
 
 let usage =
-  "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]\n       rana cases DIR \
-   [PREFIX]\n       rana --version"
+  "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]\n       rana fmt \
+   [--check] [FILE...]\n       rana cases DIR [PREFIX]\n       rana --version"
 
 (* a failed write is not an error that a program can handle *)
 let write stream chan s =
@@ -17,10 +17,15 @@ let print_err = write "standard error" stderr
 let outln s = print (s ^ "\n")
 let errln s = print_err (s ^ "\n")
 
-let cli_error ?(head = "error") ?(show_usage = false) code msg =
+let cli_error ?(head = "error") ?usage code msg =
   errln (Printf.sprintf "%s [%s]: %s" head code (Diag.escape msg));
-  if show_usage then errln usage;
+  Option.iter errln usage;
   exit 2
+
+let unknown_option usage args =
+  match List.find_opt (String.starts_with ~prefix:"-") args with
+  | Some a -> cli_error ~usage "E0801" ("unknown option: " ^ a)
+  | None -> ()
 
 let set_io () =
   Rt.out := print;
@@ -137,7 +142,7 @@ let sources_of target =
              "`%s`: sources end with `.rana` since Rana 0.15 (rename the file); it is read because it is named" f);
       ([ f ], Platform.dir_of f)
   in
-  if files = [] then cli_error ~show_usage:true "E0804" "no .rana files to load";
+  if files = [] then cli_error ~usage "E0804" "no .rana files to load";
   match read files with
   | sources -> (sources, base)
   | exception Diag.Error e -> errln (Diag.render_err e); exit 2
@@ -175,8 +180,43 @@ let command args =
   | "--" :: args -> run_target None args
   | [] -> run_target None []
   | f :: _ when f <> "-" && String.starts_with ~prefix:"-" f ->
-    cli_error ~show_usage:true "E0801" ("unknown option: " ^ f)
+    cli_error ~usage "E0801" ("unknown option: " ^ f)
   | f :: args -> run_target (Some f) args
+
+let stack_limit mib = Gc.set { (Gc.get ()) with stack_limit = mib * 1024 * 1024 / (Sys.word_size / 8) }
+
+(* rana fmt: rewrite the files, or format standard input to standard output. --check prints the names of the files that
+   need formatting and ends with 1. Sources with syntax errors are not formatted (2) *)
+let fmt args =
+  let checks, files = List.partition (( = ) "--check") args in
+  let check = checks <> [] in
+  (* a source nested more deeply than `rana check` can take in any reasonable time (over 10,000 brackets) is E0601 *)
+  stack_limit 8;
+  unknown_option "usage: rana fmt [--check] [FILE...]" files;
+  let format name text =
+    match Driver.parse (Source.make name text) with
+    | _ -> Fmt.format text
+    | exception Stack_overflow -> Diag.fail Diag.Syntax "E0601" Driver.nesting_limit None
+  in
+  let changed = ref false in
+  let one name text write =
+    let out = format name text in
+    if not check then write out
+    else if out <> text then begin changed := true; outln name end
+  in
+  try
+    if files = [] then one "<stdin>" (Driver.decode "<stdin>" (In_channel.input_all stdin)) print
+    else
+      List.iter
+        (fun f ->
+          let text = snd (List.hd (read [ f ])) in
+          one f text (fun out ->
+              if out <> text then
+                try Out_channel.with_open_bin f (fun c -> output_string c out)
+                with Sys_error m -> raise (Rt.Output_failed (f, m))))
+        files;
+    exit (if !changed then 1 else 0)
+  with Diag.Error e -> errln (Diag.render_err e); exit 2
 
 let main () =
   Driver.phases := Sys.getenv_opt "RANA_PHASES" <> None;
@@ -185,15 +225,17 @@ let main () =
   (* Built-ins that evaluate their arguments (Text.join, inspect, ...) use the host stack, as do the parser and the
      checker. 64 MiB is also what the tests of the Scala implementation run with; the default, 1 GiB, is reached very
      slowly since every minor collection scans the stack *)
-  Gc.set { (Gc.get ()) with stack_limit = 64 * 1024 * 1024 / (Sys.word_size / 8) };
+  stack_limit 64;
   try
     match List.tl (Array.to_list Sys.argv) with
     | [ "--version" ] -> outln (Printf.sprintf "rana %s (%s)" Driver.version Driver.language_label)
     | "cases" :: dir :: r ->
       Rt.max_memory := memory_from_env ();
       Case_runner.main dir (match r with p :: _ -> p | [] -> "")
-    | (("fmt" | "repl" | "doc" | "lsp" | "serve" | "bundle") as c) :: _ ->
-      cli_error ~show_usage:true "E0801" (Printf.sprintf "this version of Rana has no `%s` yet" c)
+    | "fmt" :: args -> fmt args
+    | "fmt-cases" :: files -> Fmt_cases.main files
+    | (("repl" | "doc" | "lsp" | "serve" | "bundle") as c) :: _ ->
+      cli_error ~usage "E0801" (Printf.sprintf "this version of Rana has no `%s` yet" c)
     | args -> command args
   with Rt.Output_failed (stream, m) ->
     (* the reader of a pipe may leave; that is not worth a message *)

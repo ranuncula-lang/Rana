@@ -121,6 +121,13 @@ let fresh_checker () =
 
 let internal_names = ref false
 
+(* one source, read on its own (its own types decide how right sides are read) *)
+let parse ?(internal = false) ?(exprs = false) src =
+  let toks = Lexer.tokenize ~internal src in
+  let types = Parser.Type_names.create () in
+  Parser.Type_names.collect types toks;
+  Parser.parse_source ~internal ~exprs toks types
+
 let load_once sources base_dir mode =
   Extern.base_dir := base_dir;
   Hashtbl.reset Extern.modules;

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Runs every case of tests/cases, tests/scala-cases and tests/programs with two implementations of the rana command and
-compares the exit code, standard output and standard error byte for byte.
+"""Runs every case of tests/cases, tests/scala-cases and tests/programs, and `rana fmt` on some sources, with two
+implementations of the rana command and compares the exit code, standard output and standard error byte for byte.
 
 usage: compare.py [--jobs N] [--report FILE] SCALA_COMMAND OCAML_COMMAND
 
 Each command is one shell-quoted argument, such as "node dist/rana-node.js". Works on a copy of tests/ in a temporary
 folder, one copy for each command."""
-import argparse, os, re, shlex, shutil, subprocess, tempfile
+import argparse, glob, os, re, shlex, shutil, subprocess, tempfile
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../.."))
@@ -66,6 +66,9 @@ def cases(tests):
             end = b"" if not stdin or b";; stdin-noeol" in lines else b"\n"
             mode = b"test" if b";; mode: test" in lines else b"check" if b";; mode: check" in lines else b"run"
             yield path, [mode, path.encode(), *args], b"\n".join(stdin) + end, b"BAD_UTF8" in source
+    for at in ("fmt", "programs", "cli", "projects"):
+        for p in sorted(glob.glob(f"{tests}/{at}/**/*.rana", recursive=True)):
+            yield "fmt " + os.path.relpath(p, tests), [b"fmt"], open(p, "rb").read(), False
 
 
 def run(command, tests, case):

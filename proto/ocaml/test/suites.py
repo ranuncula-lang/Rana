@@ -7,10 +7,11 @@ usage: suites.py --host HOST --rana COMMAND [--reference COMMAND] SUITE...
 HOST names the part of known-failures.txt that applies. COMMAND is one shell-quoted argument, such as
 "node dist/rana-node.js". Suites that the Scala version has too run its scripts in tools/, which take the path of one
 executable: cli adversarial programs wasi platform json. The others:
-  cases    `rana cases` on tests/cases and tests/scala-cases
+  cases    `rana cases` on tests/cases and tests/scala-cases, and `rana fmt-cases` on every source of the tests
   lazy     `rana cases` on proto/ocaml/test/lazy
-  compare  every case and program as a process of its own, with the same results as the --reference command"""
-import argparse, os, re, shlex, subprocess, sys, tempfile
+  compare  every case and program as a process of its own, and `rana fmt` on some sources, with the same results as the
+           --reference command"""
+import argparse, glob, os, re, shlex, subprocess, sys, tempfile
 from compare import ROOT, differences, prepare
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,12 +54,23 @@ def execute(command, cwd=ROOT, env={}):
 def rana_cases(rana, folder, *dirs):
     code, log = 0, ""
     for d in dirs:
-        c, text = execute([*rana, "cases", d], folder, {"LC_ALL": "C.UTF-8"})
+        c, text = counted([*rana, "cases", d], folder)
         code |= c
         log += text
-        if not re.search(r"^\d+/\d+ passed$", text, re.M):
-            log += f"FAIL {d} stopped before its end (exit {c})\n"
     return code, log
+
+
+def counted(command, folder):
+    code, log = execute(command, folder, {"LC_ALL": "C.UTF-8"})
+    if not re.search(r"^\d+/\d+ passed$", log, re.M):
+        log += f"FAIL {command[1]} {command[2]} stopped before its end (exit {code})\n"
+    return code, log
+
+
+def fmt_cases(rana):
+    sources = [os.path.relpath(p, ROOT) for d in ("tests", "examples")
+               for p in glob.glob(f"{ROOT}/{d}/**/*.rana", recursive=True)]
+    return counted([*rana, "fmt-cases", *sorted(sources), "docs/reference.typ", "proto/ocaml/src/prelude.rana"], ROOT)
 
 
 def run(suite, a):
@@ -70,7 +82,8 @@ def run(suite, a):
             tests = prepare(t)
             code, log = rana_cases(a.rana, tests, "cases", "scala-cases")
             del os.environb[b"RANA_TEST_BAD_UTF8"]
-            return code, log
+            code2, log2 = fmt_cases(a.rana)
+            return code | code2, log + log2
     if suite == "lazy":
         return rana_cases(a.rana, HERE, "lazy")
     if suite == "compare":

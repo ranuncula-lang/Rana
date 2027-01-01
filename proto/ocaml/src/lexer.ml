@@ -344,3 +344,6 @@ and read_string cfg start : int * tok =
 
 let tokenize ?(internal = false) ?(check_names = true) (src : Source.t) : token array =
   fst (lex { src; internal; check_names } ~interp:false (start_offset src.cps))
+
+(* the end of the string literal that starts at an offset *)
+let string_end src start = fst (read_string { src; internal = false; check_names = true } start)
