@@ -23,6 +23,7 @@ type loaded = {
   warnings : Diag.warn list;
   report : (string * string) list; (* names and types, for `rana check` *)
   tests : (string * string) list;  (* names and slots of the definitions of type Test *)
+  lib_files : string list;         (* the files of the folders of `libs` *)
 }
 
 (* a file's bytes as text; invalid UTF-8 is the error E0104 at its place *)
@@ -147,7 +148,7 @@ let load_once sources base_dir mode =
         | _ -> [])
       (List.concat parsed)
   in
-  let seen_lib = Hashtbl.create 4 in
+  let seen_lib = Hashtbl.create 4 and lib_files = ref [] in
   let lib_sources =
     List.map
       (fun (path, pos) ->
@@ -168,7 +169,9 @@ let load_once sources base_dir mode =
           | b -> Lexer.tokenize (Source.make f (decode f b))
           | exception Sys_error m -> err pos "E0803" ("cannot read the file: " ^ m)
         in
-        (path, List.map read (Platform.source_files dir)))
+        let files = Platform.source_files dir in
+        lib_files := !lib_files @ files;
+        (path, List.map read files))
       libs
   in
   List.iter (fun (_, ts) -> List.iter (Parser.Type_names.collect types) ts) lib_sources;
@@ -295,7 +298,8 @@ let load_once sources base_dir mode =
   | _ -> ());
   phase "check program";
   { program; last_id = c.id_counter; ctors = Hashtbl.fold (fun k v l -> (k, v) :: l) c.ctor_infos [];
-    warnings; report = List.rev c.report; tests = List.rev c.tests }
+    warnings; report = List.rev c.report; tests = List.rev c.tests;
+    lib_files = !lib_files }
 
 (* the errors that a right side read as a type annotation by mistake can cause *)
 let annotation_codes = [ "E0296"; "E0451"; "E0407"; "E0262"; "E0408"; "E0409" ]

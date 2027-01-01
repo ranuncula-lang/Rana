@@ -39,8 +39,11 @@ let attempt path f =
   | exception Sys_error m -> Error (of_sys_error path m)
   | exception Sys_err e -> Error e
 
-let read_bytes path = In_channel.with_open_bin path In_channel.input_all
-let read_file path = attempt path (fun () -> if is_dir path then fail (path ^ ": Is a directory"); read_bytes path)
+let read_bytes path =
+  if is_dir path then raise (Sys_error (path ^ ": Is a directory"));
+  In_channel.with_open_bin path In_channel.input_all
+
+let read_file path = attempt path (fun () -> read_bytes path)
 
 let write_file path b =
   attempt path (fun () -> Out_channel.with_open_bin path (fun c -> Out_channel.output_string c b))

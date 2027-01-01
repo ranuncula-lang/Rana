@@ -5,12 +5,10 @@ native	cases	x_http_send_fail_text.rana	no Http.send yet
 native	cases	x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory
 native	wasi	clocks	wasmi has no clocks, poll and random of WASI
 native	wasi	files	wasmi has no files of WASI
-native	platform	rana doc S5	no doc yet
 native	platform	a line through a pipe	the line comes at once, but the whole program ends within the 200 ms that the test wants to see after it
 native	cli	bindings with -e are defined	-e does not read its source as an input of the REPL yet
 native	cli	bindings and a namespace in one -e	-e does not read its source as an input of the REPL yet
 native	cli	REPL: loose bindings	no repl yet
-native	cli	libs: rana doc documents the libraries	no doc yet
 native	cli	N106: test -e runs the tests of the input	-e does not read its source as an input of the REPL yet
 native	cli	N106: test -e with a failed test is 1	-e does not read its source as an input of the REPL yet
 native	cli	N111: test -e with an expression does not evaluate it	-e does not read its source as an input of the REPL yet
@@ -25,16 +23,12 @@ native	cli	A3: a type error points into the input	-e does not read its source as
 native	cli	A3: an entry error points at the input	-e does not read its source as an input of the REPL yet
 native	cli	A3: definitions and expressions mixed	-e does not read its source as an input of the REPL yet
 native	cli	N121: the S4 hint in the REPL is a note of E0296	no repl yet
-native	cli	N123: doc ignores RANA_MAX_MEMORY	no doc yet
 native	cli	N123: lsp ignores RANA_MAX_MEMORY	no lsp yet
 native	cli	N123: repl checks RANA_MAX_MEMORY	no repl yet
 native	cli	repl: Num and Bytes	no repl yet
 native	cli	repl	no repl yet
 native	cli	repl: a Fail left in an input is shown and the REPL goes on	no repl yet
 native	cli	repl: an indented line does not continue the previous input	no repl yet
-native	cli	doc	no doc yet
-native	cli	doc --prelude	no doc yet
-native	cli	doc --prelude types	no doc yet
 native	adversarial	B3: LSP answers malformed messages with -32700 and goes on	no lsp yet
 scala	compare	cases/v14_extern_trap.rana	the text of a trap is the engine's
 scala	compare	scala-cases/x_http_send_fail_text.rana	no Http.send yet

@@ -1,10 +1,10 @@
-(* The command line, as in rana.Main of the Scala implementation; `repl`, `doc`, `lsp`, `serve` and `bundle` are
+(* The command line, as in rana.Main of the Scala implementation; `repl`, `lsp`, `serve` and `bundle` are
    missing, and `-e` takes only an expression. `rana cases DIR [PREFIX]` runs test cases.
    Exit codes: 1 for failed tests, 2 for errors before evaluation, 3 for runtime failures, n for `Io.exit n`. *)
 
 let usage =
   "usage: rana [run|check|test] [--max-memory SIZE] [FILE [ARG...] | -e SOURCE [ARG...] | -- ARG...]\n       rana fmt \
-   [--check] [FILE...]\n       rana cases DIR [PREFIX]\n       rana --version"
+   [--check] [FILE...]\n       rana doc [--prelude] [--with-private] [FILE...]\n       rana cases DIR [PREFIX]\n       rana --version"
 
 (* a failed write is not an error that a program can handle *)
 let write stream chan s =
@@ -124,17 +124,17 @@ let memory_from_env () =
 
 let warn code msg = errln (Diag.render Warning code msg None [])
 
+let folder dir =
+  let old = Platform.old_source_files dir in
+  if old <> [] then warn "W0017" (Driver.old_extension_msg dir old);
+  Platform.source_files dir
+
 (* the sources, and the folder that the paths in them start from *)
 let sources_of target =
-  let folder dir =
-    let old = Platform.old_source_files dir in
-    if old <> [] then warn "W0017" (Driver.old_extension_msg dir old);
-    (Platform.source_files dir, dir)
-  in
   let files, base =
     match target with
-    | None -> folder "."
-    | Some f when Platform.is_dir f -> folder f
+    | None -> (folder ".", ".")
+    | Some f when Platform.is_dir f -> (folder f, f)
     | Some f ->
       if Filename.check_suffix f ".rncl" then
         warn "W0018"
@@ -218,6 +218,18 @@ let fmt args =
     exit (if !changed then 1 else 0)
   with Diag.Error e -> errln (Diag.render_err e); exit 2
 
+let doc args =
+  let options, files = List.partition (fun a -> a = "--prelude" || a = "--with-private") args in
+  unknown_option "usage: rana doc [--prelude] [--with-private] [FILE...]" files;
+  let with_private = List.mem "--with-private" options in
+  try
+    print
+      (if List.mem "--prelude" options then Doc.prelude ~with_private
+       else
+         let files, base = match files with [] -> (folder ".", ".") | f :: _ -> (files, Platform.dir_of f) in
+         Doc.sources ~with_private (read files) base)
+  with Diag.Error e -> errln (Diag.render_err e); exit 2
+
 let main () =
   Driver.phases := Sys.getenv_opt "RANA_PHASES" <> None;
   Driver.phase "start";
@@ -233,8 +245,9 @@ let main () =
       Rt.max_memory := memory_from_env ();
       Case_runner.main dir (match r with p :: _ -> p | [] -> "")
     | "fmt" :: args -> fmt args
+    | "doc" :: args -> doc args
     | "fmt-cases" :: files -> Fmt_cases.main files
-    | (("repl" | "doc" | "lsp" | "serve" | "bundle") as c) :: _ ->
+    | (("repl" | "lsp" | "serve" | "bundle") as c) :: _ ->
       cli_error ~usage "E0801" (Printf.sprintf "this version of Rana has no `%s` yet" c)
     | args -> command args
   with Rt.Output_failed (stream, m) ->

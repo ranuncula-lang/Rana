@@ -9,7 +9,7 @@ HOST names the part of known-failures.txt that applies. COMMAND is one shell-quo
 executable: cli adversarial programs wasi platform json. The others:
   cases    `rana cases` on tests/cases and tests/scala-cases, and `rana fmt-cases` on every source of the tests
   lazy     `rana cases` on proto/ocaml/test/lazy
-  compare  every case and program as a process of its own, and `rana fmt` on some sources, with the same results as the
+  compare  every case and program as a process of its own, and `rana fmt` and `doc` on some sources, with the same results as the
            --reference command"""
 import argparse, glob, os, re, shlex, subprocess, sys, tempfile
 from compare import ROOT, differences, prepare

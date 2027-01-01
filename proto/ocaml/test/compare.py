@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Runs every case of tests/cases, tests/scala-cases and tests/programs, and `rana fmt` on some sources, with two
-implementations of the rana command and compares the exit code, standard output and standard error byte for byte.
+"""Runs every case of tests/cases, tests/scala-cases and tests/programs, and `rana fmt` and `rana doc` on some
+sources, with two implementations of the rana command and compares the exit code, standard output and standard error
+byte for byte.
 
 usage: compare.py [--jobs N] [--report FILE] SCALA_COMMAND OCAML_COMMAND
 
@@ -69,6 +70,7 @@ def cases(tests):
     for at in ("fmt", "programs", "cli", "projects"):
         for p in sorted(glob.glob(f"{tests}/{at}/**/*.rana", recursive=True)):
             yield "fmt " + os.path.relpath(p, tests), [b"fmt"], open(p, "rb").read(), False
+            yield "doc " + os.path.relpath(p, tests), [b"doc", p.encode()], b"", False
 
 
 def run(command, tests, case):
