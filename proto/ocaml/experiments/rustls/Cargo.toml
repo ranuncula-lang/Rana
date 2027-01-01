@@ -1,0 +1,19 @@
+# wasmi and rustls in one static library, so that the Rust standard library is in the program only once
+[package]
+name = "rana_rust"
+version = "0.0.1"
+edition = "2021"
+[lib]
+crate-type = ["staticlib"]
+[features]
+default = ["aws-lc"]
+ring = ["rustls-ffi/ring"]
+aws-lc = ["rustls-ffi/aws-lc-rs", "rustls-ffi/prefer-post-quantum"]
+wasmi = ["dep:wasmi_c_api_impl"]
+[dependencies]
+rustls-ffi = { version = "=0.15.8", default-features = false }
+wasmi_c_api_impl = { version = "=2.0.6", optional = true }
+[profile.release]
+lto = true
+codegen-units = 1
+panic = "abort"

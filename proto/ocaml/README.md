@@ -85,3 +85,8 @@ They are built only with `RANA_VENDOR=yes RANA_ROOT=$PWD`, after `experiments/fe
   `npx wrangler@4 dev` in `dist/workers`). `host.mjs` says how the loader of wasm_of_ocaml is made to take the module
   that the host compiled. Tried with `wrangler dev` only.
 - `experiments/tls/`: an HTTPS request with ocaml-tls 2.1.5, linked statically (`build.sh`). It needs GMP (through Zarith).
+  `no-gmp/build.sh` builds the same client without GMP: `no-gmp/z.ml` gives mirage-crypto-pk, which is not changed, what it
+  uses of Zarith, with `src/big.ml`. Its `powm` is not constant-time, so it is for a client only: one that verifies
+  signatures and takes ECDHE, never a private RSA key. `test.sh` runs clients against local servers, good and bad.
+- `experiments/rustls/`: the same client with rustls, through the C API of rustls-ffi 0.15.8 (`build.sh`; AWS-LC, or ring
+  with `CRYPTO=ring`). The feature `wasmi` puts wasmi in the same static library, as two with Rust's own library clash.
