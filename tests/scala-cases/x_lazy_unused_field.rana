@@ -1,0 +1,21 @@
+;; out: [1 2 2 3]
+;; fields of constructors, elements of lists and bindings are not evaluated before they are used
+project { entry: Main.main, },
+
+Main: {
+  bad: Num,
+  bad: Debug.trace "evaluated" 0,
+  first: Pair Num Num -> Num,
+  first: \p. case p | Pair a _ -> a,
+  pair: Num -> Num -> Pair Num Num,
+  pair: \n b. case n | 0 -> Pair 1 (+ b 1) | _ -> pair (- n 1) b,
+  list: Num -> Num -> List Num,
+  list: \n b. case n | 0 -> [(+ b 1) (* b 2)] | _ -> list (- n 1) b,
+  bind: Num -> Num -> Num,
+  bind: \n b. {
+    x: + b 1,
+    y: * x x,
+    case n | 0 -> 3 | 99 -> + x y | _ -> bind (- n 1) b,
+  },
+  main: Io.println (inspect ([(first (pair 2 bad)) (length (list 2 bad)) (length (map (\x. + x bad) [1 2])) (bind 2 bad)])),
+},

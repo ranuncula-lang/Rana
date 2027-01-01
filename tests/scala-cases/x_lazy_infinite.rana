@@ -1,0 +1,11 @@
+;; out: [[1 2 3] [2 4 6] [1 1 2 3 5 8] [1 2 3]]
+;; infinite lists, a list that refers to itself, and a range with an end far away
+project { entry: Main.main, },
+
+Main: {
+  from: Num -> List Num,
+  from: \n. Cons n (from (+ n 1)),
+  fibs: List Num,
+  fibs: Cons 1 (Cons 1 (List.zip-with (\a b. + a b) fibs (List.drop 1 fibs))),
+  main: [(List.take 3 (from 1)) (List.take 3 (map (\x. * x 2) (from 1))) (List.take 6 fibs) (List.take 3 (List.range 1 1000000000000000000000))],
+},

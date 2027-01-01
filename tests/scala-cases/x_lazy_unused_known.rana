@@ -1,0 +1,15 @@
+;; out: [7 7 0]
+;; one operand has a value already, the other must stay unevaluated
+project { entry: Main.main, },
+
+Main: {
+  bad: Num,
+  bad: Debug.trace "evaluated" 0,
+  f: Num -> Num -> Num -> Num,
+  f: \n b acc. case n | 0 -> 7 | _ -> f (- n 1) b (+ n b),
+  g: Num -> Num -> Num -> Num,
+  g: \n b acc. case n | 0 -> 7 | _ -> g (- n 1) b (+ b n),
+  h: Num -> Bool -> Num,
+  h: \n c. case n | 0 -> 0 | _ -> h (- n 1) (< n bad),
+  main: Io.println (inspect ([(f 3 bad 0) (g 3 bad 0) (h 3 True)])),
+},
