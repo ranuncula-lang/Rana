@@ -1,0 +1,6 @@
+; see build.sh
+(executable
+ (name main)
+ (enabled_if (= %{env:RANA_VENDOR=no} yes))
+ (libraries rana rana_host js_of_ocaml)
+ (modes byte))

@@ -81,3 +81,7 @@ They are built only with `RANA_VENDOR=yes RANA_ROOT=$PWD`, after `experiments/fe
 - `experiments/snapshot/`: the checked prelude stored in the program with `Marshal`: `native/`, and `build-wasm.sh`.
 - `experiments/closures/`: `bench.py` times small programs with several builds; `count.sh` counts the closures made and
   called, by function.
+- `experiments/workers/`: a Cloudflare Worker that answers each request with the output of `app.rana` (`build.sh`, then
+  `npx wrangler@4 dev` in `dist/workers`). `host.mjs` says how the loader of wasm_of_ocaml is made to take the module
+  that the host compiled. Tried with `wrangler dev` only.
+- `experiments/tls/`: an HTTPS request with ocaml-tls 2.1.5, linked statically (`build.sh`). It needs GMP (through Zarith).
