@@ -137,7 +137,7 @@ let count_live = ref false
 (* For a host that cannot wait, such as JavaScript without a thread to spare: Http.send leaves the machine with what is
    left to do, and the host calls `resume` when it has the response. Nothing of the host's stack is lost, as this
    operation runs only where no built-in is under way, and no thunk is being evaluated *)
-exception Waiting of thunk array * kont
+exception Waiting of thunk array * k
 let waits = ref false
 
 let globals : thunk list ref = ref []
