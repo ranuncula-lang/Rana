@@ -200,6 +200,25 @@ unsafe fn one(line: &str) -> String {
             }
             (made > 0).to_string()
         }
+        // the same, with each call that changes something. DIR has the file `secret.txt`; what is made in it is taken away
+        "race-change" => {
+            let at = |name: &str| bytes(&format!("{}/{}", w[2], name));
+            let (file, dir, link, hard, moved) = (at("secret.txt"), at("new-dir"), at("new-link"), at("new-hard"), at("new-moved"));
+            let (mut done, mut refused) = (0, 0);
+            for i in 0..int(1) {
+                let mut count = |e: i32| if e == 0 { done += 1 } else { refused += 1 };
+                count(path_create_directory(3, dir.as_ptr(), dir.len()));
+                count(path_symlink(b"x".as_ptr(), 1, 3, link.as_ptr(), link.len()));
+                count(path_link(3, 0, file.as_ptr(), file.len(), 3, hard.as_ptr(), hard.len()));
+                count(path_rename(3, hard.as_ptr(), hard.len(), 3, moved.as_ptr(), moved.len()));
+                count(path_filestat_set_times(3, 1, file.as_ptr(), file.len(), i, i, 5));
+                count(path_unlink_file(3, moved.as_ptr(), moved.len()));
+                count(path_unlink_file(3, hard.as_ptr(), hard.len()));
+                count(path_unlink_file(3, link.as_ptr(), link.len()));
+                count(path_remove_directory(3, dir.as_ptr(), dir.len()));
+            }
+            format!("{} {}", done > 0, refused > 0)
+        }
         "outside-memory" => clock_time_get(0, 1, -8i32 as *mut u64).to_string(),
         _ => "unknown".into(),
     }

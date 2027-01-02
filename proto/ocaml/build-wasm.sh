@@ -12,7 +12,9 @@ cd "$(dirname "$0")"
 ./experiments/fetch.sh spec
 RANA_VENDOR=yes dune build experiments/extern/js/main.bc wasi/main.bc workers/main.bc browser/main.bc
 mkdir -p dist
-wasm_of_ocaml --opt 2 --effects disabled --enable wasi _build/default/wasi/main.bc -o dist/rana-wasi.js
+wasm_of_ocaml --opt 2 --effects disabled --enable wasi wasi/host.wat _build/default/wasi/main.bc -o dist/rana-wasi.js
+# node:wasi follows links that it should not: see wasi/main.ml
+sed -i '1s/^/globalThis.jsoo_env={...globalThis.jsoo_env,RANA_WASI_NO_FILES:"1"};/' dist/rana-wasi.js
 wasm_of_ocaml --opt 2 --effects disabled _build/default/experiments/extern/js/main.bc -o dist/rana-node.js
 workers=dist/lib/workers
 rm -rf $workers && mkdir -p $workers

@@ -7,7 +7,7 @@ usage: suites.py --host HOST --rana COMMAND [--reference COMMAND] SUITE...
 HOST names the part of known-failures.txt that applies. COMMAND is one shell-quoted argument, such as
 "node dist/rana-node.js". Suites that the Scala version has too run its scripts in tools/, which take the path of one
 executable: cli (with the tests of `rana lsp`, `rana serve` and Http.send) adversarial programs platform json wasi (with
-test/wasi.py) workers (`rana bundle` in `wrangler dev`, with test/workers.py; WRANGLER is its command). The others:
+test/wasi.py; on Node.js, that extensions have no files) workers (`rana bundle` in `wrangler dev`, with test/workers.py; WRANGLER is its command). The others:
   cases    `rana cases` on tests/cases and tests/scala-cases, and `rana fmt-cases` on every source of the tests
   lazy     `rana cases` on proto/ocaml/test/lazy
   traps    test/traps.py
@@ -137,9 +137,19 @@ def run(suite, a):
             code |= c
             log += l + (f"FAIL {name}: exit code {c}\n" if c else "")
         return code, log
+    if suite == "wasi" and a.host == "node":
+        # the other program for Node.js too
+        both = [a.rana, [re.sub(r"rana-node\.js$", "rana-wasi.js", w) for w in a.rana]]
+        got = [execute([f"{HERE}/wasi.py", "--no-files", *c]) for c in both]
+        return got[0][0] | got[1][0], got[0][1] + got[1][1]
     if suite == "wasi":
-        code, log = tool(suite)
-        code2, log2 = execute([f"{HERE}/wasi.py", *a.rana])
+        with tempfile.TemporaryDirectory() as t:
+            # the script takes one executable
+            with open(f"{t}/rana", "w") as f:
+                f.write(f'#!/bin/sh\nexec {shlex.join(a.rana)} "$@"\n')
+            os.chmod(f"{t}/rana", 0o755)
+            script["RANA_JVM"] = f"{t}/rana"
+            (code, log), (code2, log2) = tool(suite), execute([f"{HERE}/wasi.py", *a.rana])
         return code | code2, log + log2
     if suite == "adversarial":
         return tool("ocaml-tools", suite)

@@ -74,15 +74,21 @@ the Worker has neither the checker nor the prelude: `workers/main.ml` reads it, 
 
 ## WASI for extensions
 
-`native/wasi.ml` has the calls of WASI 0.1, with what the Unix library lacks in `native/wasi_stubs.c`; `wasmi_wasi` is not
-used. A module sees the current folder as `.` and nothing outside it.
+`host/wasi.ml` has the calls of WASI 0.1 for the native version and the WASI version. What it takes from the system is in
+`native/wasi_system.ml` and `native/wasi_stubs.c`, or from the WASI host in `wasi/wasi_system.ml` and `wasi/host.wat`.
+`wasmi_wasi` is not used. A module sees the current folder as `.` and nothing outside it.
 
 - A path is walked one name at a time, from an open folder to the next, and no system call follows a link. What a link holds
   is walked in the same way, so it may stay inside; an absolute one, or a `..` above the folder, is `EPERM`. A folder that
   another process replaces by a link in the meantime does not lead outside either.
 - The root of a path is the folder of its descriptor, so `..` does not leave a folder that the module opened either. This, and
   the numbers of a few errors, differ from the Scala version; for the rest it gives the same.
-- Sockets and `proc_raise` are `ENOSYS`, where the Scala version traps. On Node.js and in the WASI version, so are files, clocks and `poll_oneoff`.
+- In the WASI version, an extension sees the current folder only, also when the host lets Rana use others
+  (`wasmtime run --dir=/ --dir=.`). The interpreter of WebAssembly there is slow: a call with its arguments takes some 30 ms.
+- This relies on the host: it must not follow a link when it is told not to. wasmtime 52 does not. `node:wasi` of Node.js 24
+  does, so `dist/rana-wasi.js` gives extensions no files; running `code.wasm` in `node:wasi` in another way needs the variable
+  `RANA_WASI_NO_FILES`. Other hosts have not been tried.
+- Sockets and `proc_raise` are `ENOSYS`, where the Scala version traps. On Node.js (`dist/rana-node.js` and `dist/rana-wasi.js`), so are files, clocks and `poll_oneoff`.
 
 ## The browser version
 

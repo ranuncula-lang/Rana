@@ -8,7 +8,8 @@
 
 (executable
  (name main)
- (modules main)
+ (modules main wasi_system)
  (enabled_if (= %{env:RANA_VENDOR=no} yes))
  (libraries rana rana_host rana_spec rana_prelude_wasm)
+ (link_flags (-no-check-prims)) ; host.wat has some
  (modes byte))

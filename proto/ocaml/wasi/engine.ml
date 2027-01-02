@@ -4,13 +4,19 @@ open Wasm
 let trap m = raise (Rana.Wasm_host.Trap m)
 let i32 n = Values.Num (I32 (Int32.of_int n))
 
-let make bytes =
+(* the calls of WASI for an instance: the name, the arguments, and with wide those of 64 bits, which an int may not hold *)
+type calls = string -> int array -> wide:(int -> int64) -> read:(int -> int -> string) -> write:(int -> string -> unit) -> int
+let without_files (w : Rana.Wasm_host.wasi) : calls = fun name args ~wide:_ ~read ~write -> Rana.Wasm_host.wasi_call w name args ~read ~write
+
+let make ?(wasi : Rana.Wasm_host.wasi -> calls = without_files) bytes =
+  let calls = wasi in
   let m =
     match Decode.decode "module" bytes with
     | m -> (try Valid.check_module m; m with Valid.Invalid (_, e) -> raise (Rana.Wasm_host.Bad e))
     | exception Decode.Code (_, e) -> raise (Rana.Wasm_host.Bad e)
   in
   fun (wasi : Rana.Wasm_host.wasi option) ->
+    let calls = Option.map (fun w -> lazy (calls w)) wasi in
     let mem = ref None in
     let memory () = match !mem with Some x -> x | None -> trap "the module does not export memory" in
     let bound f = try f () with Memory.Bounds -> invalid_arg "memory" in
@@ -26,10 +32,10 @@ let make bytes =
       | FuncImport t ->
         let (Types.FuncType (_, rs) as ty) = Ast.(Lib.List32.nth m.it.types t.it).it in
         let f args =
-          match wasi with
+          match calls with
           | Some w when mn = "wasi_snapshot_preview1" ->
-            let a = Array.of_list (List.map (function Values.Num (I32 x) -> Int32.to_int x | Num (I64 x) -> Int64.to_int x | _ -> 0) args) in
-            let r = Rana.Wasm_host.wasi_call w n a ~read ~write in
+            let wide = Array.of_list (List.map (function Values.Num (I32 x) -> Int64.of_int32 x | Num (I64 x) -> x | _ -> 0L) args) in
+            let r = Lazy.force w n (Array.map Int64.to_int wide) ~wide:(Array.get wide) ~read ~write in
             if rs = [] then [] else [ i32 r ]
           | _ -> trap (Printf.sprintf "the import %s.%s is not provided" mn n)
         in

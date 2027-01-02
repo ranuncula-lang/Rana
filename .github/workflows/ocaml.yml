@@ -143,7 +143,7 @@ jobs:
       - name: Node.js
         run: >
           proto/ocaml/test/suites.py --host node --rana "node proto/ocaml/dist/rana-node.js"
-          --reference proto/ocaml/dist/rana compare lazy traps
+          --reference proto/ocaml/dist/rana compare lazy traps wasi
       - name: Install wasmtime
         if: success() || failure()
         run: |
@@ -156,7 +156,7 @@ jobs:
         run: |
           wasmtime compile -o "$RUNNER_TEMP/rana.cwasm" proto/ocaml/dist/rana-wasi.assets/code.wasm
           proto/ocaml/test/suites.py --host wasmtime --reference proto/ocaml/dist/rana \
-            --rana "wasmtime run --allow-precompiled -S inherit-env=y --dir=/ --dir=. $RUNNER_TEMP/rana.cwasm" compare lazy traps
+            --rana "wasmtime run --allow-precompiled -S inherit-env=y --dir=/ --dir=. $RUNNER_TEMP/rana.cwasm" compare lazy traps wasi
 
   # the tests of the browser version of Scala, Chrome and Firefox, and the same results as the released Scala version
   browser:

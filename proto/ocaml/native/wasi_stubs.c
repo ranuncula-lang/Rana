@@ -1,5 +1,5 @@
 /* The system calls that WASI needs and the Unix library does not have: those that take a name in an open folder. None
-   of them follows a symbolic link (Wasi.walk does, one step at a time). The name "" is the descriptor itself. */
+   of them follows a symbolic link (Wasi.walk in ../host does, one step at a time). The name "" is the descriptor itself. */
 #define _GNU_SOURCE
 #define CAML_INTERNALS
 #include <caml/alloc.h>
@@ -24,12 +24,13 @@
 #define TRY(call) if ((call) == -1) caml_uerror("wasi", Nothing)
 static int folder(value fd) { return Int_val(fd) < 0 ? AT_FDCWD : Int_val(fd); }
 
-static const int flags[] = {O_RDONLY, O_WRONLY, O_RDWR, O_CREAT, O_EXCL, O_TRUNC, O_DIRECTORY, O_PATH, O_APPEND, O_DSYNC, O_SYNC, O_NONBLOCK};
-
-/* l: a list of numbers of `flags` */
-value rana_wasi_open(value fd, value name, value l) {
-  int f = O_NOFOLLOW | O_CLOEXEC | O_NOCTTY, r;
-  for (; Is_block(l); l = Field(l, 1)) f |= flags[Int_val(Field(l, 0))];
+/* oflags and fdflags: the bits of WASI; access: see only_walk in ../host/wasi.ml */
+value rana_wasi_open(value fd, value name, value oflags, value fdflags, value access) {
+  static const int accesses[] = {O_PATH, O_RDONLY, O_WRONLY, O_RDWR}, o[] = {O_CREAT, O_DIRECTORY, O_EXCL, O_TRUNC},
+    d[] = {O_APPEND, O_DSYNC, O_NONBLOCK, O_SYNC, O_SYNC};
+  int f = O_NOFOLLOW | O_CLOEXEC | O_NOCTTY | accesses[Int_val(access)], r;
+  for (int i = 0; i < 4; i++) if (Int_val(oflags) >> i & 1) f |= o[i];
+  for (int i = 0; i < 5; i++) if (Int_val(fdflags) >> i & 1) f |= d[i];
   TRY(r = openat(folder(fd), String_val(name), f, 0666));
   return Val_int(r);
 }
@@ -87,7 +88,7 @@ value rana_wasi_symlink(value target, value fd, value name) {
 
 /* a time in nanoseconds, or -1: now, -2: as it is */
 static struct timespec when(value v) {
-  long long n = Long_val(v);
+  int64_t n = Int64_val(v);
   struct timespec t = {0, n == -1 ? UTIME_NOW : UTIME_OMIT};
   if (n >= 0) { t.tv_sec = n / 1000000000; t.tv_nsec = n % 1000000000; }
   return t;
@@ -132,7 +133,7 @@ value rana_wasi_clock(value id, value resolution) {
   struct timespec t;
   clockid_t c = Int_val(id) ? CLOCK_MONOTONIC : CLOCK_REALTIME;
   TRY(Bool_val(resolution) ? clock_getres(c, &t) : clock_gettime(c, &t));
-  return Val_long(nanoseconds(t));
+  return caml_copy_int64(nanoseconds(t));
 }
 
 /* the bytes of a channel that were read from the system and not taken yet */

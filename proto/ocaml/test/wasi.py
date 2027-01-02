@@ -2,18 +2,23 @@
 """WASI 0.1 of `extern`, beyond tests/wasi: no path leads out of the current folder, whatever links and `..` it has and
 whatever changes meanwhile; and each call gives what it should. test/wasi/calls.rs makes the calls.
 
-usage: wasi.py COMMAND..."""
-import os, re, shutil, subprocess, sys, tempfile, threading, time
+usage: wasi.py [--no-files] COMMAND...
+With --no-files the command gives extensions no files, as on Node.js, and only that is tested.
+A command with --dir=. runs the WASI version in a WASI host. Its interpreter makes some 30 calls a second, so the races
+are shorter there; and it has no `rana serve`."""
+import concurrent.futures, itertools, os, re, shutil, subprocess, sys, tempfile, threading, time
 sys.path.pop(0)  # http.py beside this file is not the one of Python
 import urllib.request
 
 here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "wasi")
-command = [os.path.abspath(a) if os.path.exists(a) else a for a in sys.argv[1:]]
+no_files = "--no-files" in sys.argv[:2]
+command = [os.path.abspath(a) if os.path.exists(a) else a for a in sys.argv[1 + no_files:]]
+in_host = "--dir=." in command
 failures = 0
 PROGRAM = '''project { entry: Main.main, },
 calls: Text -> Io Text,
-calls: extern "%s/wasm_modules/calls.wasm" "calls",
-main: do { t <- Io.read-file "../calls", r <- calls t, Io.println r, },
+calls: extern "%s/calls.wasm" "calls",
+main: do { t <- Io.read-file "%s/runs/%d", r <- calls t, Io.println r, },
 '''
 # the numbers of errors
 BADF, EXIST, INVAL, ISDIR, LOOP, NAMETOOLONG, NOENT, NOTDIR, NOTEMPTY, NOTSOCK, NOTSUP, PERM, SPIPE, NOTCAPABLE, ILSEQ, ACCES = (
@@ -33,36 +38,51 @@ class Place:
 
     def __enter__(self):
         self.top = tempfile.mkdtemp(prefix="rana-")
+        self.count = itertools.count()
         self.work, self.outside = f"{self.top}/work", f"{self.top}/outside"
         os.makedirs(f"{self.work}/sub/deep")
         os.makedirs(f"{self.outside}/dir")
+        os.mkdir(f"{self.top}/runs")
         for path, text in (("work/in.txt", "inside"), ("work/sub/in.txt", "inside sub"), ("outside/secret.txt", "outside"),
                            ("outside/dir/secret.txt", "outside"), ("secret.txt", "outside")):
             with open(f"{self.top}/{path}", "w") as f:
                 f.write(text)
-        with open(f"{self.top}/p.rana", "w") as f:
-            f.write(PROGRAM % here)
+        shutil.copy(f"{here}/wasm_modules/calls.wasm", self.top)
         return self
 
     def __exit__(self, *_):
         shutil.rmtree(self.top)
 
+    def command(self):
+        """in a WASI host, the program sees the outside too; the extension may not"""
+        if not in_host:
+            return command
+        i = command.index("--dir=.")
+        return [*command[:i], f"--dir={self.top}", *command[i:]]
+
     def start(self, calls, **k):
-        with open(f"{self.top}/calls", "w") as f:
+        n = next(self.count)
+        with open(f"{self.top}/runs/{n}.rana", "w") as f:
+            f.write(PROGRAM % (self.top, self.top, n))
+        with open(f"{self.top}/runs/{n}", "w") as f:
             f.write("\n".join("\t".join(map(str, c)) for c in calls))
-        return subprocess.Popen([*command, "run", "../p.rana"], cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **k)
+        return subprocess.Popen([*self.command(), "run", f"{self.top}/runs/{n}.rana"], cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **k)
 
     def run(self, calls, given=b""):
         p = self.start(calls, stdin=subprocess.PIPE)
-        out, err = p.communicate(given, timeout=60)
+        out, err = p.communicate(given, timeout=120)
         lines = out.decode().split("\n")[:-1]
         if p.returncode != 0 or len(lines) != len(calls):
             report("the program ended", False, (p.returncode, out, err))
         return lines + ["?"] * (len(calls) - len(lines))
 
-    def expect(self, name, calls, given=b""):
-        """calls: each with its answer, a text, a number (the whole answer) or a function"""
-        got = self.run([c for c, _ in calls], given)
+    def expect(self, name, calls, given=b"", apart=False):
+        """calls: each with its answer, a text, a number (the whole answer) or a function. With apart they do not depend
+        on each other, and several programs make them at a time"""
+        n = (os.cpu_count() or 1) if apart else 1
+        with concurrent.futures.ThreadPoolExecutor(n) as pool:
+            parts = list(pool.map(lambda i: self.run([c for c, _ in calls[i::n]], given), range(n)))
+        got = [parts[i % n][i // n] for i in range(len(calls))]
         bad = [f"{c}: {g!r}, not {want!r}" for (c, want), g in zip(calls, got) if not (want(g) if callable(want) else g == str(want))]
         report(name, not bad, "\n  ".join(bad))
 
@@ -119,8 +139,9 @@ def escapes():
                 (("readlink", 3, path, 100), refused), (("rename", 3, path, 3, "made"), refused), (("rename", 3, "in.txt", 3, path), refused),
                 (("rename", 3, "sub", 3, path), refused), (("link", 3, 0, path, 3, "made"), refused), (("link", 3, 0, "in.txt", 3, path), refused),
                 (("symlink", "in.txt", 3, path), refused)]
+        p.expect(f"{len(calls)} calls that would leave the folder", calls, apart=True)
         # the target of a link may say anything that is not absolute; it is not followed outside
-        calls += [(("symlink", f"{p.top}/secret.txt", 3, "made"), refused), (("readlink", 3, "abs", 100), refused), (("readlink", 3, "rel", 100), "0 ../outside"),
+        calls = [(("symlink", f"{p.top}/secret.txt", 3, "made"), refused), (("readlink", 3, "abs", 100), refused), (("readlink", 3, "rel", 100), "0 ../outside"),
                   (("symlink", "../outside/secret.txt", 3, "made"), 0), (("open", 3, FOLLOW, "made", 0, "r", 0), refused), (("unlink", 3, "made"), 0)]
         # an open folder is a root of its own: `..` does not leave it
         calls += [(("open", 3, 0, "sub", DIRECTORY, "r", 0), "0 4")]
@@ -129,9 +150,9 @@ def escapes():
         # a loop, and a byte 0, which ends a name for the system
         calls += [(("open", 3, FOLLOW, "loop", 0, "r", 0), LOOP), (("stat", 3, FOLLOW, "loop/x"), LOOP), (("open", 3, FOLLOW, "sub%00/../../secret.txt", 0, "r", 0), INVAL),
                   (("symlink", "a%00b", 3, "made"), INVAL), (("stat", 3, FOLLOW, "%ff"), ILSEQ), (("stat", 3, FOLLOW, "in.txt/../in.txt"), NOTDIR), (("stat", 3, 0, ""), NOENT)]
-        p.expect(f"{len(calls)} calls that would leave the folder", calls)
+        p.expect("what links hold, `..` in an open folder, and bad names", calls)
         report("nothing outside has changed", before == (p.tree(p.outside), p.tree(f"{p.top}/secret.txt"), before[2])
-               and sorted(os.listdir(p.top)) == ["calls", "outside", "p.rana", "secret.txt", "work"], sorted(os.listdir(p.top)))
+               and sorted(os.listdir(p.top)) == ["calls.wasm", "outside", "runs", "secret.txt", "work"], sorted(os.listdir(p.top)))
         report("nothing in the folder has changed", not os.path.lexists(f"{p.work}/made") and open(f"{p.work}/in.txt").read() == "inside")
         p.expect("links that stay inside", [
             (("symlink", "sub/../in.txt", 3, "a"), 0), (("open", 3, FOLLOW, "a", 0, "r", 0), "0 4"), (("read", 4, 20), '0 "inside"'), (("close", 4), 0),
@@ -141,7 +162,7 @@ def escapes():
             (("open", 3, FOLLOW, "c", CREAT | EXCL, "w", 0), EXIST), (("open", 3, FOLLOW, "c", CREAT, "w", 0), "0 5"), (("stat", 3, 0, "new"), "0 type 4 size 0")])
 
 
-def races():
+def race(calls, met):
     """a folder on the way becomes a link to the outside and back, all the time"""
     with Place() as p:
         os.mkdir(f"{p.work}/way")
@@ -150,8 +171,8 @@ def races():
             with open(f"{p.work}/{d}/secret.txt", "w") as f:
                 f.write("inside")
         os.symlink("../outside", f"{p.work}/link")
-        before = sorted(p.tree(p.outside))
-        stop, swaps = threading.Event(), [0]
+        before = p.tree(p.outside)
+        stop = threading.Event()
 
         def swap():
             while not stop.is_set():
@@ -159,18 +180,30 @@ def races():
                 os.rename(f"{p.work}/link", f"{p.work}/way")
                 os.rename(f"{p.work}/way", f"{p.work}/link")
                 os.rename(f"{p.work}/kept", f"{p.work}/way")
-                swaps[0] += 1
 
         t = threading.Thread(target=swap)
         t.start()
         try:
-            got = p.run([("race", 40000, "way/dir/secret.txt"), ("race", 40000, "way/secret.txt"), ("race", 40000, "way/dir/../secret.txt"), ("race-write", 20000, "way/made.txt")])
+            got = p.run(calls)
         finally:
             stop.set()
             t.join()
         # that the two states were met shows that the test does something
-        report("a folder that turns into a link", all("outside" not in g for g in got) and "inside" in got[0] and str(PERM) in got[0] and before == sorted(p.tree(p.outside)),
-               (swaps, got, sorted(p.tree(p.outside))))
+        ok = all("outside" not in g and met(g) for g in got)
+        after = p.tree(p.outside)
+        return ok, before == after, (got, sorted(k for k in {*before, *after} if before.get(k) != after.get(k)))
+
+
+def races():
+    both = lambda g: "inside" in g and str(PERM) in g
+    runs = [(("race", 40000, "way/dir/secret.txt"), both), (("race", 40000, "way/secret.txt"), lambda g: True), (("race", 40000, "way/dir/../secret.txt"), lambda g: True),
+            (("race-write", 20000, "way/made.txt"), lambda g: True), (("race-change", 5000, "way/dir"), lambda g: g == "true true"), (("race-change", 5000, "way"), lambda g: g == "true true")]
+    if in_host:
+        runs = [((c, n // 100, path), met) for (c, n, path), met in runs]
+    with concurrent.futures.ThreadPoolExecutor((os.cpu_count() or 2) // 2 or 1) as pool:
+        got = list(pool.map(lambda r: race([r[0]], r[1]), runs))
+    report("a folder that turns into a link", all(ok for ok, _, _ in got), got)
+    report("nothing outside has changed by then", all(same for _, same, _ in got), got)
 
 
 def files():
@@ -228,7 +261,7 @@ def serve():
     """requests are evaluated in child processes, which take more than one"""
     with Place() as p:
         with open(f"{p.top}/s.rana", "w") as f:
-            f.write((PROGRAM % here).split("main:")[0].replace("Main.main", "Main.handler") + """handler: Request -> Eff {Io} Response,
+            f.write((PROGRAM % (p.top, p.top, 0)).split("main:")[0].replace("Main.main", "Main.handler") + """handler: Request -> Eff {Io} Response,
 handler: \\req. do { r <- calls "open\\t3\\t1\\tin.txt\\t0\\tr\\t0\\nread\\t4\\t20\\nclose\\t4\\nopen\\t3\\t1\\t../secret.txt\\t0\\tr\\t0",
   pure (Response 200 [] (Bytes.of-text r)), },
 """)
@@ -246,9 +279,21 @@ handler: \\req. do { r <- calls "open\\t3\\t1\\tin.txt\\t0\\tr\\t0\\nread\\t4\\t
             server.wait()
 
 
+def without_files():
+    with Place() as p:
+        links(p)
+        p.expect("no files", [((c, 3, *a), 52) for c, *a in (
+            ("open", 0, "in.txt", 0, "r", 0), ("open", 1, "abs/secret.txt", 0, "r", 0), ("open", 0, "new", CREAT, "w", 0), ("stat", 0, "in.txt"), ("times", 1, "abs-file", 1, 1, 5),
+            ("mkdir", "new"), ("unlink", "in.txt"), ("readlink", "rel", 9), ("list", 99))])
+
+
+if no_files:
+    without_files()
+    sys.exit(failures != 0)
 escapes()
 races()
 files()
 clocks()
-serve()
+if not in_host:
+    serve()
 sys.exit(failures != 0)
