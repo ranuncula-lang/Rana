@@ -80,10 +80,8 @@ used. A module sees the current folder as `.` and nothing outside it.
 - A path is walked one name at a time, from an open folder to the next, and no system call follows a link. What a link holds
   is walked in the same way, so it may stay inside; an absolute one, or a `..` above the folder, is `EPERM`. A folder that
   another process replaces by a link in the meantime does not lead outside either.
-- It gives what the Scala version gives, except: that version checks a path before it uses it, so such a replacement can lead
-  outside; `path_filestat_set_times` and `path_link` refuse a link to the outside, which it follows; the root of a path is the
-  folder of its descriptor, so `..` does not leave a folder that the module opened. The numbers of some
-  errors differ too (a name that is too long, `EXCL` on a link to nothing).
+- The root of a path is the folder of its descriptor, so `..` does not leave a folder that the module opened either. This, and
+  the numbers of a few errors, differ from the Scala version; for the rest it gives the same.
 - Sockets and `proc_raise` are `ENOSYS`, where the Scala version traps. On Node.js and in the WASI version, so are files, clocks and `poll_oneoff`.
 
 ## The browser version
