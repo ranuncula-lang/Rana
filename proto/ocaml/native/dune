@@ -3,10 +3,10 @@
 (executable
  (name main)
  (enabled_if (= %{env:RANA_VENDOR=no} yes))
- (libraries rana rana_host unix)
+ (libraries rana rana_host rana_prelude unix)
  (foreign_stubs
   (language c)
-  (names wasm_stubs tls_stubs mem)
+  (names wasm_stubs wasi_stubs tls_stubs mem)
   (include_dirs %{env:RANA_ROOT=.}/vendor/rust)
   (flags (:standard -O2 %{env:RANA_MUSL=-O2})))
  (link_flags

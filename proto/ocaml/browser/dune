@@ -2,5 +2,5 @@
 (executable
  (name main)
  (enabled_if (= %{env:RANA_VENDOR=no} yes))
- (libraries rana rana_js js_of_ocaml)
+ (libraries rana rana_js rana_prelude_wasm js_of_ocaml)
  (modes byte))

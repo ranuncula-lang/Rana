@@ -58,13 +58,16 @@ static void check(inst *i, wasm_trap_t *t) {
   caml_failwith(buf);
 }
 
+/* an int of OCaml has 63 bits: a number beyond them is the nearest one */
+static value integer(int64_t n) { return Val_long(n > Max_long ? Max_long : n < Min_long ? Min_long : n); }
+
 static wasm_trap_t *host(void *env, const wasm_val_vec_t *a, wasm_val_vec_t *r) {
   CAMLparam0();
   CAMLlocal3(name, args, res);
   import *im = env;
   name = caml_copy_string(im->name);
   args = caml_alloc(a->size, 0);
-  for (size_t k = 0; k < a->size; k++) Store_field(args, k, Val_long(a->data[k].kind == WASM_I64 ? a->data[k].of.i64 : a->data[k].of.i32));
+  for (size_t k = 0; k < a->size; k++) Store_field(args, k, integer(a->data[k].kind == WASM_I64 ? a->data[k].of.i64 : a->data[k].of.i32));
   res = caml_callback2_exn(im->inst->import, name, args);
   if (Is_exception_result(res)) {
     caml_modify_generational_global_root(&im->inst->exn, Extract_exception(res));

@@ -6,13 +6,14 @@ usage: suites.py --host HOST --rana COMMAND [--reference COMMAND] SUITE...
 
 HOST names the part of known-failures.txt that applies. COMMAND is one shell-quoted argument, such as
 "node dist/rana-node.js". Suites that the Scala version has too run its scripts in tools/, which take the path of one
-executable: cli (with the tests of `rana lsp`, `rana serve` and Http.send) adversarial programs wasi platform json
-workers (`rana bundle` in `wrangler dev`, with test/workers.py; WRANGLER is the command of wrangler). The others:
+executable: cli (with the tests of `rana lsp`, `rana serve` and Http.send) adversarial programs platform json wasi (with
+test/wasi.py) workers (`rana bundle` in `wrangler dev`, with test/workers.py; WRANGLER is its command). The others:
   cases    `rana cases` on tests/cases and tests/scala-cases, and `rana fmt-cases` on every source of the tests
   lazy     `rana cases` on proto/ocaml/test/lazy
   traps    test/traps.py
-  browser  the browser version, for which COMMAND is its directory: browser/test and test/browser.mjs, in Chrome too if
-           the variable CHROME is its command. With --host browser, `compare` is test/browser_compare.mjs
+  browser  the browser version, for which COMMAND is its directory: browser/test and test/browser.mjs, in Chrome and
+           Firefox too if the variables CHROME and FIREFOX are their commands. With --host browser, `compare` is
+           test/browser_compare.mjs
   compare  every case and program as a process of its own, and `rana fmt` and `doc` on some sources, with the same results as the
            --reference command; with the Scala version as the reference, `rana repl` and `rana lsp` too;
            on Node.js test/http.py too"""
@@ -93,10 +94,10 @@ def run(suite, a):
         rana = a.rana[0]
         if suite == "compare":
             return parallel([[f"{HERE}/browser_compare.mjs", a.reference[0], rana, f"{i}/3"] for i in (1, 2, 3)])
-        chrome = [os.environ["CHROME"]] if "CHROME" in os.environ else []
+        real = [f"{b}={os.environ[b.upper()]}" for b in ("Chrome", "Firefox") if b.upper() in os.environ]
         return parallel([[f"{ROOT}/browser/test/{name}.mjs", rana, *args] for name, *args in (
             ["large"], ["run_tests", "tests/cases"], ["tokenize"], ["exit_codes"], ["diagnostics"], ["sample", "examples/sample"])]
-            + [[f"{HERE}/browser.mjs", rana, *chrome]])
+            + [[f"{HERE}/browser.mjs", rana, *real]])
     script = {"RANA": a.rana[0], "RANA_JVM": a.rana[0], "RANA_TARGETS": "jvm"}
     tool = lambda name, *args: execute([f"{ROOT}/tools/test-{name}.sh", *args], env=script)
     if suite == "cases":
@@ -136,6 +137,10 @@ def run(suite, a):
             code |= c
             log += l + (f"FAIL {name}: exit code {c}\n" if c else "")
         return code, log
+    if suite == "wasi":
+        code, log = tool(suite)
+        code2, log2 = execute([f"{HERE}/wasi.py", *a.rana])
+        return code | code2, log + log2
     if suite == "adversarial":
         return tool("ocaml-tools", suite)
     if suite == "workers":

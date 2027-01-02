@@ -13,11 +13,11 @@ external write : inst -> int -> string -> unit = "rana_c_write"
 let engine bytes =
   if not (valid bytes) then raise (Wasm_host.Bad "not a valid module");
   fun (wasi : Wasm_host.wasi option) ->
-    let self = ref None in
+    let self = ref None and files = lazy (Wasi.create (Option.get wasi)) in
     let read p n = read (Option.get !self) p n and write p s = write (Option.get !self) p s in
     let import name args =
       match wasi with
-      | Some w -> Wasm_host.wasi_call w name args ~read ~write
+      | Some w -> Wasi.call (Lazy.force files) w name args ~read ~write
       | None -> raise (Wasm_host.Trap ("the import " ^ name ^ " is not provided"))
     in
     let i = try create bytes import with Failure e -> raise (Wasm_host.trap e) in

@@ -144,6 +144,9 @@ let call m f args ~io =
   end
 
 (* ---- WASI for engines that have none: args, environ, writing to 1 and 2, reading 0, random_get, proc_exit ---- *)
+(* f, a function of WASI that got addresses of the module: one outside its memory is a trap *)
+let in_memory f = try f () with Invalid_argument _ -> raise (trap "out of bounds")
+
 let wasi_call (w : wasi) name (a : int array) ~(read : int -> int -> string) ~(write : int -> string -> unit) =
   let w32 p v = let b = Bytes.create 4 in Bytes.set_int32_le b 0 (Int32.of_int v); write p (Bytes.to_string b) in
   let strings l = List.map (fun s -> s ^ "\000") l in
@@ -153,6 +156,7 @@ let wasi_call (w : wasi) name (a : int array) ~(read : int -> int -> string) ~(w
     0
   in
   let iov i = let s = read (a.(1) + (8 * i)) 8 in (u32 s 0, u32 s 4) in
+  in_memory @@ fun () ->
   match name with
   | "args_sizes_get" -> sizes w.argv
   | "args_get" -> get w.argv

@@ -6,7 +6,7 @@ decision to move has been made. The main implementation is the Scala one; this i
 It has the parser, the type checker, the optimizer, the lazy evaluator and the built-ins that the tests need.
 `Regex` runs in plain OCaml (`src/rx.ml`). `extern` runs on wasmi in `dist/rana` (`build-native.sh`), on
 the WebAssembly of Node.js in the Node.js version, and on the reference interpreter of WebAssembly, which is slow, in the
-WASI version. What is said of a trap (R0008, E0703) is the same on all of them (`Wasm_host.traps`). `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705).
+WASI version. Only the native version gives a module the files, clocks and `poll_oneoff` of WASI (below). What is said of a trap (R0008, E0703) is the same on all of them (`Wasm_host.traps`). `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705).
 `serve` and `bundle` need sockets, processes or the files beside `dist/rana`, so the WASM versions do not have them.
 
 `Http.send` of `dist/rana` is `host/http_client.ml` (HTTP/1.1, a connection for each request) with rustls
@@ -34,7 +34,7 @@ network; each request is evaluated in a child process, forked after the program 
 - **`--max-memory` is the limit of each child process, not of the server.** All children together may take the number of
   children times as much: with the 32 children and the 1 GB of the defaults, up to 32 GB. There is no limit for all of
   them. On a small machine give a lower `--max-memory` or `--max-children`, or limit the whole service from outside (a container, systemd's
-  `MemoryMax`).
+  `MemoryMax`). For example, with 2 GB of memory: `rana serve --max-memory 256M --max-children 4`.
 - A request that is not proper HTTP/1.1 gets 400 (a line that ends with LF alone, no `Host`, two lengths), or 431 when its
   headers are over 256 kB. At most 600 connections are open at once. A client that takes nothing of its response for 30
   seconds loses the connection.
@@ -51,6 +51,8 @@ the Worker has neither the checker nor the prelude: `workers/main.ml` reads it, 
 - `dune build` alone cannot make them, and `dist/rana` has `bundle` only once `build-wasm.sh` has run.
 
 - `src/`: the implementation, without dependencies. `prelude.rana` is a copy of the one of the Scala version.
+- `snapshot/`: the build checks the prelude once and puts the result in the program, in the format of `Marshal`, so no
+  start and no `check` of the browser version does it again.
 - `bin/main.ml`: the native program without `extern` and https. `native/`: the one with them, `dist/rana`; `rust/` is the
   static library that it links, with wasmi and rustls. `native/mem.c` is a `memcpy` for musl on x86-64, whose own made
   programs with many short texts take twice the time. `experiments/extern/js`: the one for Node.js. `wasi/main.ml`: the one for WASI.
@@ -59,15 +61,30 @@ the Worker has neither the checker nor the prelude: `workers/main.ml` reads it, 
   `test/lsp_compare.py` compares the answers of `rana lsp`.
 - `test/http.py`: `Http.send` against servers it starts: forms of responses, the time limit, good and bad certificates, proxies.
 - `test/serve.py`: `rana serve`: the forms of HTTP/1.1, and its processes.
+- `test/wasi.py`: WASI for `extern`: no path leads out of the folder, and what each call gives.
 - `test/browser_compare.mjs`: the browser version gives the same as another one; `test/browser.mjs`: it gives the same in
-  Chrome, on the main thread and in a Worker, as on Node.js.
+  Chrome and Firefox, on the main thread and in a Worker, as on Node.js. Safari has not been tried.
 - `test/traps.py`: each kind of trap has the same text on every host (`test/traps`).
 - `test/workers.py`: a Worker in `wrangler dev` gives the answers of `rana serve`. Nothing is deployed.
 - `THIRD-PARTY-NOTICES.txt`: the licenses of what `dist/rana` contains.
 - `test/suites.py`: what CI runs (`.github/workflows/ocaml.yml`, beside the CI of the Scala version; no release depends on
-  it): the test scripts of the Scala version and the cases, on the native version (x86-64 and Arm), Node.js 24, wasmtime 52, `wrangler dev` and
-  Chrome. What is
+  it): the test scripts of the Scala version and the cases, on the native version (x86-64 and Arm), Node.js 24, wasmtime 52, `wrangler dev`,
+  Chrome and Firefox. What is
   not done yet, or differs by decision, is in `test/known-failures.txt`, with the reason; only other failures make it fail.
+
+## WASI for extensions
+
+`native/wasi.ml` has the calls of WASI 0.1, with what the Unix library lacks in `native/wasi_stubs.c`; `wasmi_wasi` is not
+used. A module sees the current folder as `.` and nothing outside it.
+
+- A path is walked one name at a time, from an open folder to the next, and no system call follows a link. What a link holds
+  is walked in the same way, so it may stay inside; an absolute one, or a `..` above the folder, is `EPERM`. A folder that
+  another process replaces by a link in the meantime does not lead outside either.
+- It gives what the Scala version gives, except: that version checks a path before it uses it, so such a replacement can lead
+  outside; `path_filestat_set_times` and `path_link` refuse a link to the outside, which it follows; the root of a path is the
+  folder of its descriptor, so `..` does not leave a folder that the module opened. The numbers of some
+  errors differ too (a name that is too long, `EXCL` on a link to nothing).
+- Sockets and `proc_raise` are `ENOSYS`, where the Scala version traps. On Node.js and in the WASI version, so are files, clocks and `poll_oneoff`.
 
 ## The browser version
 
@@ -80,11 +97,10 @@ makes an ES module of the output of wasm_of_ocaml, and `browser/rana.js` is the 
 - `maxMemoryBytes` counts what the values of the program take (`src/live.ml`), as the host does not tell the size of the heap.
 - An overflow of the engine's stack cannot be caught in WASM; `rana.js` makes E0601 or R0016 of it, and the next call
   starts afresh.
-- Each call checks the prelude again, which takes most of the 15 to 20 ms of a small `check` (5 ms in the Scala version).
 
 ## Build
 
-Needs OCaml 5.4 and dune 3.17; for WASM also wasm_of_ocaml-compiler and js_of_ocaml 6.5, Binaryen and Menhir.
+Needs OCaml 5.4 and dune 3.17; for WASM also wasm_of_ocaml-compiler and js_of_ocaml 6.5, Binaryen, Menhir and Node.js 24.
 `build-wasm.sh` downloads the reference interpreter from GitHub (`experiments/fetch.sh spec`).
 
 ```bash
@@ -136,13 +152,12 @@ reach (`src/live.ml`), more often when the limit is near. It could not be much h
 
 ## Experiments
 
-They are built only with `RANA_VENDOR=yes RANA_ROOT=$PWD`, after `experiments/fetch.sh` (but for `snapshot` and `closures`).
+They are built only with `RANA_VENDOR=yes RANA_ROOT=$PWD`, after `experiments/fetch.sh` (but for `closures`).
 
 - `experiments/extern/`: the program with a wasm engine: `spec` (the reference interpreter, in OCaml), `wasm3`,
   `wasmtime` (its C API, linked statically), and `js` (the WASM version on Node.js, which uses JavaScript's `WebAssembly`).
 - `experiments/regex/`: `fuzz.py` compares `src/rx.ml`, or ocaml-re, with Rust's regex (`oracle/`) on random patterns.
   `experiments/regex-tables.py` makes `src/rx_tables.ml`.
-- `experiments/snapshot/`: the checked prelude stored in the program with `Marshal`: `native/`, and `build-wasm.sh`.
 - `experiments/closures/`: `bench.py` times small programs with several builds; `count.sh` counts the closures made and
   called, by function.
 - `experiments/workers/`: a Cloudflare Worker that answers each request with the output of `app.rana` (`build.sh`, then

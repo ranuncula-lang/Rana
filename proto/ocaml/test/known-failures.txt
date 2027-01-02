@@ -2,8 +2,6 @@
 # ported, take its lines out: suites.py names those that pass.
 # HOST<tab>SUITE<tab>NAME<tab>REASON
 native	cases	x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory
-native	wasi	clocks	wasmi has no clocks, poll and random of WASI
-native	wasi	files	wasmi has no files of WASI
 native	platform	a line through a pipe	the line comes at once, but the whole program ends within the 200 ms that the test wants to see after it
 scala	compare	cases/v14_extern_trap.rana	decided: one text for each kind of trap on every host (test/traps); the Scala version has the text of its engine
 scala	compare	scala-cases/x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory

@@ -10,5 +10,5 @@
  (name main)
  (modules main)
  (enabled_if (= %{env:RANA_VENDOR=no} yes))
- (libraries rana rana_host rana_spec)
+ (libraries rana rana_host rana_spec rana_prelude_wasm)
  (modes byte))

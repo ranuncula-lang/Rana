@@ -1,0 +1,27 @@
+; The checked prelude as a part of the program, so that no start and no check does it again. A program has it by linking
+; rana_prelude (native) or rana_prelude_wasm
+(executable
+ (name gen)
+ (libraries rana)
+ (modes exe byte))
+
+(subdir native
+ (rule
+  (with-stdout-to prelude_snapshot.ml (run ../gen.exe)))
+ (library
+  (name rana_prelude)
+  (libraries rana)
+  (library_flags (-linkall))))
+
+(subdir wasm
+ (rule
+  (targets prelude_snapshot.ml)
+  (deps ../gen.bc)
+  (enabled_if (= %{env:RANA_VENDOR=no} yes))
+  (action
+   (system "d=$(mktemp -d) && wasm_of_ocaml --effects disabled ../gen.bc -o $d/gen.js && node $d/gen.js > prelude_snapshot.ml && rm -r $d")))
+ (library
+  (name rana_prelude_wasm)
+  (enabled_if (= %{env:RANA_VENDOR=no} yes))
+  (libraries rana)
+  (library_flags (-linkall))))

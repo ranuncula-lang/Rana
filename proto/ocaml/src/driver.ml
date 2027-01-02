@@ -112,7 +112,7 @@ let check_prelude () =
   phase "check prelude";
   (ds, c)
 
-(* instead of check_prelude, where the program has a snapshot of its result (experiments/snapshot) *)
+(* instead of check_prelude, where the program contains its result (snapshot/) *)
 let restore_prelude : (unit -> Desugar.t * Base.t) option ref = ref None
 
 let fresh_checker () =
