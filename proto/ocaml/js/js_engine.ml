@@ -18,7 +18,7 @@ let instances m =
       if Js.to_bool (U.get r 0) then U.get r 1
       else match !left with
         | Some x -> left := None; raise x
-        | None -> raise (Rana.Wasm_host.Trap (Js.to_string (U.get r 1)))
+        | None -> raise (Rana.Wasm_host.trap (Js.to_string (U.get r 1)))
     in
     let view p n =
       let buf = U.get (export "memory") (Js.string "buffer") in

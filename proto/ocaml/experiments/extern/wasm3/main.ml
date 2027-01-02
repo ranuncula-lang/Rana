@@ -19,7 +19,7 @@ let engine bytes =
     in
     let i = try create bytes import with Failure e -> raise (Wasm_host.Bad e) in
     self := Some i;
-    { Wasm_host.read; write; close = (fun () -> close i); call = (fun f a -> try call i f (Array.of_list a) with Failure e -> raise (Wasm_host.Trap e)) }
+    { Wasm_host.read; write; close = (fun () -> close i); call = (fun f a -> try call i f (Array.of_list a) with Failure e -> raise (Wasm_host.trap e)) }
 
 let () =
   Wasm_host.engine := Some engine;

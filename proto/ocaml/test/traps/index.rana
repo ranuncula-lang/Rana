@@ -1,0 +1,6 @@
+;; expect: runtime error [R0008]: the wasm function Main.g trapped: an access outside the memory or a table
+project { entry: Main.f, },
+f: Num,
+f: g 0,
+g: Num -> Num,
+g: extern "wasm_modules/traps.wasm" "index",

@@ -10,10 +10,14 @@ executable: cli (with the tests of `rana lsp`, `rana serve` and Http.send) adver
 workers (`rana bundle` in `wrangler dev`, with test/workers.py; WRANGLER is the command of wrangler). The others:
   cases    `rana cases` on tests/cases and tests/scala-cases, and `rana fmt-cases` on every source of the tests
   lazy     `rana cases` on proto/ocaml/test/lazy
+  traps    test/traps.py
+  browser  the browser version, for which COMMAND is its directory: browser/test and test/browser.mjs, in Chrome too if
+           the variable CHROME is its command. With --host browser, `compare` is test/browser_compare.mjs
   compare  every case and program as a process of its own, and `rana fmt` and `doc` on some sources, with the same results as the
            --reference command; with the Scala version as the reference, `rana repl` and `rana lsp` too;
            on Node.js test/http.py too"""
 import argparse, glob, os, re, shlex, subprocess, sys, tempfile
+from concurrent.futures import ThreadPoolExecutor
 import lsp_compare
 from compare import ROOT, differences, prepare
 
@@ -76,7 +80,23 @@ def fmt_cases(rana):
     return counted([*rana, "fmt-cases", *sorted(sources), "docs/reference.typ", "proto/ocaml/src/prelude.rana"], ROOT)
 
 
+def parallel(commands):
+    with ThreadPoolExecutor(3) as pool:
+        done = list(pool.map(lambda c: execute(["node", "--stack-size=984", *c]), commands))
+    names = [os.path.basename(c[0]) for c in commands]
+    return max(c for c, _ in done), "".join(
+        log + (f"FAIL {n}: exit code {c}\n" if c and "FAIL" not in log else "") for n, (c, log) in zip(names, done))
+
+
 def run(suite, a):
+    if a.host == "browser":
+        rana = a.rana[0]
+        if suite == "compare":
+            return parallel([[f"{HERE}/browser_compare.mjs", a.reference[0], rana, f"{i}/3"] for i in (1, 2, 3)])
+        chrome = [os.environ["CHROME"]] if "CHROME" in os.environ else []
+        return parallel([[f"{ROOT}/browser/test/{name}.mjs", rana, *args] for name, *args in (
+            ["large"], ["run_tests", "tests/cases"], ["tokenize"], ["exit_codes"], ["diagnostics"], ["sample", "examples/sample"])]
+            + [[f"{HERE}/browser.mjs", rana, *chrome]])
     script = {"RANA": a.rana[0], "RANA_JVM": a.rana[0], "RANA_TARGETS": "jvm"}
     tool = lambda name, *args: execute([f"{ROOT}/tools/test-{name}.sh", *args], env=script)
     if suite == "cases":
@@ -87,6 +107,8 @@ def run(suite, a):
             del os.environb[b"RANA_TEST_BAD_UTF8"]
             code2, log2 = fmt_cases(a.rana)
             return code | code2, log + log2
+    if suite == "traps":
+        return execute([f"{HERE}/traps.py", *a.rana])
     if suite == "lazy":
         return rana_cases(a.rana, HERE, "lazy")
     if suite == "compare":

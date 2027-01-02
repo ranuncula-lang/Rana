@@ -69,7 +69,7 @@ jobs:
       - name: Install OCaml
         run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib
       - name: Cases, programs, WASI, platform, JSON
-        run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cases lazy programs wasi platform json
+        run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cases lazy traps programs wasi platform json
       - name: Command line, adversarial
         if: success() || failure()
         run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cli adversarial
@@ -115,7 +115,7 @@ jobs:
       - name: Install OCaml for the harnesses
         run: sudo apt-get update && sudo apt-get install -y ocaml-nox ocaml-findlib
       - name: Cases, programs, WASI, platform, JSON
-        run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cases lazy programs wasi platform json
+        run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cases lazy traps programs wasi platform json
       - name: Command line, adversarial
         if: success() || failure()
         run: proto/ocaml/test/suites.py --host native --rana proto/ocaml/dist/rana cli adversarial
@@ -139,7 +139,7 @@ jobs:
       - name: Node.js
         run: >
           proto/ocaml/test/suites.py --host node --rana "node proto/ocaml/dist/rana-node.js"
-          --reference proto/ocaml/dist/rana compare lazy
+          --reference proto/ocaml/dist/rana compare lazy traps
       - name: Install wasmtime
         if: success() || failure()
         run: |
@@ -152,7 +152,37 @@ jobs:
         run: |
           wasmtime compile -o "$RUNNER_TEMP/rana.cwasm" proto/ocaml/dist/rana-wasi.assets/code.wasm
           proto/ocaml/test/suites.py --host wasmtime --reference proto/ocaml/dist/rana \
-            --rana "wasmtime run --allow-precompiled -S inherit-env=y --dir=/ --dir=. $RUNNER_TEMP/rana.cwasm" compare lazy
+            --rana "wasmtime run --allow-precompiled -S inherit-env=y --dir=/ --dir=. $RUNNER_TEMP/rana.cwasm" compare lazy traps
+
+  # the tests of the browser version of Scala, Chrome, and the same results as the released Scala version
+  browser:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ocaml-rana
+      - run: tar xf ocaml-rana.tar -C proto/ocaml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Tests, Chrome
+        run: CHROME=google-chrome proto/ocaml/test/suites.py --host browser --rana proto/ocaml/dist/browser browser
+      - name: Compare with the Scala version
+        if: success() || failure()
+        run: |
+          mkdir "$RUNNER_TEMP/scala-web" && cd "$RUNNER_TEMP/scala-web"
+          for f in rana.js rana_web.js code-5df3f3be26be21bc874b.wasm; do
+            curl -fsSLO "https://github.com/ranuncula-lang/Rana/releases/download/v0.16.3/$f"
+          done
+          sha256sum -c - <<'EOF'
+          a8c00e88a82c13ae829f5a0d74b4489b6ec4b289f8a93c580103631640de0289  rana.js
+          8c7bcacde87be5833e70138f23f9c3edd72a159ea90b58ad70a751579cf75b73  rana_web.js
+          5df3f3be26be21bc874b53beefc52833b3dc0e9beea45b9a0722d22fd4b835b0  code-5df3f3be26be21bc874b.wasm
+          EOF
+          cd "$GITHUB_WORKSPACE"
+          proto/ocaml/test/suites.py --host browser --rana proto/ocaml/dist/browser --reference "$RUNNER_TEMP/scala-web" compare
 
   # Exit code and output byte for byte as with the Scala version: daily, and on the branches that change the two
   scala:

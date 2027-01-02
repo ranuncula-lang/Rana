@@ -20,6 +20,17 @@ let read_line : (unit -> string option) ref = ref (fun () -> None) (* with its l
 let read_all : (unit -> string) ref = ref (fun () -> "")
 let args : string list ref = ref []
 
+(* standard input from a text *)
+let set_input input =
+  let pos = ref 0 in
+  let upto stop = let s = String.sub input !pos (stop - !pos) in pos := stop; s in
+  let n = String.length input in
+  read_line :=
+    (fun () ->
+      if !pos >= n then None
+      else Some (upto (match String.index_from_opt input !pos '\n' with Some e -> e + 1 | None -> n)));
+  read_all := (fun () -> upto n)
+
 let ctor n =
   match Hashtbl.find_opt ctors n with Some c -> c | None -> Diag.internal ("the prelude does not define " ^ n)
 

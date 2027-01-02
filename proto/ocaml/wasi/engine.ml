@@ -38,8 +38,8 @@ let make bytes =
     in
     let guard f =
       try f () with
-      | Eval.Trap (_, e) | Eval.Exhaustion (_, e) | Eval.Crash (_, e) | Eval.Link (_, e) -> trap e
-      | Stack_overflow -> trap "call stack exhausted"
+      | Eval.Trap (_, e) | Eval.Exhaustion (_, e) | Eval.Crash (_, e) | Eval.Link (_, e) -> raise (Rana.Wasm_host.trap e)
+      | Stack_overflow -> raise (Rana.Wasm_host.trap "stack overflow")
     in
     let inst = guard (fun () -> Eval.init m (List.map import m.it.imports)) in
     (match Instance.export inst (Utf8.decode "memory") with Some (ExternMemory x) -> mem := Some x | _ -> ());

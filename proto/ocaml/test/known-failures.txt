@@ -5,7 +5,7 @@ native	cases	x_recursion_limit.rana	decided: R0001; the evaluator has no limit b
 native	wasi	clocks	wasmi has no clocks, poll and random of WASI
 native	wasi	files	wasmi has no files of WASI
 native	platform	a line through a pipe	the line comes at once, but the whole program ends within the 200 ms that the test wants to see after it
-scala	compare	cases/v14_extern_trap.rana	the text of a trap is the engine's
+scala	compare	cases/v14_extern_trap.rana	decided: one text for each kind of trap on every host (test/traps); the Scala version has the text of its engine
 scala	compare	scala-cases/x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory
 scala	compare	repl cases/f05_lone_cr.rana	decided: a lone CR is not the end of a line, as in a source
 scala	compare	repl cases/v32_s1_string_lone_cr.rana	decided: a lone CR is not the end of a line, as in a source
@@ -16,11 +16,10 @@ scala	compare	repl cases/v18_n43_invalid_surrogate.rana	decided: one U+FFFD for 
 scala	compare	repl scala-cases/x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory
 scala	compare	doc --prelude	decided: Io.utc-offset and Text.from-code-points are listed too
 scala	compare	lsp scala-cases/x_text_from_code_points.rana	decided: the type of Text.from-code-points is known here
-scala	compare	lsp cases/s2_rhs_ctor_annotation.rana	the Scala version also offers names of the text that it checks again for the hint of S4
-scala	compare	lsp cases/v32_s4_no_hint.rana	the Scala version also offers names of the text that it checks again for the hint of S4
-scala	compare	lsp cases/v32_s4_rect_hint.rana	the Scala version also offers names of the text that it checks again for the hint of S4
+scala	compare	lsp cases/s2_rhs_ctor_annotation.rana	decided: completion offers the names of the text as written; the Scala version also those of its second check with parentheses added, for the hint of S4
+scala	compare	lsp cases/v32_s4_no_hint.rana	decided: completion offers the names of the text as written; the Scala version also those of its second check with parentheses added, for the hint of S4
+scala	compare	lsp cases/v32_s4_rect_hint.rana	decided: completion offers the names of the text as written; the Scala version also those of its second check with parentheses added, for the hint of S4
 node	compare	cases/v13_io_run.rana	a WASM host cannot start programs
-node	compare	cases/v14_extern_trap.rana	the text of a trap is the engine's
 node	compare	cases/v17_n40_env_invalid_utf8.rana	Node.js replaces bytes that are not UTF-8
 node	compare	cases/v17_n40_list_dir_invalid_utf8.rana	Node.js replaces bytes that are not UTF-8
 node	compare	cases/v17_n41_wasi_env.rana	Node.js replaces bytes that are not UTF-8
@@ -30,7 +29,6 @@ node	compare	cases/v22_n60_real_path_invalid_utf8.rana	the WASM runtime has no r
 node	compare	cases/v26_d2_run_signal.rana	a WASM host cannot start programs
 wasmtime	compare	cases/n36_proc_exit.rana	wasmtime accepts exit codes up to 125 only
 wasmtime	compare	cases/v13_io_run.rana	a WASM host cannot start programs
-wasmtime	compare	cases/v14_extern_trap.rana	the text of a trap is the engine's
 wasmtime	compare	cases/v17_n40_env_invalid_utf8.rana	wasmtime refuses arguments and variables that are not UTF-8
 wasmtime	compare	cases/v17_n41_args_replacement.rana	wasmtime refuses arguments and variables that are not UTF-8
 wasmtime	compare	cases/v17_n41_wasi_argv.rana	wasmtime refuses arguments and variables that are not UTF-8
@@ -40,3 +38,9 @@ wasmtime	compare	cases/v22_d51_current_dir.rana	the current folder is a virtual 
 wasmtime	compare	cases/v22_n57_device.rana	the host does not tell devices from files
 wasmtime	compare	cases/v22_n60_real_path_invalid_utf8.rana	the WASM runtime has no realpath
 wasmtime	compare	cases/v26_d2_run_signal.rana	a WASM host cannot start programs
+browser	compare	browser run tests/cases/v14_extern_trap.rana	decided: one text for each kind of trap on every host (test/traps); the Scala version has the text of its engine
+browser	compare	browser runAsync tests/cases/v14_extern_trap.rana	decided: one text for each kind of trap on every host (test/traps); the Scala version has the text of its engine
+browser	compare	browser run tests/programs/10-deep-recursion.rana	it ends here; the Scala version runs out of the default of 256 MB
+browser	compare	browser runAsync tests/programs/10-deep-recursion.rana	it ends here; the Scala version runs out of the default of 256 MB
+browser	compare	browser run tests/scala-cases/x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory
+browser	compare	browser runAsync tests/scala-cases/x_recursion_limit.rana	decided: R0001; the evaluator has no limit but memory

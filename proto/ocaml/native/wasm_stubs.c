@@ -78,6 +78,17 @@ static wasm_trap_t *host(void *env, const wasm_val_vec_t *a, wasm_val_vec_t *r) 
   CAMLreturnT(wasm_trap_t *, NULL);
 }
 
+value rana_c_valid(value bytes) {
+  CAMLparam1(bytes);
+  wasm_store_t *store = wasm_store_new(engine());
+  wasm_byte_vec_t b;
+  wasm_byte_vec_new(&b, caml_string_length(bytes), String_val(bytes));
+  bool valid = wasm_module_validate(store, &b);
+  wasm_byte_vec_delete(&b);
+  wasm_store_delete(store);
+  CAMLreturn(Val_bool(valid));
+}
+
 value rana_c_new(value bytes, value import_) {
   CAMLparam2(bytes, import_);
   CAMLlocal1(v);

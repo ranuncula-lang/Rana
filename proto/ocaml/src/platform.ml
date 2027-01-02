@@ -51,6 +51,14 @@ let read_bytes path =
   if is_dir path then raise (Sys_error (path ^ ": Is a directory"));
   In_channel.with_open_bin path In_channel.input_all
 
+(* the files of `extern` that a host without files was given, by path *)
+let provided : (string, string) Hashtbl.t = Hashtbl.create 1
+
+let read_module path =
+  match Hashtbl.find_opt provided path with
+  | Some b -> b
+  | None -> if is_file path then read_bytes path else raise (Sys_error path)
+
 let read_file path = attempt path (fun () -> read_bytes path)
 
 let write_file path b =

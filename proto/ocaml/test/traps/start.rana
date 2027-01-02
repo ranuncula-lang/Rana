@@ -1,0 +1,6 @@
+;; expect: type error [E0703]: `extern`: cannot call ranuncula_abi_version of the module `wasm_modules/start.wasm`: unreachable code was executed
+project { entry: Main.f, },
+f: Num,
+f: g 0,
+g: Num -> Num,
+g: extern "wasm_modules/start.wasm" "f",

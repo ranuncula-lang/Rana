@@ -1,0 +1,6 @@
+;; expect: type error [E0705]: `extern`: cannot load the module file `wasm_modules/invalid.wasm` as wasm: ...
+project { entry: Main.f, },
+f: Num,
+f: g 0,
+g: Num -> Num,
+g: extern "wasm_modules/invalid.wasm" "f",

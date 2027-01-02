@@ -6,7 +6,7 @@ decision to move has been made. The main implementation is the Scala one; this i
 It has the parser, the type checker, the optimizer, the lazy evaluator and the built-ins that the tests need.
 `Regex` runs in plain OCaml (`src/rx.ml`). `extern` runs on wasmi in `dist/rana` (`build-native.sh`), on
 the WebAssembly of Node.js in the Node.js version, and on the reference interpreter of WebAssembly, which is slow, in the
-WASI version. `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705).
+WASI version. What is said of a trap (R0008, E0703) is the same on all of them (`Wasm_host.traps`). `bin/main.ml`, which needs nothing but OCaml, has no engine (E0705).
 `serve` and `bundle` need sockets, processes or the files beside `dist/rana`, so the WASM versions do not have them.
 
 `Http.send` of `dist/rana` is `host/http_client.ml` (HTTP/1.1, a connection for each request) with rustls
@@ -28,11 +28,12 @@ Requests go through the proxy that the environment names, which the Scala versio
 `rana serve` (`host/serve.ml`) takes the options of the Scala version and gives the same answers. One process does the
 network; each request is evaluated in a child process, forked after the program was compiled.
 
-- At most 32 requests are evaluated at once, or 8 for each processor (256 at the most); others wait, up to `--timeout`.
+- `--max-children N` (1 to 256), which the Scala version does not have, is how many requests are evaluated at once, each in
+  a child. Without it there are 8 for each processor, at least 32. Other requests wait, up to `--timeout`.
   A child that answered is used again with the top-level values it has computed; one that failed or took too long ends.
 - **`--max-memory` is the limit of each child process, not of the server.** All children together may take the number of
   children times as much: with the 32 children and the 1 GB of the defaults, up to 32 GB. There is no limit for all of
-  them. On a small machine give a lower `--max-memory`, or limit the whole service from outside (a container, systemd's
+  them. On a small machine give a lower `--max-memory` or `--max-children`, or limit the whole service from outside (a container, systemd's
   `MemoryMax`).
 - A request that is not proper HTTP/1.1 gets 400 (a line that ends with LF alone, no `Host`, two lengths), or 431 when its
   headers are over 256 kB. At most 600 connections are open at once. A client that takes nothing of its response for 30
@@ -53,16 +54,33 @@ the Worker has neither the checker nor the prelude: `workers/main.ml` reads it, 
 - `bin/main.ml`: the native program without `extern` and https. `native/`: the one with them, `dist/rana`; `rust/` is the
   static library that it links, with wasmi and rustls. `native/mem.c` is a `memcpy` for musl on x86-64, whose own made
   programs with many short texts take twice the time. `experiments/extern/js`: the one for Node.js. `wasi/main.ml`: the one for WASI.
-  `workers/`: the one in a Cloudflare Worker. `js/`: what it shares with the one for Node.js.
+  `workers/`: the one in a Cloudflare Worker. `browser/`: the browser version. `js/`: what those on JavaScript share.
 - `test/compare.py`: runs all of `tests/` with the Scala version and this one, and compares exit code and output;
   `test/lsp_compare.py` compares the answers of `rana lsp`.
 - `test/http.py`: `Http.send` against servers it starts: forms of responses, the time limit, good and bad certificates, proxies.
 - `test/serve.py`: `rana serve`: the forms of HTTP/1.1, and its processes.
+- `test/browser_compare.mjs`: the browser version gives the same as another one; `test/browser.mjs`: it gives the same in
+  Chrome, on the main thread and in a Worker, as on Node.js.
+- `test/traps.py`: each kind of trap has the same text on every host (`test/traps`).
 - `test/workers.py`: a Worker in `wrangler dev` gives the answers of `rana serve`. Nothing is deployed.
 - `THIRD-PARTY-NOTICES.txt`: the licenses of what `dist/rana` contains.
 - `test/suites.py`: what CI runs (`.github/workflows/ocaml.yml`, beside the CI of the Scala version; no release depends on
-  it): the test scripts of the Scala version and the cases, on the native version (x86-64 and Arm), Node.js 24, wasmtime 52 and `wrangler dev`. What is
+  it): the test scripts of the Scala version and the cases, on the native version (x86-64 and Arm), Node.js 24, wasmtime 52, `wrangler dev` and
+  Chrome. What is
   not done yet, or differs by decision, is in `test/known-failures.txt`, with the reason; only other failures make it fail.
+
+## The browser version
+
+`build-wasm.sh` makes `dist/browser`: `rana.js`, `rana_web.js` and `code-<hash>.wasm`, with the names and the interface of a
+release of the Scala version, so the playground can take either. `browser/main.ml` has the functions, `browser/loader.mjs`
+makes an ES module of the output of wasm_of_ocaml, and `browser/rana.js` is the interface.
+
+- The results are those of the Scala version, field by field, for every source in `tests/` and `examples/`
+  (`test/browser_compare.mjs`), except for what `test/known-failures.txt` lists.
+- `maxMemoryBytes` counts what the values of the program take (`src/live.ml`), as the host does not tell the size of the heap.
+- An overflow of the engine's stack cannot be caught in WASM; `rana.js` makes E0601 or R0016 of it, and the next call
+  starts afresh.
+- Each call checks the prelude again, which takes most of the 15 to 20 ms of a small `check` (5 ms in the Scala version).
 
 ## Build
 

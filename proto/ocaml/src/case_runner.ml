@@ -45,18 +45,9 @@ let run_sources sources base input args mode =
     try
       let l = Driver.load sources base mode in
       warns := render_warnings l.warnings;
-      let pos = ref 0 in
-      let upto stop = let s = String.sub input !pos (stop - !pos) in pos := stop; s in
       Rt.out := Buffer.add_string buf;
       Rt.err := (fun s -> Buffer.add_string buf "[stderr] "; Buffer.add_string buf s);
-      Rt.read_line :=
-        (fun () ->
-          if !pos >= String.length input then None
-          else
-            match String.index_from_opt input !pos '\n' with
-            | Some e -> Some (upto (e + 1))
-            | None -> Some (upto (String.length input)));
-      Rt.read_all := (fun () -> upto (String.length input));
+      Rt.set_input input;
       Rt.args := args;
       match mode with
       | Driver.Check -> Output (Driver.format_report l)

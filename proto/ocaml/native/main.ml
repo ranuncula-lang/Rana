@@ -4,12 +4,14 @@ open Rana
 
 type inst
 external create : string -> (string -> int array -> int) -> inst = "rana_c_new"
+external valid : string -> bool = "rana_c_valid"
 external call : inst -> string -> int array -> int = "rana_c_call"
 external close : inst -> unit = "rana_c_close"
 external read : inst -> int -> int -> string = "rana_c_read"
 external write : inst -> int -> string -> unit = "rana_c_write"
 
 let engine bytes =
+  if not (valid bytes) then raise (Wasm_host.Bad "not a valid module");
   fun (wasi : Wasm_host.wasi option) ->
     let self = ref None in
     let read p n = read (Option.get !self) p n and write p s = write (Option.get !self) p s in
@@ -18,9 +20,9 @@ let engine bytes =
       | Some w -> Wasm_host.wasi_call w name args ~read ~write
       | None -> raise (Wasm_host.Trap ("the import " ^ name ^ " is not provided"))
     in
-    let i = try create bytes import with Failure e -> raise (Wasm_host.Bad e) in
+    let i = try create bytes import with Failure e -> raise (Wasm_host.trap e) in
     self := Some i;
-    { Wasm_host.read; write; close = (fun () -> close i); call = (fun f a -> try call i f (Array.of_list a) with Failure e -> raise (Wasm_host.Trap e)) }
+    { Wasm_host.read; write; close = (fun () -> close i); call = (fun f a -> try call i f (Array.of_list a) with Failure e -> raise (Wasm_host.trap e)) }
 
 type tls
 external tls_new : string -> tls = "rana_tls_new"

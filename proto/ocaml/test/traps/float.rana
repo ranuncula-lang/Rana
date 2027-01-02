@@ -1,0 +1,6 @@
+;; expect: runtime error [R0008]: the wasm function Main.g trapped: a result does not fit in an integer
+project { entry: Main.f, },
+f: Num,
+f: g 0,
+g: Num -> Num,
+g: extern "wasm_modules/traps.wasm" "float",

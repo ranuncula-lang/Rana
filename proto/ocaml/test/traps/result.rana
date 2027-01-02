@@ -1,0 +1,6 @@
+;; expect: runtime error [R0008]: the wasm function Main.g trapped: the result location is outside the memory
+project { entry: Main.f, },
+f: Num,
+f: g 0,
+g: Num -> Num,
+g: extern "wasm_modules/traps.wasm" "result",

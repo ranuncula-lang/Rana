@@ -95,7 +95,7 @@ let load shown path =
   match Hashtbl.find_opt modules path with
   | Some m -> Ok m
   | None -> (
-    match if Platform.is_file path then Platform.read_bytes path else raise (Sys_error path) with
+    match Platform.read_module path with
     | exception (Sys_error _ | Invalid_argument _) ->
       Error ("E0704", "cannot read the module file `" ^ shown ^ "`")
     | bytes -> (

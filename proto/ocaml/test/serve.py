@@ -152,7 +152,7 @@ def processes():
     r = get("/loop")
     report("a request over the time limit", r[0][0] == 500 and 2.9 < time.time() - t < 6, (r, time.time() - t))
     time.sleep(0.3)
-    report("what it had printed comes out", open(out.name).read() == "before the loop", open(out.name).read())
+    report("what it had printed comes out", open(out).read() == "before the loop", open(out).read())
     result = []
     t = threading.Thread(target=lambda: result.append(get("/loop")))
     before = {p: cpu(p) for p in children(server.pid)}
@@ -161,8 +161,8 @@ def processes():
     busy = max(children(server.pid), key=lambda p: cpu(p) - before.get(p, 0))
     os.kill(busy, signal.SIGKILL)
     t.join()
-    report("a process that is killed", result[0][0][0] == 500 and "GET /loop: the process of the request was ended by SIGKILL" in open(err.name).read(),
-           (result, open(err.name).read()[-300:]))
+    report("a process that is killed", result[0][0][0] == 500 and "GET /loop: the process of the request was ended by SIGKILL" in open(err).read(),
+           (result, open(err).read()[-300:]))
     report("the server goes on", get("/after")[0][2] == b"/after")
     s = connect()
     s.sendall(b"GET /loop HTTP/1.1\r\n" + H + b"\r\n")
@@ -182,22 +182,67 @@ def cpu(pid):
         return 0
 
 
-with tempfile.TemporaryDirectory() as folder, open(f"{folder}/out", "wb") as out, open(f"{folder}/err", "wb") as err:
-    with open(f"{folder}/s.rana", "w") as f:
+def start(*options):
+    """the server with these options; its port in `port`"""
+    global server, port
+    with open(out, "wb") as o, open(err, "wb") as e:
+        server = subprocess.Popen([*sys.argv[1:], "serve", "--port", "0", "--timeout", "3", *options, source], stdout=o, stderr=e)
+    for _ in range(200):
+        if m := re.search(r"listening on http://127.0.0.1:(\d+)", open(err).read()):
+            port = int(m[1])
+            return
+        if server.poll() is not None:
+            sys.exit("FAIL the server did not start: " + open(err).read())
+        time.sleep(0.1)
+    sys.exit("FAIL the server did not start in 20 s")
+
+
+def limited():
+    """--max-children"""
+    for n in (1, 3):
+        start("--max-children", str(n))
+        try:
+            got, most, begin = [], 0, time.time()
+            threads = [threading.Thread(target=lambda: got.append(get("/sleep")[0][2])) for _ in range(6)]
+            [t.start() for t in threads]
+            while any(t.is_alive() for t in threads):
+                most = max(most, len(children(server.pid))) if os.path.isdir("/proc/self") else n
+                time.sleep(0.02)
+            took = time.time() - begin
+            report(f"--max-children {n}: 6 requests that sleep 0.4 s", got == [b"slept"] * 6 and most == n and 2.4 / n <= took < 2.4 / n + 2,
+                   (got, most, took))
+            if n == 1:
+                # the only child is busy until the time limit; the next request gets another one
+                t = threading.Thread(target=lambda: get("/loop"))
+                t.start()
+                time.sleep(0.5)
+                begin = time.time()
+                r = get("/after")
+                report("--max-children 1: a request waits for the child", r[0][2:] == (b"/after",) and 1.5 < time.time() - begin < 3, (r, time.time() - begin))
+                t.join()
+                results = []
+                threads = [threading.Thread(target=lambda: results.append(get("/loop")[0][0])) for _ in range(2)]
+                [(t.start(), time.sleep(0.2)) for t in threads]
+                [t.join() for t in threads]
+                report("--max-children 1: a request that waited too long", results == [500, 500], results)
+        finally:
+            server.kill()
+            server.wait()
+    for v in ("0", "-1", "257", "x", "1.5", ""):
+        r = subprocess.run([*sys.argv[1:], "serve", "--max-children", v, source], capture_output=True, text=True, timeout=20)
+        want = f"[E0819]: invalid value for --max-children: {v} (a whole number from 1 to 256)"
+        report(f"--max-children {v!r}", r.returncode == 2 and want in r.stderr, (r.returncode, r.stderr))
+
+
+with tempfile.TemporaryDirectory() as folder:
+    source, out, err = f"{folder}/s.rana", f"{folder}/out", f"{folder}/err"
+    with open(source, "w") as f:
         f.write(PROGRAM)
-    server = subprocess.Popen([*sys.argv[1:], "serve", "--port", "0", "--timeout", "3", f"{folder}/s.rana"], stdout=out, stderr=err)
+    start()
     try:
-        for _ in range(200):
-            if m := re.search(r"listening on http://127.0.0.1:(\d+)", open(err.name).read()):
-                break
-            if server.poll() is not None:
-                sys.exit("FAIL the server did not start: " + open(err.name).read())
-            time.sleep(0.1)
-        else:
-            sys.exit("FAIL the server did not start in 20 s")
-        port = int(m[1])
         forms()
         processes()
     finally:
         server.kill()
+    limited()
 sys.exit(failures != 0)

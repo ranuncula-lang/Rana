@@ -6,7 +6,8 @@ open Rana
 open Cli
 
 let usage =
-  "usage: rana serve [--host HOST] [--port PORT] [--timeout SECONDS] [--max-body SIZE] [--max-memory SIZE] [FILE | DIR]"
+  "usage: rana serve [--host HOST] [--port PORT] [--timeout SECONDS] [--max-body SIZE] [--max-memory SIZE]\n\
+  \                 [--max-children N] [FILE | DIR]"
 
 let receive_seconds = 30.  (* for a whole request, for a connection without one, and for a client to take some of the response *)
 let max_head = 1 lsl 18    (* bytes of the headers *)
@@ -308,7 +309,10 @@ let next_request c =
   c.deadline <- now () +. receive_seconds
 
 (* ---- the server ---- *)
-type options = { host : string; port : int; timeout : int; max_body : float }
+(* with the connections, as many files as Unix.select takes (1024) have room for *)
+let most_children = 256
+
+type options = { host : string; port : int; timeout : int; max_body : float; max_children : int }
 
 let run o handler =
   let cannot why = cli_error "E0811" (Printf.sprintf "cannot listen on %s:%d: %s" o.host o.port why) in
@@ -334,7 +338,6 @@ let run o handler =
       Some fd
     with Sys_error _ | Unix.Unix_error _ -> None
   in
-  let max_workers = min 256 (max 32 (Domain.recommended_domain_count () * 8)) in
   let connections = ref [] and workers = ref [] and queue = Queue.create () in
   let log = { text = ""; sent = 0 } in
   (* a reader of standard error that stops must not stop the server *)
@@ -395,7 +398,7 @@ let run o handler =
       let latest = List.fold_left (fun a w -> match a with Some b when b.until >= w.until -> a | _ -> Some w) None idle in
       match latest with
       | Some w -> ignore (Queue.pop queue); give w c; dispatch ()
-      | None when List.length !workers < max_workers -> (
+      | None when List.length !workers < o.max_children -> (
         match fork () with
         | w -> ignore (Queue.pop queue); give w c; dispatch ()
         | exception Unix.Unix_error (e, _, _) ->
@@ -579,7 +582,10 @@ let run o handler =
   done
 
 let main args =
-  let o = ref { host = "127.0.0.1"; port = 8080; timeout = 60; max_body = 10485760. } in
+  let o =
+    ref
+      { host = "127.0.0.1"; port = 8080; timeout = 60; max_body = 10485760.;
+        max_children = min most_children (max 32 (Domain.recommended_domain_count () * 8)) } in
   let number s most = if s <> "" && String.for_all (fun c -> c >= '0' && c <= '9') s then Option.bind (int_of_string_opt s) (fun n -> if n <= most then Some n else None) else None in
   let memory = ref None in
   let rec options = function
@@ -606,6 +612,10 @@ let main args =
       match parse_size v with
       | Some n -> memory := Some n; options r
       | None -> cli_error "E0802" (invalid_size "--max-memory" v))
+    | "--max-children" :: n :: r -> (
+      match number n most_children with
+      | Some max_children when max_children > 0 -> o := { !o with max_children }; options r
+      | _ -> cli_error "E0819" (Printf.sprintf "invalid value for --max-children: %s (a whole number from 1 to %d)" n most_children))
     | r -> r
   in
   let rest = options args in

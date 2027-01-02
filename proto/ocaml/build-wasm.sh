@@ -5,10 +5,12 @@
 #   dist/rana-node.js, dist/rana-node.assets/*.wasm      Node.js through the JavaScript runtime of wasm_of_ocaml.
 #                                                `extern` runs on the WebAssembly of Node.js
 #   dist/lib/workers/                            what `rana bundle` puts in a Cloudflare Worker beside the program
+#   dist/browser/                                the browser version: rana.js, rana_web.js and code-<hash>.wasm, as in a
+#                                                release of the Scala version
 set -e
 cd "$(dirname "$0")"
 ./experiments/fetch.sh spec
-RANA_VENDOR=yes dune build experiments/extern/js/main.bc wasi/main.bc workers/main.bc
+RANA_VENDOR=yes dune build experiments/extern/js/main.bc wasi/main.bc workers/main.bc browser/main.bc
 mkdir -p dist
 wasm_of_ocaml --opt 2 --effects disabled --enable wasi _build/default/wasi/main.bc -o dist/rana-wasi.js
 wasm_of_ocaml --opt 2 --effects disabled _build/default/experiments/extern/js/main.bc -o dist/rana-node.js
@@ -19,4 +21,14 @@ mv $workers/rana_worker.assets/*.wasm $workers/rana.wasm && rmdir $workers/rana_
 cp workers/host.mjs $workers/
 # `rana bundle` takes these files only if they come from the same sources as itself
 sed -n 's/^let text = "\(.*\)\\n"$/\1/p' _build/default/src/bundle_id.ml > $workers/version
-ls -l dist/*.assets/*.wasm $workers
+browser=dist/browser
+rm -rf $browser && mkdir -p $browser
+wasm_of_ocaml --opt 2 --effects disabled _build/default/browser/main.bc -o $browser/web.js
+# the playground reads the name of the code from "./code-<hash>.wasm" in rana_web.js
+code=code-$(sha256sum $browser/web.assets/*.wasm | cut -c1-20).wasm
+mv $browser/web.assets/*.wasm "$browser/$code" && rmdir $browser/web.assets
+sed -e "s/CODE/$code/" -e "/LOADER/{r $browser/web.js
+d}" browser/loader.mjs > $browser/rana_web.js
+rm $browser/web.js
+cp browser/rana.js $browser/
+ls -l dist/*.assets/*.wasm $workers $browser

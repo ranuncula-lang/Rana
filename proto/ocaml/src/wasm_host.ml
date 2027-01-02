@@ -3,6 +3,28 @@
 
 exception Trap of string
 exception Exited of int (* proc_exit *)
+
+(* What is said of a trap, for the texts of all engines: wasmi, V8, SpiderMonkey, JavaScriptCore, wasmtime and the
+   reference interpreter. They draw the lines between the kinds in different places, so a kind here takes in what any
+   of them takes together. test/traps has one of each *)
+let traps =
+  [ ("unreachable code was executed", [ "unreachable" ]);
+    ("division by zero", [ "by zero"; "byzero" ]);
+    ( "an indirect call found no function or one of another type",
+      [ "call_indirect to"; "indirect call"; "indirectcall"; "signature"; "null function"; "uninitialized element" ] );
+    ( "a result does not fit in an integer",
+      [ "integer overflow"; "integeroverflow"; "unrepresentable"; "to integer"; "tointeger"; "trunc operation" ] );
+    ("its calls are nested too deeply", [ "stack"; "too much recursion" ]);
+    ("an access outside the memory or a table", [ "out of bounds"; "outofbounds"; "undefined element" ]) ]
+
+(* the exception for a trap with this text of an engine *)
+let trap text =
+  let text = String.lowercase_ascii text in
+  let says part = Text_fns.find part text 0 >= 0 in
+  match List.find_opt (fun (_, parts) -> List.exists says parts) traps with
+  | Some (kind, _) -> Trap kind
+  | None -> Trap "the engine stopped it"
+
 exception Bad of string (* not a module the engine can load *)
 
 type wasi = { argv : string list; env : string list; out : string -> unit; err : string -> unit }
@@ -16,7 +38,11 @@ type engine = string -> wasi option -> inst
 let engine : engine option ref = ref None
 
 (* ---- the sections: imports, exported functions and their types ---- *)
-type info = { imports : (string * string) list; exports : (string * bool) list (* whether its type is () -> i32 *) }
+type info = {
+  imports : (string * string) list;
+  functions_only : bool; (* all imports are functions *)
+  exports : (string * bool) list (* whether its type is () -> i32 *)
+}
 
 let scan b =
   let pos = ref 8 in
@@ -26,7 +52,7 @@ let scan b =
   let name () = let n = u () in let s = String.sub b !pos n in pos := !pos + n; s in
   let limits () = let f = byte () in ignore (u ()); if f land 1 = 1 then ignore (u ()) in
   let many f = let n = u () in List.init n (fun _ -> f ()) in
-  let types = ref [||] and funcs = ref [] and imports = ref [] and exports = ref [] in
+  let types = ref [||] and funcs = ref [] and imports = ref [] and exports = ref [] and functions_only = ref true in
   let rec go () =
     if !pos < String.length b then begin
       let id = byte () in
@@ -46,7 +72,9 @@ let scan b =
           many (fun () ->
               let m = name () in
               let n = name () in
-              (match byte () with
+              let kind = byte () in
+              if kind <> 0 then functions_only := false;
+              (match kind with
               | 0 -> funcs := u () :: !funcs
               | 1 -> ignore (byte ()); limits ()
               | 2 -> limits ()
@@ -64,7 +92,7 @@ let scan b =
   in
   if String.length b < 8 || String.sub b 0 8 <> "\000asm\001\000\000\000" then raise (Bad "not a wasm module");
   (try go () with Invalid_argument _ -> raise (Bad "unexpected end of the module"));
-  { imports = !imports; exports = !exports }
+  { imports = !imports; functions_only = !functions_only; exports = !exports }
 
 (* ---- modules ---- *)
 type t = { info : info; make : wasi option -> inst; mutable kept : inst option; mutable wasi : wasi }
@@ -74,7 +102,11 @@ let make info make = { info; make; kept = None; wasi = { argv = []; env = []; ou
 let load bytes =
   match !engine with
   | None -> raise (Bad "this version of Rana has no wasm engine")
-  | Some e -> let info = scan bytes in make info (e bytes)
+  | Some e ->
+    let info = scan bytes in
+    let instances = e bytes in
+    if not info.functions_only then raise (Bad "only functions can be imported");
+    make info instances
 
 let has m f = List.mem_assoc f m.info.exports
 

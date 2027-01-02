@@ -12,7 +12,7 @@ external write : inst -> int -> string -> unit = "rana_wt_write"
 
 let engine bytes =
   let m = try modul bytes with Failure e -> raise (Wasm_host.Bad e) in
-  let run f = try f () with Failure e -> raise (Wasm_host.Trap e) in
+  let run f = try f () with Failure e -> raise (Wasm_host.trap e) in
   fun (wasi : Wasm_host.wasi option) ->
     let self = ref None in
     let read p n = read (Option.get !self) p n and write p s = write (Option.get !self) p s in
