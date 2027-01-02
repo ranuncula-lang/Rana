@@ -40,7 +40,7 @@ lazy val rana = crossProject(JSPlatform, JVMPlatform)
       "com.dylibso.chicory" % "log" % "1.7.5"),
     Compile / mainClass := Some("rana.Main"),
     run / fork := true,
-    run / javaOptions += "-Xss4m",
+    run / javaOptions ++= Seq("-Xss4m", "--enable-native-access=ALL-UNNAMED"),
     preludeSnap := {
       (Compile / compile).value
       val classes = (Compile / classDirectory).value

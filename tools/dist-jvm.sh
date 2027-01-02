@@ -65,7 +65,8 @@ if [ "\$(uname -s)" = Linux ]; then
 fi
 AOT=""
 [ -f "\$r/lib/rana.aot" ] && [ -z "\${RANA_NO_AOT:-}" ] && AOT="-XX:AOTCache=\$r/lib/rana.aot -Xlog:aot=off"
-exec "\$JAVA" -Xss4m -XX:+UseSerialGC -XX:TieredStopAtLevel=\${RANA_TIER:-4} \$AOT -Drana.snapshot="\$r/lib/prelude.snap" -Drana.workers="\$r/lib/workers" -cp "$(classpath "$d" '$r')" rana.Main "\$@"
+# the files of WASI (rana.platform.wasi.Posix) call the C library
+exec "\$JAVA" --enable-native-access=ALL-UNNAMED -Xss4m -XX:+UseSerialGC -XX:TieredStopAtLevel=\${RANA_TIER:-4} \$AOT -Drana.snapshot="\$r/lib/prelude.snap" -Drana.workers="\$r/lib/workers" -cp "$(classpath "$d" '$r')" rana.Main "\$@"
 LAUNCH
   chmod +x "$d/bin/rana"
 }
@@ -80,10 +81,10 @@ train() {
   [ -x "$d/runtime/bin/java" ] && j="$d/runtime/bin/java"
   rm -f "$d/lib/rana.aot"
   [ -n "${RANA_JAR_MTIME:-}" ] && find "$d" -exec touch -h -d "@$RANA_JAR_MTIME" {} +
-  "$j" -XX:AOTCacheOutput="$d/lib/rana.aot" -Xss4m -XX:+UseSerialGC -Drana.snapshot="$d/lib/prelude.snap" \
+  "$j" -XX:AOTCacheOutput="$d/lib/rana.aot" --enable-native-access=ALL-UNNAMED -Xss4m -XX:+UseSerialGC -Drana.snapshot="$d/lib/prelude.snap" \
     -cp "$(classpath "$d" "$d")" rana.Main run tests/programs/08-effect-nested.rana > /dev/null
   # a run that cannot map the cache still works, so check here that it maps (AOTMode=on stops otherwise)
-  "$j" -XX:AOTCache="$d/lib/rana.aot" -XX:AOTMode=on -Xss4m -XX:+UseSerialGC -cp "$(classpath "$d" "$d")" \
+  "$j" -XX:AOTCache="$d/lib/rana.aot" -XX:AOTMode=on --enable-native-access=ALL-UNNAMED -Xss4m -XX:+UseSerialGC -cp "$(classpath "$d" "$d")" \
     rana.Main --version > /dev/null
 }
 

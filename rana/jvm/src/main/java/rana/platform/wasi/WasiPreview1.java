@@ -25,43 +25,22 @@ import rana.platform.wasi.Descriptors.Directory;
 import rana.platform.wasi.Descriptors.InStream;
 import rana.platform.wasi.Descriptors.OutStream;
 import rana.platform.wasi.Descriptors.PreopenedDirectory;
+import rana.platform.wasi.Posix.Errno;
 import com.dylibso.chicory.wasm.ChicoryException;
 import java.io.Closeable;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
-import java.nio.channels.FileChannel;
 import java.nio.channels.NonReadableChannelException;
 import java.nio.channels.NonWritableChannelException;
-import java.nio.channels.SeekableByteChannel;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.DirectoryNotEmptyException;
-import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.Files;
-import java.nio.file.InvalidPathException;
-import java.nio.file.LinkOption;
-import java.nio.file.NoSuchFileException;
-import java.nio.file.NotDirectoryException;
-import java.nio.file.NotLinkException;
-import java.nio.file.OpenOption;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.BasicFileAttributeView;
-import java.nio.file.attribute.BasicFileAttributes;
-import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Random;
-import java.util.Set;
-import java.util.stream.Stream;
 
 /**
  * <a href="https://github.com/WebAssembly/WASI/blob/v0.2.1/legacy/preview1/docs.md">WASI preview 1</a> implementation
@@ -102,11 +81,6 @@ public final class WasiPreview1 implements Closeable {
         for (var entry : opts.directories().entrySet()) {
             byte[] name = entry.getKey().getBytes(UTF_8);
             descriptors.allocate(new PreopenedDirectory(name, entry.getValue()));
-            try {
-                roots.add(entry.getValue().toRealPath());
-            } catch (IOException e) {
-                roots.add(entry.getValue().toAbsolutePath().normalize());
-            }
         }
     }
 
@@ -114,87 +88,37 @@ public final class WasiPreview1 implements Closeable {
         return new Builder();
     }
 
-    // Rana: paths are resolved as wasmtime (cap-std) resolves them, so that an extension never leaves the
-    // preopened folders: no absolute paths, ".." stops at the folder, and symbolic links on the way (and at the end
-    // when they are followed) must stay inside it and hold a relative path.
+    // Rana: the files are used through Posix, and paths are resolved by Folders, so that an extension never leaves the
+    // preopened folders, even if something changes them meanwhile.
 
-    /** the real paths of the preopened folders */
-    private final List<Path> roots = new ArrayList<>();
-
-    private static final class LoopException extends Exception {
-        LoopException() {
-            super(null, null, false, false);
+    private Descriptor descriptor(int fd) throws Errno {
+        var descriptor = descriptors.get(fd);
+        if (descriptor == null) {
+            throw new Errno(WasiErrno.EBADF);
         }
+        return descriptor;
     }
 
-    private Path rootOf(Path real) {
-        Path best = null;
-        for (Path r : roots) {
-            if (real.startsWith(r) && (best == null || r.getNameCount() > best.getNameCount())) {
-                best = r;
-            }
+    /** the open folder that paths start from */
+    private int folder(int fd) throws Errno {
+        var descriptor = descriptor(fd);
+        if (!(descriptor instanceof Directory)) {
+            throw new Errno(WasiErrno.ENOTDIR);
         }
-        return best;
+        return ((Directory) descriptor).fd();
     }
 
-    /** the host path of rawPath below directory, or null if it would leave the preopened folder */
-    private Path resolveIn(Path directory, String rawPath, boolean followLast) throws LoopException {
-        if (rawPath.startsWith("/")) {
-            return null;
-        }
-        Path cur;
+    private interface Body {
+        void run() throws Errno;
+    }
+
+    private int result(Body body) {
         try {
-            cur = directory.toRealPath();
-        } catch (IOException e) {
-            return null;
+            body.run();
+        } catch (Errno e) {
+            return wasiResult(e.errno);
         }
-        Path root = rootOf(cur);
-        if (root == null) {
-            return null;
-        }
-        var parts = new java.util.ArrayDeque<String>(java.util.Arrays.asList(rawPath.split("/", -1)));
-        int links = 0;
-        while (!parts.isEmpty()) {
-            String part = parts.pollFirst();
-            if (part.isEmpty() || part.equals(".")) {
-                continue;
-            }
-            if (part.equals("..")) {
-                if (cur.equals(root)) {
-                    return null;
-                }
-                cur = cur.getParent();
-                continue;
-            }
-            Path next;
-            try {
-                next = cur.resolve(part);
-            } catch (InvalidPathException e) {
-                return null;
-            }
-            boolean last = parts.isEmpty();
-            if ((!last || followLast) && Files.isSymbolicLink(next)) {
-                if (++links > 40) {
-                    throw new LoopException();
-                }
-                String target;
-                try {
-                    target = Files.readSymbolicLink(next).toString();
-                } catch (IOException e) {
-                    return null;
-                }
-                if (target.startsWith("/")) {
-                    return null;
-                }
-                var tparts = target.split("/", -1);
-                for (int i = tparts.length - 1; i >= 0; i--) {
-                    parts.addFirst(tparts[i]);
-                }
-                continue;
-            }
-            cur = next;
-        }
-        return cur;
+        return wasiResult(WasiErrno.ESUCCESS);
     }
 
     public static final class Builder {
@@ -391,24 +315,16 @@ public final class WasiPreview1 implements Closeable {
             throw unhandledDescriptor(descriptor);
         }
 
-        var channel = ((OpenFile) descriptor).channel();
-        try {
+        int file = ((OpenFile) descriptor).fd();
+        return result(() -> {
             long size = offset + len;
-            if (size > channel.size()) {
-                long position = channel.position();
-                try {
-                    channel.position(size - 1);
-                    if (channel.write(ByteBuffer.wrap(new byte[1])) != 1) {
-                        return wasiResult(WasiErrno.EIO);
-                    }
-                } finally {
-                    channel.position(position);
-                }
+            if (size < 0) {
+                throw new Errno(WasiErrno.EFBIG);
             }
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-        return wasiResult(WasiErrno.ESUCCESS);
+            if (size > Posix.stat(file, "").size()) {
+                Posix.truncate(file, size);
+            }
+        });
     }
 
     
@@ -462,7 +378,11 @@ public final class WasiPreview1 implements Closeable {
             rightsInheriting = rightsBase | WasiRights.FILE_RIGHTS_BASE;
         } else if (descriptor instanceof OpenFile) {
             var file = (OpenFile) descriptor;
-            fileType = WasiFileType.REGULAR_FILE;
+            try {
+                fileType = Posix.stat(file.fd(), "").type();
+            } catch (Errno e) {
+                return wasiResult(e.errno);
+            }
             rightsBase = file.rights() & WasiRights.FILE_RIGHTS_BASE;
             flags = file.fdFlags();
         } else {
@@ -522,39 +442,21 @@ public final class WasiPreview1 implements Closeable {
         }
 
         if ((descriptor instanceof InStream) || (descriptor instanceof OutStream)) {
-            Map<String, Object> attributes =
-                    Map.of(
-                            "dev", 0L,
-                            "ino", 0L,
-                            "nlink", 1L,
-                            "size", 0L,
-                            "lastAccessTime", FileTime.from(Instant.EPOCH),
-                            "lastModifiedTime", FileTime.from(Instant.EPOCH),
-                            "ctime", FileTime.from(Instant.EPOCH));
-            writeFileStat(memory, buf, attributes, WasiFileType.CHARACTER_DEVICE);
+            writeFileStat(memory, buf, new Posix.Stat(0, 0, WasiFileType.CHARACTER_DEVICE, 1, 0, 0, 0, 0));
             return wasiResult(WasiErrno.ESUCCESS);
         }
 
-        Path path;
+        return result(() -> writeFileStat(memory, buf, Posix.stat(hostFd(descriptor), "")));
+    }
+
+    private static int hostFd(Descriptor descriptor) throws Errno {
         if (descriptor instanceof OpenFile) {
-            path = ((OpenFile) descriptor).path();
-        } else if (descriptor instanceof OpenDirectory) {
-            path = ((OpenDirectory) descriptor).path();
-        } else {
-            throw unhandledDescriptor(descriptor);
+            return ((OpenFile) descriptor).fd();
         }
-
-        Map<String, Object> attributes;
-        try {
-            attributes = Files.readAttributes(path, "unix:*");
-        } catch (UnsupportedOperationException e) {
-            return wasiResult(WasiErrno.ENOTSUP);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
+        if (descriptor instanceof Directory) {
+            return ((Directory) descriptor).fd();
         }
-
-        writeFileStat(memory, buf, attributes, getFileType(attributes));
-        return wasiResult(WasiErrno.ESUCCESS);
+        throw unhandledDescriptor(descriptor);
     }
 
     
@@ -576,25 +478,8 @@ public final class WasiPreview1 implements Closeable {
             throw unhandledDescriptor(descriptor);
         }
 
-        SeekableByteChannel channel = ((OpenFile) descriptor).channel();
-        try {
-            long position = channel.position();
-            try {
-                if (size <= channel.size()) {
-                    channel.truncate(size);
-                } else {
-                    channel.position(size - 1);
-                    if (channel.write(ByteBuffer.wrap(new byte[1])) != 1) {
-                        return wasiResult(WasiErrno.EIO);
-                    }
-                }
-            } finally {
-                channel.position(position);
-            }
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-        return wasiResult(WasiErrno.ESUCCESS);
+        int file = ((OpenFile) descriptor).fd();
+        return result(() -> Posix.truncate(file, size));
     }
 
     
@@ -611,16 +496,11 @@ public final class WasiPreview1 implements Closeable {
             return wasiResult(WasiErrno.EINVAL);
         }
 
-        Path path;
-        if (descriptor instanceof OpenFile) {
-            path = ((OpenFile) descriptor).path();
-        } else if (descriptor instanceof Directory) {
-            path = ((Directory) descriptor).path();
-        } else {
-            throw unhandledDescriptor(descriptor);
-        }
-
-        return wasiResult(setFileTimes(path, modifiedTime, accessTime, fstFlags));
+        return result(() -> {
+            var access = time(accessTime, fstFlags, WasiFstFlags.ATIM, WasiFstFlags.ATIM_NOW);
+            var modified = time(modifiedTime, fstFlags, WasiFstFlags.MTIM, WasiFstFlags.MTIM_NOW);
+            Posix.utimes(hostFd(descriptor), "", access, modified);
+        });
     }
 
     
@@ -670,7 +550,7 @@ public final class WasiPreview1 implements Closeable {
             } catch (NonReadableChannelException e) {
                 return wasiResult(WasiErrno.ENOTCAPABLE);
             } catch (IOException e) {
-                return wasiResult(WasiErrno.EIO);
+                return wasiResult(e instanceof Errno ? ((Errno) e).errno : WasiErrno.EIO);
             }
         }
 
@@ -766,7 +646,7 @@ public final class WasiPreview1 implements Closeable {
             } catch (NonWritableChannelException e) {
                 return wasiResult(WasiErrno.ENOTCAPABLE);
             } catch (IOException e) {
-                return wasiResult(WasiErrno.EIO);
+                return wasiResult(e instanceof Errno ? ((Errno) e).errno : WasiErrno.EIO);
             }
         }
 
@@ -812,7 +692,7 @@ public final class WasiPreview1 implements Closeable {
             } catch (NonReadableChannelException e) {
                 return wasiResult(WasiErrno.ENOTCAPABLE);
             } catch (IOException e) {
-                return wasiResult(WasiErrno.EIO);
+                return wasiResult(e instanceof Errno ? ((Errno) e).errno : WasiErrno.EIO);
             }
         }
 
@@ -836,53 +716,33 @@ public final class WasiPreview1 implements Closeable {
         if (!(descriptor instanceof Directory)) {
             return wasiResult(WasiErrno.ENOTDIR);
         }
-        Path directory = ((Directory) descriptor).path();
+        var directory = (Directory) descriptor;
 
-        int used = 0;
-        try (Stream<Path> stream = Files.list(directory)) {
-            Stream<Path> special = Stream.of(directory.resolve("."), directory.resolve(".."));
-            Iterator<Path> iterator = Stream.concat(special, stream).skip(cookie).iterator();
-            while (iterator.hasNext()) {
-                Path entryPath = iterator.next();
-                byte[] name = entryPath.getFileName().toString().getBytes(UTF_8);
-                cookie++;
-
-                Map<String, Object> attributes;
-                try {
-                    attributes = Files.readAttributes(entryPath, "unix:*");
-                } catch (UnsupportedOperationException e) {
-                    return wasiResult(WasiErrno.ENOTSUP);
-                } catch (NoSuchFileException e) {
-                    continue;
-                }
-
+        return result(() -> {
+            // listed once for all calls, as the extension may remove entries between them
+            if (cookie == 0 || directory.entries() == null) {
+                directory.entries(Posix.entries(directory.fd()));
+            }
+            var entries = directory.entries();
+            int used = 0;
+            for (long next = cookie; next < entries.size() && used < bufLen; next++) {
+                var found = entries.get((int) next);
+                byte[] name = found.name();
                 ByteBuffer entry =
                         ByteBuffer.allocate(24 + name.length).order(ByteOrder.LITTLE_ENDIAN);
-                entry.putLong(0, cookie);
-                entry.putLong(8, ((Number) attributes.get("ino")).longValue());
+                entry.putLong(0, next + 1);
+                entry.putLong(8, found.ino());
                 entry.putInt(16, name.length);
-                entry.put(20, (byte) getFileType(attributes).value());
+                entry.put(20, (byte) found.type().value());
                 entry.position(24);
                 entry.put(name);
 
                 int writeSize = min(entry.capacity(), bufLen - used);
                 memory.write(buf + used, entry.array(), 0, writeSize);
                 used += writeSize;
-
-                if (used == bufLen) {
-                    break;
-                }
             }
-        } catch (NotDirectoryException e) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        } catch (NoSuchFileException e) {
-            return wasiResult(WasiErrno.ENOENT);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-
-        memory.writeI32(bufUsedPtr, used);
-        return wasiResult(WasiErrno.ESUCCESS);
+            memory.writeI32(bufUsedPtr, used);
+        });
     }
 
     
@@ -937,30 +797,8 @@ public final class WasiPreview1 implements Closeable {
         if (!(descriptor instanceof OpenFile)) {
             throw unhandledDescriptor(descriptor);
         }
-        SeekableByteChannel channel = ((OpenFile) descriptor).channel();
-
-        long newOffset;
-        try {
-            switch (whence) {
-                case WasiWhence.SET:
-                    channel.position(offset);
-                    break;
-                case WasiWhence.CUR:
-                    channel.position(channel.position() + offset);
-                    break;
-                case WasiWhence.END:
-                    channel.position(channel.size() + offset);
-                    break;
-            }
-            newOffset = channel.position();
-        } catch (IllegalArgumentException e) {
-            return wasiResult(WasiErrno.EINVAL);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-
-        memory.writeLong(newOffsetPtr, newOffset);
-        return wasiResult(WasiErrno.ESUCCESS);
+        int file = ((OpenFile) descriptor).fd();
+        return result(() -> memory.writeLong(newOffsetPtr, Posix.seek(file, offset, whence)));
     }
 
     
@@ -986,17 +824,8 @@ public final class WasiPreview1 implements Closeable {
         if (!(descriptor instanceof OpenFile)) {
             throw unhandledDescriptor(descriptor);
         }
-        SeekableByteChannel channel = ((OpenFile) descriptor).channel();
-
-        long offset;
-        try {
-            offset = channel.position();
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-
-        memory.writeLong(offsetPtr, offset);
-        return wasiResult(WasiErrno.ESUCCESS);
+        int file = ((OpenFile) descriptor).fd();
+        return result(() -> memory.writeLong(offsetPtr, Posix.seek(file, 0, WasiWhence.CUR)));
     }
 
     
@@ -1033,7 +862,7 @@ public final class WasiPreview1 implements Closeable {
             } catch (NonWritableChannelException e) {
                 return wasiResult(WasiErrno.ENOTCAPABLE);
             } catch (IOException e) {
-                return wasiResult(WasiErrno.EIO);
+                return wasiResult(e instanceof Errno ? ((Errno) e).errno : WasiErrno.EIO);
             }
         }
 
@@ -1044,76 +873,24 @@ public final class WasiPreview1 implements Closeable {
     
     public int pathCreateDirectory(int dirFd, String rawPath) {
         logger.tracef("path_create_directory: [%s, \"%s\"]", dirFd, rawPath);
-        var descriptor = descriptors.get(dirFd);
-        if (descriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-
-        if (!(descriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path directory = ((Directory) descriptor).path();
-
-        Path path = resolvePath(directory, rawPath);
-        if (path == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        try {
-            Files.createDirectory(path);
-        } catch (FileAlreadyExistsException e) {
-            return wasiResult(WasiErrno.EEXIST);
-        } catch (NoSuchFileException e) {
-            return wasiResult(WasiErrno.ENOENT);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-        return wasiResult(WasiErrno.ESUCCESS);
+        return result(() -> Folders.walk(folder(dirFd), rawPath, false, p -> {
+            if (p.isItself()) {
+                throw new Errno(WasiErrno.EEXIST);
+            }
+            Posix.mkdir(p.dir(), p.name());
+            return null;
+        }));
     }
 
     
     public int pathFilestatGet(
             Memory memory, int dirFd, int lookupFlags, String rawPath, int buf) {
         logger.tracef("path_filestat_get: [%s, %s, \"%s\", %s]", dirFd, lookupFlags, rawPath, buf);
-        var descriptor = descriptors.get(dirFd);
-        if (descriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-
-        if (!(descriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path directory = ((Directory) descriptor).path();
-
-        Path path = resolvePath(directory, rawPath);
-        if (path == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        LinkOption[] linkOptions = toLinkOptions(lookupFlags);
-
-        Map<String, Object> attributes;
-        try {
-            if (flagSet(lookupFlags, WasiLookupFlags.SYMLINK_FOLLOW)) {
-                var resolved = resolveSymlinks(path);
-                if (resolved.isError()) {
-                    return resolved.error();
-                } else {
-                    path = resolved.resolved();
-                }
-            }
-            attributes = Files.readAttributes(path, "unix:*", linkOptions);
-        } catch (UnsupportedOperationException e) {
-            return wasiResult(WasiErrno.ENOTSUP);
-        } catch (NoSuchFileException e) {
-            return wasiResult(WasiErrno.ENOENT);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-
-        writeFileStat(memory, buf, attributes, getFileType(attributes));
-
-        return wasiResult(WasiErrno.ESUCCESS);
+        boolean follow = flagSet(lookupFlags, WasiLookupFlags.SYMLINK_FOLLOW) || rawPath.endsWith("/");
+        return result(() -> writeFileStat(memory, buf, Folders.walk(folder(dirFd), rawPath, follow, p -> {
+            p.folderIfSlash();
+            return p.stat();
+        })));
     }
 
     
@@ -1127,62 +904,17 @@ public final class WasiPreview1 implements Closeable {
         logger.tracef(
                 "path_filestat_set_times: [%s, %s, \"%s\", %s, %s, %s]",
                 fd, lookupFlags, rawPath, accessTime, modifiedTime, fstFlags);
-
-        var descriptor = descriptors.get(fd);
-        if (descriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-
-        if (!(descriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path directory = ((Directory) descriptor).path();
-
-        Path path = resolvePath(directory, rawPath);
-        if (path == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        return wasiResult(setFileTimes(path, modifiedTime, accessTime, fstFlags));
-    }
-
-    private static final class ResolvedSymlink {
-        private final Path resolved;
-        private final int errorcode;
-
-        ResolvedSymlink(Path resolved) {
-            this.resolved = resolved;
-            this.errorcode = 0;
-        }
-
-        ResolvedSymlink(int errcode) {
-            this.resolved = null;
-            this.errorcode = errcode;
-        }
-
-        boolean isError() {
-            return (this.resolved == null);
-        }
-
-        int error() {
-            return errorcode;
-        }
-
-        Path resolved() {
-            return resolved;
-        }
-    }
-
-    private ResolvedSymlink resolveSymlinks(Path path) {
-        if (!Files.isSymbolicLink(path)) {
-            return new ResolvedSymlink(path);
-        }
-        try {
-            Path p = resolveIn(path.getParent(), path.getFileName().toString(), true);
-            return p == null ? new ResolvedSymlink(wasiResult(WasiErrno.EPERM)) : new ResolvedSymlink(p);
-        } catch (LoopException e) {
-            return new ResolvedSymlink(wasiResult(WasiErrno.ELOOP));
-        }
+        boolean follow = flagSet(lookupFlags, WasiLookupFlags.SYMLINK_FOLLOW);
+        return result(() -> {
+            int folder = folder(fd);
+            var access = time(accessTime, fstFlags, WasiFstFlags.ATIM, WasiFstFlags.ATIM_NOW);
+            var modified = time(modifiedTime, fstFlags, WasiFstFlags.MTIM, WasiFstFlags.MTIM_NOW);
+            Folders.walk(folder, rawPath, follow, p -> {
+                p.folderIfSlash();
+                Posix.utimes(p.dir(), p.name(), access, modified);
+                return null;
+            });
+        });
     }
 
     
@@ -1195,70 +927,27 @@ public final class WasiPreview1 implements Closeable {
         logger.tracef(
                 "path_link: [%s, %s, \"%s\", %s, \"%s\"]",
                 oldFd, oldFlags, rawOldPath, newFd, rawNewPath);
-        var oldDescriptor = descriptors.get(oldFd);
-        if (oldDescriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-        if (!(oldDescriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path oldDirectory = ((Directory) oldDescriptor).path();
-
-        var newDescriptor = descriptors.get(newFd);
-        if (newDescriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-        if (!(newDescriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path newDirectory = ((Directory) newDescriptor).path();
-
-        Path oldPath = resolvePath(oldDirectory, rawOldPath);
-        if (oldPath == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        if (rawNewPath.endsWith("/")) {
-            return wasiResult(WasiErrno.ENOENT);
-        }
-        Path newPath = resolvePath(newDirectory, rawNewPath);
-        if (newPath == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-        if (Files.exists(newPath)) {
-            return wasiResult(WasiErrno.EEXIST);
-        }
-        if (Files.isDirectory(oldPath)) {
-            return wasiResult(WasiErrno.EACCES);
-        }
-
-        if (Files.isDirectory(oldPath) && Files.isRegularFile(newPath, LinkOption.NOFOLLOW_LINKS)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        if (Files.isRegularFile(oldPath, LinkOption.NOFOLLOW_LINKS) && Files.isDirectory(newPath)) {
-            return wasiResult(WasiErrno.EISDIR);
-        }
-
-        try {
-            if (flagSet(oldFlags, WasiLookupFlags.SYMLINK_FOLLOW)) {
-                var resolved = resolveSymlinks(oldPath);
-                if (resolved.isError()) {
-                    return resolved.error();
-                } else {
-                    oldPath = resolved.resolved();
+        boolean follow = flagSet(oldFlags, WasiLookupFlags.SYMLINK_FOLLOW);
+        return result(() -> {
+            int from = folder(oldFd);
+            int into = folder(newFd);
+            Folders.walk(from, rawOldPath, follow, p -> {
+                p.folderIfSlash();
+                if (p.stat().isFolder()) {
+                    throw new Errno(WasiErrno.EACCES);
                 }
-            }
-            Files.createLink(newPath, oldPath);
-        } catch (UnsupportedOperationException | AtomicMoveNotSupportedException e) {
-            return wasiResult(WasiErrno.ENOTSUP);
-        } catch (NoSuchFileException e) {
-            return wasiResult(WasiErrno.ENOENT);
-        } catch (DirectoryNotEmptyException e) {
-            return wasiResult(WasiErrno.ENOTEMPTY);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-        return wasiResult(WasiErrno.ESUCCESS);
+                return Folders.walk(into, rawNewPath, false, q -> {
+                    if (q.isItself()) {
+                        throw new Errno(WasiErrno.EEXIST);
+                    }
+                    if (q.slash()) {
+                        throw new Errno(WasiErrno.ENOENT);
+                    }
+                    Posix.link(p.dir(), p.name(), q.dir(), q.name());
+                    return null;
+                });
+            });
+        });
     }
 
     
@@ -1282,111 +971,53 @@ public final class WasiPreview1 implements Closeable {
                 rightsInheriting,
                 fdFlags,
                 fdPtr);
-        var descriptor = descriptors.get(dirFd);
-        if (descriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-
-        if (!(descriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path directory = ((Directory) descriptor).path();
-
-        if (rawPath.endsWith("\0")) {
-            return wasiResult(WasiErrno.EINVAL);
-        }
-
-        Path path = resolvePath(directory, rawPath);
-        if (path == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        if (flagSet(openFlags, WasiOpenFlags.DIRECTORY)
-                && !flagSet(lookupFlags, WasiLookupFlags.SYMLINK_FOLLOW)
-                && Files.isSymbolicLink(path)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-
-        if (!flagSet(lookupFlags, WasiLookupFlags.SYMLINK_FOLLOW) && Files.isSymbolicLink(path)) {
-            return wasiResult(WasiErrno.ELOOP);
-        }
-
-        if (flagSet(lookupFlags, WasiLookupFlags.SYMLINK_FOLLOW)) {
-            var resolved = resolveSymlinks(path);
-            if (resolved.isError()) {
-                return resolved.error();
-            } else {
-                path = resolved.resolved();
-            }
-        }
-
-        if (Files.isDirectory(path)) {
-            if (flagSet(rightsBase, WasiRights.FD_WRITE)) {
-                return wasiResult(WasiErrno.EISDIR);
-            }
-            int fd = descriptors.allocate(new OpenDirectory(path));
-            memory.writeI32(fdPtr, fd);
-            return wasiResult(WasiErrno.ESUCCESS);
-        }
-
-        if (rawPath.endsWith("/")) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        if (flagSet(openFlags, WasiOpenFlags.DIRECTORY) && Files.exists(path)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-
-        Set<OpenOption> openOptions = new HashSet<>(List.of());
-
         boolean append = flagSet(fdFlags, WasiFdFlags.APPEND);
         boolean truncate = flagSet(openFlags, WasiOpenFlags.TRUNC);
+        boolean create = flagSet(openFlags, WasiOpenFlags.CREAT);
+        boolean exclusive = create && flagSet(openFlags, WasiOpenFlags.EXCL);
+        boolean asFolder = flagSet(openFlags, WasiOpenFlags.DIRECTORY);
+        boolean mayWrite = flagSet(rightsBase, WasiRights.FD_WRITE);
+        boolean writes = mayWrite || create || append;
+        boolean reads = flagSet(rightsBase, WasiRights.FD_READ) || !writes;
+        // O_EXCL does not follow a link, even one to nothing
+        boolean follow = flagSet(lookupFlags, WasiLookupFlags.SYMLINK_FOLLOW) && !exclusive;
 
-        if (append && truncate) {
-            return wasiResult(WasiErrno.ENOTSUP);
-        }
-        if (!append && flagSet(rightsBase, WasiRights.FD_READ)) {
-            openOptions.add(StandardOpenOption.READ);
-        }
-        if (flagSet(rightsBase, WasiRights.FD_WRITE)) {
-            openOptions.add(StandardOpenOption.WRITE);
-        }
-
-        if (flagSet(openFlags, WasiOpenFlags.CREAT)) {
-            if (flagSet(openFlags, WasiOpenFlags.EXCL)) {
-                openOptions.add(StandardOpenOption.CREATE_NEW);
-            } else {
-                openOptions.add(StandardOpenOption.CREATE);
+        return result(() -> {
+            int folder = folder(dirFd);
+            if (append && truncate) {
+                throw new Errno(WasiErrno.ENOTSUP);
             }
-            openOptions.add(StandardOpenOption.WRITE);
-        }
-        if (truncate) {
-            openOptions.add(StandardOpenOption.TRUNCATE_EXISTING);
-        }
-        if (append) {
-            openOptions.add(StandardOpenOption.APPEND);
-        }
-        if (flagSet(fdFlags, WasiFdFlags.SYNC)) {
-            openOptions.add(StandardOpenOption.SYNC);
-        }
-        if (flagSet(fdFlags, WasiFdFlags.DSYNC)) {
-            openOptions.add(StandardOpenOption.DSYNC);
-        }
-        // ignore WasiFdFlags.RSYNC and WasiFdFlags.NONBLOCK
-
-        int fd;
-        try {
-            FileChannel channel = FileChannel.open(path, openOptions);
-            fd = descriptors.allocate(new OpenFile(path, channel, fdFlags, rightsBase));
-        } catch (FileAlreadyExistsException e) {
-            return wasiResult(WasiErrno.EEXIST);
-        } catch (NoSuchFileException e) {
-            return wasiResult(WasiErrno.ENOENT);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-
-        memory.writeI32(fdPtr, fd);
-        return wasiResult(WasiErrno.ESUCCESS);
+            int opened = Folders.walk(folder, rawPath, follow, p -> {
+                boolean mustBeFolder = asFolder || p.slash();
+                if (!mayWrite && !exclusive) {
+                    try {
+                        return Posix.openat(p.dir(), p.name(), Posix.RDONLY | Posix.DIRECTORY);
+                    } catch (Errno e) {
+                        boolean other = e.errno == WasiErrno.ENOTDIR || e.errno == WasiErrno.ENOENT && create;
+                        if (!other || mustBeFolder) {
+                            throw e;
+                        }
+                    }
+                }
+                int flags = writes ? reads ? Posix.RDWR : Posix.WRONLY : Posix.RDONLY;
+                if (mustBeFolder) {
+                    flags |= Posix.DIRECTORY;
+                } else {
+                    flags |= (create ? Posix.CREAT : 0) | (exclusive ? Posix.EXCL : 0);
+                }
+                // ignore WasiFdFlags.RSYNC and WasiFdFlags.NONBLOCK
+                flags |= (truncate && writes ? Posix.TRUNC : 0)
+                        | (append ? Posix.APPEND : 0)
+                        | (flagSet(fdFlags, WasiFdFlags.SYNC) ? Posix.SYNC : 0)
+                        | (flagSet(fdFlags, WasiFdFlags.DSYNC) ? Posix.DSYNC : 0);
+                return Posix.openat(p.dir(), p.name(), flags);
+            });
+            var open = new Descriptors.Fd(opened);
+            Descriptor descriptor = Posix.stat(opened, "").isFolder()
+                    ? new OpenDirectory(open)
+                    : new OpenFile(open, fdFlags, rightsBase, reads, writes);
+            memory.writeI32(fdPtr, descriptors.allocate(descriptor));
+        });
     }
 
     
@@ -1394,81 +1025,25 @@ public final class WasiPreview1 implements Closeable {
             Memory memory, int dirFd, String rawPath, int buf, int bufLen, int bufUsedPtr) {
         logger.tracef(
                 "path_readlink: [%s, \"%s\", %s, %s, %s]", dirFd, rawPath, buf, bufLen, bufUsedPtr);
-
-        var descriptor = descriptors.get(dirFd);
-        if (descriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-
-        if (!(descriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path directory = ((Directory) descriptor).path();
-
-        Path path = resolvePath(directory, rawPath);
-        if (path == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        Path link;
-        try {
-            link = Files.readSymbolicLink(path);
-        } catch (UnsupportedOperationException e) {
-            return wasiResult(WasiErrno.ENOTSUP);
-        } catch (NotLinkException e) {
-            return wasiResult(WasiErrno.EINVAL);
-        } catch (NoSuchFileException e) {
-            return wasiResult(WasiErrno.ENOENT);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-
-        // Rana: the whole path the link holds (not only its last part); an absolute one is not shown (as wasmtime)
-        if (link.isAbsolute()) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-        byte[] name = link.toString().getBytes(UTF_8);
-        int used = min(name.length, bufLen);
-        memory.write(buf, name, 0, used);
-        memory.writeI32(bufUsedPtr, used);
-
-        return wasiResult(WasiErrno.ESUCCESS);
+        return result(() -> {
+            byte[] link = Folders.walk(folder(dirFd), rawPath, false, p -> Posix.readlink(p.dir(), p.name()));
+            // Rana: the whole path the link holds (not only its last part); an absolute one is not shown (as wasmtime)
+            if (link.length > 0 && link[0] == '/') {
+                throw new Errno(WasiErrno.EPERM);
+            }
+            int used = min(link.length, bufLen);
+            memory.write(buf, link, 0, used);
+            memory.writeI32(bufUsedPtr, used);
+        });
     }
 
     
     public int pathRemoveDirectory(int dirFd, String rawPath) {
         logger.tracef("path_remove_directory: [%s, \"%s\"]", dirFd, rawPath);
-        var descriptor = descriptors.get(dirFd);
-        if (descriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-
-        if (!(descriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path directory = ((Directory) descriptor).path();
-
-        Path path = resolvePath(directory, rawPath);
-        if (path == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        try {
-            var attributes =
-                    Files.readAttributes(
-                            path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!attributes.isDirectory()) {
-                return wasiResult(WasiErrno.ENOTDIR);
-            }
-            Files.delete(path);
-        } catch (NoSuchFileException e) {
-            return wasiResult(WasiErrno.ENOENT);
-        } catch (DirectoryNotEmptyException e) {
-            return wasiResult(WasiErrno.ENOTEMPTY);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-        return wasiResult(WasiErrno.ESUCCESS);
+        return result(() -> Folders.walk(folder(dirFd), rawPath, false, p -> {
+            Posix.unlink(p.dir(), p.name(), true);
+            return null;
+        }));
     }
 
     
@@ -1476,140 +1051,59 @@ public final class WasiPreview1 implements Closeable {
             int oldFd, String oldRawPath, int newFd, String newRawPath) {
         logger.tracef(
                 "path_rename: [%s, \"%s\", %s, \"%s\"]", oldFd, oldRawPath, newFd, newRawPath);
-        var oldDescriptor = descriptors.get(oldFd);
-        if (oldDescriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-        if (!(oldDescriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path oldDirectory = ((Directory) oldDescriptor).path();
-
-        var newDescriptor = descriptors.get(newFd);
-        if (newDescriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-        if (!(newDescriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path newDirectory = ((Directory) newDescriptor).path();
-
-        Path oldPath = resolvePath(oldDirectory, oldRawPath);
-        if (oldPath == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        Path newPath = resolvePath(newDirectory, newRawPath);
-        if (newPath == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        if (Files.isDirectory(oldPath) && Files.isRegularFile(newPath, LinkOption.NOFOLLOW_LINKS)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        if (Files.isRegularFile(oldPath, LinkOption.NOFOLLOW_LINKS) && Files.isDirectory(newPath)) {
-            return wasiResult(WasiErrno.EISDIR);
-        }
-
-        try {
-            // Rana: rename(2); ATOMIC_MOVE with other options is refused by the default file system
-            try {
-                Files.move(oldPath, newPath, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(oldPath, newPath, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } catch (UnsupportedOperationException | AtomicMoveNotSupportedException e) {
-            return wasiResult(WasiErrno.ENOTSUP);
-        } catch (NoSuchFileException e) {
-            return wasiResult(WasiErrno.ENOENT);
-        } catch (DirectoryNotEmptyException e) {
-            return wasiResult(WasiErrno.ENOTEMPTY);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-        return wasiResult(WasiErrno.ESUCCESS);
+        return result(() -> {
+            int from = folder(oldFd);
+            int into = folder(newFd);
+            Folders.walk(from, oldRawPath, false, p -> {
+                p.folderIfSlash();
+                boolean isFolder = p.stat().isFolder();
+                return Folders.walk(into, newRawPath, false, q -> {
+                    if (q.slash() && !isFolder) {
+                        throw new Errno(WasiErrno.ENOTDIR);
+                    }
+                    Posix.rename(p.dir(), p.name(), q.dir(), q.name());
+                    return null;
+                });
+            });
+        });
     }
 
     
     public int pathSymlink(String oldRawPath, int dirFd, String newRawPath) {
         logger.tracef("path_symlink: [\"%s\", %s, \"%s\"]", oldRawPath, dirFd, newRawPath);
-        var descriptor = descriptors.get(dirFd);
-        if (descriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-        if (!(descriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path directory = ((Directory) descriptor).path();
-
-        // Rana: the link holds the path as given (as wasmtime); an absolute one is refused, a relative one
-        // that leads outside is made but cannot be followed
-        if (oldRawPath.startsWith("/")) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        if (newRawPath.endsWith("/")) {
-            return wasiResult(WasiErrno.EEXIST);
-        }
-
-        Path newPath = resolvePath(directory, newRawPath);
-        if (newPath == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        if (Files.exists(newPath, LinkOption.NOFOLLOW_LINKS)) {
-            return wasiResult(WasiErrno.EEXIST);
-        }
-
-        try {
-            Files.createSymbolicLink(newPath, newPath.getFileSystem().getPath(oldRawPath));
-        } catch (UnsupportedOperationException | AtomicMoveNotSupportedException e) {
-            return wasiResult(WasiErrno.ENOTSUP);
-        } catch (NoSuchFileException e) {
-            return wasiResult(WasiErrno.ENOENT);
-        } catch (DirectoryNotEmptyException e) {
-            return wasiResult(WasiErrno.ENOTEMPTY);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-        return wasiResult(WasiErrno.ESUCCESS);
+        return result(() -> {
+            int folder = folder(dirFd);
+            // Rana: the link holds the path as given (as wasmtime); an absolute one is refused, a relative one
+            // that leads outside is made but cannot be followed
+            if (oldRawPath.startsWith("/")) {
+                throw new Errno(WasiErrno.EPERM);
+            }
+            if (oldRawPath.indexOf('\0') >= 0) {
+                throw new Errno(WasiErrno.EINVAL);
+            }
+            Folders.walk(folder, newRawPath, false, p -> {
+                if (p.slash()) {
+                    throw new Errno(WasiErrno.EEXIST);
+                }
+                Posix.symlink(oldRawPath, p.dir(), p.name());
+                return null;
+            });
+        });
     }
 
     
     public int pathUnlinkFile(int dirFd, String rawPath) {
         logger.tracef("path_unlink_file: [%s, \"%s\"]", dirFd, rawPath);
-        var descriptor = descriptors.get(dirFd);
-        if (descriptor == null) {
-            return wasiResult(WasiErrno.EBADF);
-        }
-
-        if (!(descriptor instanceof Directory)) {
-            return wasiResult(WasiErrno.ENOTDIR);
-        }
-        Path directory = ((Directory) descriptor).path();
-
-        Path path = resolvePath(directory, rawPath);
-        if (path == null) {
-            return wasiResult(WasiErrno.EPERM);
-        }
-
-        try {
-            var attributes =
-                    Files.readAttributes(
-                            path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (attributes.isDirectory()) {
-                return wasiResult(WasiErrno.EISDIR);
+        return result(() -> Folders.walk(folder(dirFd), rawPath, false, p -> {
+            if (p.stat().isFolder()) {
+                throw new Errno(WasiErrno.EISDIR);
             }
-            if (rawPath.endsWith("/")) {
-                return wasiResult(WasiErrno.ENOTDIR);
+            if (p.slash()) {
+                throw new Errno(WasiErrno.ENOTDIR);
             }
-            Files.delete(path);
-        } catch (NoSuchFileException e) {
-            return wasiResult(WasiErrno.ENOENT);
-        } catch (IOException e) {
-            return wasiResult(WasiErrno.EIO);
-        }
-        return wasiResult(WasiErrno.ESUCCESS);
+            Posix.unlink(p.dir(), p.name(), false);
+            return null;
+        }));
     }
 
     
@@ -1846,36 +1340,13 @@ public final class WasiPreview1 implements Closeable {
         }
     }
 
-    private WasiErrno setFileTimes(Path path, long modifiedTime, long accessTime, int flags) {
-        boolean modifiedSet = flagSet(flags, WasiFstFlags.MTIM);
-        boolean modifiedNow = flagSet(flags, WasiFstFlags.MTIM_NOW);
-        boolean accessSet = flagSet(flags, WasiFstFlags.ATIM);
-        boolean accessNow = flagSet(flags, WasiFstFlags.ATIM_NOW);
-
-        if ((modifiedSet && modifiedNow) || (accessSet && accessNow)) {
-            return WasiErrno.EINVAL;
+    private static Posix.Time time(long nanos, int flags, int setFlag, int nowFlag) throws Errno {
+        boolean set = flagSet(flags, setFlag);
+        boolean now = flagSet(flags, nowFlag);
+        if (set && now) {
+            throw new Errno(WasiErrno.EINVAL);
         }
-
-        FileTime lastModifiedTime = toFileTime(modifiedTime, modifiedSet, modifiedNow);
-        FileTime lastAccessTime = toFileTime(accessTime, accessSet, accessNow);
-
-        try {
-            Files.getFileAttributeView(path, BasicFileAttributeView.class)
-                    .setTimes(lastModifiedTime, lastAccessTime, null);
-        } catch (IOException e) {
-            return WasiErrno.EIO;
-        }
-        return WasiErrno.ESUCCESS;
-    }
-
-    private FileTime toFileTime(long time, boolean set, boolean now) {
-        if (set) {
-            return FileTime.from(time, NANOSECONDS);
-        }
-        if (now) {
-            return FileTime.from(clock.instant());
-        }
-        return null;
+        return new Posix.Time(set || now, set ? (Long) nanos : null);
     }
 
     private WasiErrno fileSync(int fd, boolean metadata) {
@@ -1893,59 +1364,24 @@ public final class WasiPreview1 implements Closeable {
         if (!(descriptor instanceof OpenFile)) {
             throw unhandledDescriptor(descriptor);
         }
-        var channel = ((OpenFile) descriptor).channel();
-
         try {
-            channel.force(metadata);
-        } catch (IOException e) {
-            return WasiErrno.EIO;
+            Posix.sync(((OpenFile) descriptor).fd(), metadata);
+        } catch (Errno e) {
+            return e.errno;
         }
         return WasiErrno.ESUCCESS;
     }
 
-    // Rana: through resolveIn; null (the path leaves the folder) gives EPERM in the callers (Chicory: EACCES)
-    private Path resolvePath(Path directory, String rawPathString) {
-        try {
-            return resolveIn(directory, rawPathString, false);
-        } catch (LoopException e) {
-            return null;
-        }
-    }
-
-    private static void writeFileStat(
-            Memory memory, int buf, Map<String, Object> attributes, WasiFileType fileType) {
-        memory.writeLong(buf, (long) attributes.get("dev"));
-        memory.writeLong(buf + 8, ((Number) attributes.get("ino")).longValue());
+    private static void writeFileStat(Memory memory, int buf, Posix.Stat stat) {
+        memory.writeLong(buf, stat.dev());
+        memory.writeLong(buf + 8, stat.ino());
         memory.write(buf + 16, new byte[8]);
-        memory.writeByte(buf + 16, (byte) fileType.value());
-        memory.writeLong(buf + 24, ((Number) attributes.get("nlink")).longValue());
-        memory.writeLong(buf + 32, (long) attributes.get("size"));
-        memory.writeLong(buf + 40, fileTimeToNanos(attributes, "lastAccessTime"));
-        memory.writeLong(buf + 48, fileTimeToNanos(attributes, "lastModifiedTime"));
-        memory.writeLong(buf + 56, fileTimeToNanos(attributes, "ctime"));
-    }
-
-    private static long fileTimeToNanos(Map<String, Object> attributes, String name) {
-        return ((FileTime) attributes.get(name)).to(NANOSECONDS);
-    }
-
-    private static WasiFileType getFileType(Map<String, Object> attributes) {
-        if ((boolean) attributes.get("isSymbolicLink")) {
-            return WasiFileType.SYMBOLIC_LINK;
-        }
-        if ((boolean) attributes.get("isDirectory")) {
-            return WasiFileType.DIRECTORY;
-        }
-        if ((boolean) attributes.get("isRegularFile")) {
-            return WasiFileType.REGULAR_FILE;
-        }
-        return WasiFileType.UNKNOWN;
-    }
-
-    private static LinkOption[] toLinkOptions(int lookupFlags) {
-        return flagSet(lookupFlags, WasiLookupFlags.SYMLINK_FOLLOW)
-                ? new LinkOption[0]
-                : new LinkOption[] {LinkOption.NOFOLLOW_LINKS};
+        memory.writeByte(buf + 16, (byte) stat.type().value());
+        memory.writeLong(buf + 24, stat.nlink());
+        memory.writeLong(buf + 32, stat.size());
+        memory.writeLong(buf + 40, stat.atime());
+        memory.writeLong(buf + 48, stat.mtime());
+        memory.writeLong(buf + 56, stat.ctime());
     }
 
     private static boolean flagSet(long flags, long mask) {

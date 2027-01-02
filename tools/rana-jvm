@@ -18,4 +18,5 @@ if [ "$(uname -s)" = Linux ]; then
     *) export RANA_SAVED_LC_ALL="${LC_ALL+=$LC_ALL}"; export LC_ALL=C.UTF-8 ;;
   esac
 fi
-exec java "${opts[@]}" -cp "$(cat "$d/rana/jvm/target/classpath.txt")" rana.Main "$@"
+# the files of WASI (rana.platform.wasi.Posix) call the C library
+exec java --enable-native-access=ALL-UNNAMED "${opts[@]}" -cp "$(cat "$d/rana/jvm/target/classpath.txt")" rana.Main "$@"

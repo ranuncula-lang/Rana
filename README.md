@@ -412,7 +412,7 @@ const r = rana.run(source, { stdin: "", args: [], maxMemoryBytes: 256 * 1024 * 1
 - When an expression nested too deeply overflows the wasm stack (`RangeError`), a diagnostic with code `E0601` is returned instead of an exception. The API can still be used afterwards.
 - Extensions are loaded with the synchronous `WebAssembly.Module`, so it is meant to run inside a Worker.
 
-Build and test (JDK 17 or later, sbt, Node.js 24.15 or later, and binaryen's `wasm-opt`, for example `npm install -g binaryen@132`):
+Build and test (JDK 22 or later, sbt, Node.js 24.15 or later, and binaryen's `wasm-opt`, for example `npm install -g binaryen@132`):
 
 ```bash
 sbt ranaJS/fullLinkJS

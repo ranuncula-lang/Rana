@@ -6,8 +6,9 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
+import java.lang.ref.Cleaner;
+import java.nio.channels.NonReadableChannelException;
+import java.nio.channels.NonWritableChannelException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -74,7 +75,34 @@ final class Descriptors {
     }
 
     interface Directory {
-        Path path();
+        /** the open folder */
+        int fd() throws Posix.Errno;
+
+        /** what fd_readdir lists, from its first call on */
+        List<Posix.Entry> entries();
+
+        void entries(List<Posix.Entry> found);
+    }
+
+    /** Rana: a descriptor of the system; closed at the latest when nothing uses it any more */
+    static final class Fd implements Closeable {
+        private static final Cleaner CLEANER = Cleaner.create();
+        private final int number;
+        private final Cleaner.Cleanable closing;
+
+        Fd(int number) {
+            this.number = number;
+            this.closing = CLEANER.register(this, () -> Posix.close(number));
+        }
+
+        int number() {
+            return number;
+        }
+
+        @Override
+        public void close() {
+            closing.clean();
+        }
     }
 
     static final class InStream implements Descriptor, DataReader {
@@ -128,9 +156,24 @@ final class Descriptors {
         }
     }
 
-    static final class PreopenedDirectory implements Descriptor, Directory {
+    private abstract static class Listed implements Descriptor, Directory, Closeable {
+        private List<Posix.Entry> entries;
+
+        @Override
+        public List<Posix.Entry> entries() {
+            return entries;
+        }
+
+        @Override
+        public void entries(List<Posix.Entry> found) {
+            entries = found;
+        }
+    }
+
+    static final class PreopenedDirectory extends Listed {
         private final byte[] name;
         private final Path path;
+        private Fd open;
 
         public PreopenedDirectory(byte[] name, Path path) {
             this.name = requireNonNull(name);
@@ -141,44 +184,58 @@ final class Descriptors {
             return name;
         }
 
+        /** opened when it is first used: most extensions use no files */
         @Override
-        public Path path() {
-            return path;
+        public int fd() throws Posix.Errno {
+            if (open == null) {
+                open = new Fd(Posix.openat(Posix.CURRENT, path.toString(), Posix.RDONLY | Posix.DIRECTORY));
+            }
+            return open.number();
+        }
+
+        @Override
+        public void close() {
+            if (open != null) {
+                open.close();
+            }
         }
     }
 
-    static final class OpenDirectory implements Descriptor, Directory {
-        private final Path path;
+    static final class OpenDirectory extends Listed {
+        private final Fd open;
 
-        public OpenDirectory(Path path) {
-            this.path = requireNonNull(path);
+        public OpenDirectory(Fd open) {
+            this.open = requireNonNull(open);
         }
 
         @Override
-        public Path path() {
-            return path;
+        public int fd() {
+            return open.number();
+        }
+
+        @Override
+        public void close() {
+            open.close();
         }
     }
 
     static final class OpenFile implements Descriptor, Closeable, DataReader, DataWriter {
-        private final Path path;
-        private final FileChannel channel;
+        private final Fd open;
         private final int fdFlags;
         private final long rights;
+        private final boolean readable;
+        private final boolean writable;
 
-        public OpenFile(Path path, FileChannel channel, int fdFlags, long rights) {
-            this.path = requireNonNull(path);
-            this.channel = requireNonNull(channel);
+        public OpenFile(Fd open, int fdFlags, long rights, boolean readable, boolean writable) {
+            this.open = requireNonNull(open);
             this.fdFlags = fdFlags;
             this.rights = rights;
+            this.readable = readable;
+            this.writable = writable;
         }
 
-        public Path path() {
-            return path;
-        }
-
-        public FileChannel channel() {
-            return channel;
+        public int fd() {
+            return open.number();
         }
 
         public int fdFlags() {
@@ -191,25 +248,31 @@ final class Descriptors {
 
         @Override
         public int read(byte[] data) throws IOException {
-            return channel.read(ByteBuffer.wrap(data));
+            return read(data, -1);
         }
 
         public int read(byte[] data, long position) throws IOException {
-            return channel.read(ByteBuffer.wrap(data), position);
+            if (!readable) {
+                throw new NonReadableChannelException();
+            }
+            return Posix.read(fd(), data, position);
         }
 
         @Override
         public int write(byte[] data) throws IOException {
-            return channel.write(ByteBuffer.wrap(data));
+            return write(data, -1);
         }
 
         public int write(byte[] data, long position) throws IOException {
-            return channel.write(ByteBuffer.wrap(data), position);
+            if (!writable) {
+                throw new NonWritableChannelException();
+            }
+            return Posix.write(fd(), data, position);
         }
 
         @Override
-        public void close() throws IOException {
-            channel.close();
+        public void close() {
+            open.close();
         }
     }
 }

@@ -2,6 +2,7 @@
 # WASI 0.1 for extensions: run tests/wasi/*.rana (the extension tests/wasi/ext, built to
 # tests/wasi/wasm_modules/wasi_check.wasm) and compare standard output, standard error and the exit code with
 # tests/wasi/expected, which was recorded with the OCaml rana 0.11.0 (wasmtime).
+# Then tests/wasi/sandbox.py: no path leads out of the folder, and what the calls on files give.
 #   tools/test-wasi.sh                         check tools/rana-jvm (or $RANA_JVM)
 #   RANA_OCAML=path/to/rana tools/test-wasi.sh record the expected files again with the OCaml rana
 # Each program runs in a fresh copy of tests/wasi (the preopened "."), with the arguments `a1` and `a 2`, the
@@ -43,5 +44,6 @@ for f in tests/wasi/*.rana; do
   fi
   rm -rf "$tmp"
 done
+[ -n "${RANA_OCAML:-}" ] || python3 tests/wasi/sandbox.py "$JVM" || fail=1
 [ -n "${RANA_OCAML:-}" ] || { [ $fail = 0 ] && echo "wasi: all passed"; }
 exit $fail

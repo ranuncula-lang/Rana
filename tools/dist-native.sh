@@ -57,8 +57,9 @@ mkdir -p "$d/bin" "$d/lib"
 # -H:-ParseRuntimeOptions: the arguments reach rana (and a program's Io.args) as they are, as with the JVM version;
 # otherwise the executable would take -D... and -XX:... out of them.
 if [ "$(uname -s)" = Linux ]; then export LC_ALL=C.UTF-8; fi
+# --enable-native-access: the files of WASI (rana.platform.wasi.Posix) call the C library.
 # shellcheck disable=SC2086
-"$ni" -cp "$cp_" -o "$d/bin/rana" -O2 -march=compatibility -R:StackSize=4m -R:MaximumHeapSizePercent=25 \
+"$ni" -cp "$cp_" -o "$d/bin/rana" --enable-native-access=ALL-UNNAMED -O2 -march=compatibility -R:StackSize=4m -R:MaximumHeapSizePercent=25 \
   -H:+UnlockExperimentalVMOptions -H:-ParseRuntimeOptions -H:-UnlockExperimentalVMOptions -H:+ReportExceptionStackTraces ${RANA_NATIVE_OPTS:-} rana.Main
 rm -f "$d/bin/"*.txt
 cp LICENSE THIRD-PARTY-NOTICES.txt "$d/"
