@@ -85,8 +85,8 @@ instance before each call instead of instantiating again.
   THIRD-PARTY-NOTICES.txt, as a pre-release (regex.wasm is left out from 0.12.0). The playground's
   scripts/fetch-rana.mjs fetches the browser files with the repository name changed (and ranaVersion in
   public/rana-config.json); its verify-rana gives the same results as with the OCaml rana 0.11.1.
-- macOS bundles are not signed or notarized: a bundle downloaded with a browser is quarantined
-  (`xattr -dr com.apple.quarantine`), one fetched with curl is not. flake.nix is untested on macOS.
+- There is no macOS bundle from 0.16.3, and nothing is tested on macOS (flake.nix never was). Those of earlier
+  releases are not signed or notarized: one downloaded with a browser is quarantined (`xattr -dr com.apple.quarantine`).
 - The browser build needs WasmGC, tail calls, exnref and js-string builtins (README.md: Chrome 137, Firefox 134,
   Safari 26.2, Node.js 24.15); the OCaml build needed fewer.
 

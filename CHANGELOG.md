@@ -6,8 +6,16 @@ In this changelog, `Dnn`, `Nnn` and `A-n` are the numbers of design decisions an
 
 ## 0.16
 
+### 0.16.4
+Security fix for WASI extensions (`extern` modules that import WASI 0.1). Affected: 0.12.0 to 0.16.3, and 0.17.0-rc.1 (there only the Scala version, the Nix package `rana-scala`; the archives of that release hold the Rust version, which has another implementation of WASI).
+- An extension could reach files outside the current folder: `path_filestat_set_times` followed a symbolic link and changed the times of a file outside, and if another process replaced a folder by a link during a call, files outside could be read, created or changed. Paths are now walked one name at a time from an open folder, and the system follows no link. Update if you run extensions that you do not trust.
+- `..` no longer leaves a folder that the extension opened itself.
+- `fd_readdir` reports links as links, and lists links whose target is missing.
+- Errors of the system have their own WASI number (many were EIO).
+- Building from source needs JDK 22 or later. If you start the JVM yourself, add `--enable-native-access=ALL-UNNAMED`.
+
 ### 0.16.3
-- The standard `rana` is the native version, made with GraalVM Native Image: `rana-<version>-<os>-<arch>.tar.gz` holds one executable (`bin/rana`) and the Worker runtime (`lib/workers`). It starts in a few milliseconds instead of about 0.2 s. The JVM version is kept as `rana-<version>-<os>-<arch>-jvm.tar.gz`. Both are built for Linux x86_64, Linux aarch64 and macOS aarch64, and give the same results for every case of the tests.
+- The standard `rana` is the native version, made with GraalVM Native Image: `rana-<version>-<os>-<arch>.tar.gz` holds one executable (`bin/rana`) and the Worker runtime (`lib/workers`). It starts in a few milliseconds instead of about 0.2 s. The JVM version is kept as `rana-<version>-<os>-<arch>-jvm.tar.gz`. Both are built for Linux x86_64 and Linux aarch64 (there is no bundle for macOS any more), and give the same results for every case of the tests.
 - The native version interprets `extern` modules (a native image cannot define classes while it runs); the standard regex extension is translated into JVM classes when Rana is built, and both versions use them.
 - `nix build` builds the native version (`packages.rana`); the JVM version is `packages.rana-jvm`. The releases are built with the same GraalVM as nixpkgs (Community Edition 25.6.5.1).
 - The native version needs glibc 2.34 or later and zlib on Linux, and about 32 GB of address space to start (under a smaller `ulimit -v`, use the JVM version).
