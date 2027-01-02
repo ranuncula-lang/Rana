@@ -41,7 +41,7 @@ let out () = Lazy.force results
 
 let open_at fd address length ~oflags ~fdflags ~access =
   let rights = (if access = read_only || access = read_write then file_reads else 0) lor if access >= write_only then file_writes else 0 in
-  let base, inheriting = 
+  let base, inheriting =
     (* without the right 0, fd_datasync: node:wasi opens what has it for writing, which a folder cannot be *)
     if oflags land 2 <> 0 then (folder_rights land lnot 1, folder_rights lor file_rights) else (rights, rights)
   in
